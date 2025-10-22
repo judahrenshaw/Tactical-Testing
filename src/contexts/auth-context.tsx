@@ -65,53 +65,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (firebaseUser && firestore) {
         setIsLoggingIn(true);
         const userDocRef = doc(firestore, 'users', firebaseUser.uid);
-        let userDoc = await getDoc(userDocRef);
-        const isSuperAdminEmail = firebaseUser.email === 'judawrenshawoup@gmail.com';
+        const userDoc = await getDoc(userDocRef);
 
         if (userDoc.exists()) {
           const userData = userDoc.data() as User;
-          
-          if (isSuperAdminEmail && userData.role !== 'Super Admin') {
+          // Special check to promote the specified email to Super Admin
+          if (firebaseUser.email === 'judawrenshawoup@gmail.com' && userData.role !== 'Super Admin') {
             const updatedUserData = { ...userData, role: 'Super Admin' as const };
             await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
-            
             const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
             await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-            
-            setAppUser(updatedUserData);
+            setAppUser(updatedUserData); // Use the updated data immediately
           } else {
             setAppUser(userData);
           }
-
-        } else {
-          // If user exists in Auth but not in Firestore, create them.
-          const role = isSuperAdminEmail ? 'Super Admin' : 'Student';
-          
-          const newUser: User = {
-            id: firebaseUser.uid,
-            name: firebaseUser.displayName || 'New User',
-            email: firebaseUser.email!,
-            role: role,
-            avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
-          };
-          
-          if (role === 'Student') {
-            newUser.accommodations = {
-              timeMultiplier: 1.0,
-              optionalScience: false,
-              optionalWriting: false,
+        } else if (auth.currentUser) {
+            // This case handles a new Google Sign-in where the user doc doesn't exist yet.
+            const role = firebaseUser.email === 'judawrenshawoup@gmail.com' ? 'Super Admin' : 'Student';
+            const newUser: User = {
+                id: firebaseUser.uid,
+                name: firebaseUser.displayName || 'New User',
+                email: firebaseUser.email!,
+                role: role,
+                avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
             };
-          }
-
-          await setDoc(userDocRef, newUser);
-
-          // If Super Admin, also create the role document for security rules
-          if (isSuperAdminEmail) {
-            const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
-            await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-          }
-
-          setAppUser(newUser);
+            if (role === 'Student') {
+                newUser.accommodations = { timeMultiplier: 1.0, optionalScience: false, optionalWriting: false };
+            }
+            await setDoc(userDocRef, newUser);
+            if (role === 'Super Admin') {
+                const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
+                await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+            }
+            setAppUser(newUser);
         }
         setIsLoggingIn(false);
       } else {
@@ -120,12 +106,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     syncUser();
-  }, [firebaseUser, firestore]);
+  }, [firebaseUser, firestore, auth]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
     
-    // Log out any currently signed-in user (e.g., the Google account)
+    // Always sign out first to ensure a clean login, especially for demo accounts
     if (auth.currentUser) {
       await auth.signOut();
     }
@@ -136,20 +122,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const password = 'password';
 
     try {
+        // First, try to sign in
         await signInWithEmailAndPassword(auth, email, password);
-        // The useEffect will handle syncing/creating the user doc based on the new auth state
     } catch (error: any) {
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+            // If user doesn't exist, create them
             try {
-                await createUserWithEmailAndPassword(auth, email, password);
-                 // The useEffect will handle syncing/creating the user doc
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const newFirebaseUser = userCredential.user;
+                const mockProfile = MOCK_USER_PROFILES[role];
+
+                // Create the user document in Firestore with the correct role immediately
+                const newUser: User = {
+                    id: newFirebaseUser.uid,
+                    email: newFirebaseUser.email!,
+                    ...mockProfile,
+                };
+                
+                const userDocRef = doc(firestore, 'users', newFirebaseUser.uid);
+                await setDoc(userDocRef, newUser);
+
+                // Also create the role document for security rules
+                if (role === 'Admin' || role === 'Super Admin') {
+                    const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
+                    const roleDocRef = doc(firestore, roleCollection, newFirebaseUser.uid);
+                    await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+                }
+                
+                // The useEffect will pick up the new user and set the app state
             } catch (creationError) {
                 console.error("Failed to create user for demo login:", creationError);
+                setIsLoggingIn(false);
             }
         } else {
             console.error("Sign-in error:", error);
+            setIsLoggingIn(false);
         }
     }
+    // No need to call setIsLoggingIn(false) here, the useEffect will handle it
   };
 
   const signInWithGoogle = async () => {
@@ -158,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      // The useEffect will handle syncing the user data.
+      // The useEffect will handle syncing/creating the user data.
     } catch (error) {
       console.error("Google Sign-in Error:", error);
       setIsLoggingIn(false);
