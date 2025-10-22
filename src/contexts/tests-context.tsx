@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode } from 'react';
-import type { Test } from '@/app/lib/types';
+import type { Test, User } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -10,7 +10,7 @@ interface TestsContextType {
     tests: Test[];
     isLoading: boolean;
     error: Error | null;
-    addOrUpdateTests: (testsToProcess: Omit<Test, 'id'>[]) => void;
+    addOrUpdateTests: (testsToProcess: Omit<Test, 'id'>[], user: User) => void;
     deleteTest: (testId: string) => void;
 }
 
@@ -18,7 +18,7 @@ const TestsContext = createContext<TestsContextType | null>(null);
 
 export function TestsProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
-    const { user, isAuthLoading } = useAuth();
+    const { isAuthLoading } = useAuth();
     
     const testsCollectionRef = useMemoFirebase(() => {
       if (!firestore) return null;
@@ -29,11 +29,14 @@ export function TestsProvider({ children }: { children: ReactNode }) {
 
     const tests = useMemo(() => data || [], [data]);
   
-    const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
-      if (!firestore) console.error("Firestore service not available.");
-      if (!user) console.error("User object is not available at the time of import.");
-      if (!firestore || !user) {
-          return;
+    const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[], user: User) => {
+      if (!firestore) {
+        console.error("Firestore service not available.");
+        return;
+      }
+      if (!user) {
+        console.error("User object is not available at the time of import.");
+        return;
       }
       
       const batch = writeBatch(firestore);

@@ -36,7 +36,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
-import type { Test, TestSection } from '@/app/lib/types';
+import type { Test, TestSection, User } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -61,7 +61,6 @@ function ImportTestDialog({
   onOpenChange: (open: boolean) => void;
   onImport: (tests: Omit<Test, 'id'>[]) => void;
 }) {
-  const { user } = useAuth();
   const { toast, toasts } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -79,15 +78,13 @@ function ImportTestDialog({
 
     const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
     
-    // More flexible header mapping
     const headerMap = {
       bookId: headers.indexOf('book_id'),
       testNumber: headers.indexOf('test_number'),
       version: headers.indexOf('version'),
       section: headers.indexOf('section'),
-      // Allow for both 'time_in_minutes' and 'section_time'
       timeInMinutes: headers.indexOf('time_in_minutes') > -1 ? headers.indexOf('time_in_minutes') : headers.indexOf('section_time'),
-      rowType: headers.indexOf('row_type'), // To distinguish ANSWER from SCALE rows
+      rowType: headers.indexOf('row_type'), 
     };
 
     const requiredHeaders = ['book_id', 'test_number', 'section'];
@@ -99,7 +96,6 @@ function ImportTestDialog({
         return { tests: [], skippedRows: lines.length -1, reason };
     }
     
-    // We need at least one of these time headers
     if (headerMap.timeInMinutes === -1) {
       const reason = 'CSV must contain either a `time_in_minutes` or `section_time` header.';
       toast({ variant: 'destructive', title: 'Import Failed', description: reason });
@@ -112,12 +108,11 @@ function ImportTestDialog({
     let skippedRowCount = 0;
     let skipReason = '';
 
-    // First pass: count questions for each section
      for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
         const data = line.split(',').map(d => d.trim());
-        const rowType = headerMap.rowType > -1 ? data[headerMap.rowType] : 'ANSWER'; // Assume ANSWER if no row_type
+        const rowType = headerMap.rowType > -1 ? data[headerMap.rowType] : 'ANSWER'; 
 
         if(rowType.toUpperCase() !== 'ANSWER') continue;
 
@@ -131,7 +126,6 @@ function ImportTestDialog({
         questionCounts.set(sectionKey, (questionCounts.get(sectionKey) || 0) + 1);
     }
 
-    // Second pass: build test objects
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) {
@@ -165,22 +159,20 @@ function ImportTestDialog({
       const testMapKey = `${bookId}_${testNumber}`;
       const sectionMapKey = `${bookId}_${testNumber}_${sectionName}`;
 
-      // Only create the section object once
       if (!testsMap.has(testMapKey)) {
         testsMap.set(testMapKey, {
           title: `Imported - ${bookId}`,
           bookId,
           testNumber,
           version,
-          importedBy: user?.id || 'unknown',
-          importedAt: new Date().toISOString(),
+          importedBy: '', // This will be set in the main component
+          importedAt: '', // This will be set in the main component
           sections: [],
         });
       }
       
       const currentTest = testsMap.get(testMapKey)!;
 
-      // Add section only if it hasn't been added yet
       if (!currentTest.sections.some(s => s.id === sectionName)) {
         const questionCount = questionCounts.get(sectionMapKey) || 0;
         
@@ -327,7 +319,16 @@ function DeleteTestDialog({
 export default function TestsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [testToDelete, setTestToDelete] = useState<Test | null>(null);
+  const { user } = useAuth();
   const { tests, isLoading, addOrUpdateTests, deleteTest } = useTests();
+
+  const handleImport = (testsToImport: Omit<Test, 'id'>[]) => {
+    if (user) {
+      addOrUpdateTests(testsToImport, user);
+    } else {
+      console.error("Cannot import: User is not authenticated.");
+    }
+  };
 
   const handleDeleteClick = (test: Test) => {
     setTestToDelete(test);
@@ -431,7 +432,7 @@ export default function TestsPage() {
       <ImportTestDialog
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
-        onImport={addOrUpdateTests}
+        onImport={handleImport}
       />
       <DeleteTestDialog
         test={testToDelete}
