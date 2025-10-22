@@ -2,13 +2,12 @@
 
 import StudentDashboard from '@/components/dashboards/student-dashboard';
 import { useAuth } from '@/contexts/auth-context';
-import type { Student, Educator, User } from '@/app/lib/types';
+import type { Student, Educator } from '@/app/lib/types';
 import { useMemo } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { notFound } from 'next/navigation';
-import { useUsers } from '@/hooks/use-users';
-import { UsersProvider } from '@/hooks/use-users';
+import { useUsers, UsersProvider } from '@/hooks/use-users';
 
 function StudentDetailPageContent({ params }: { params: { studentId: string } }) {
   const { user: authUser } = useAuth();

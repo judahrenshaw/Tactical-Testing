@@ -4,7 +4,6 @@ import { AuthProvider } from '@/contexts/auth-context';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { TestAttemptsProvider } from '@/hooks/use-test-attempts';
-import { UsersProvider } from '@/hooks/use-users';
 import { FirebaseClientProvider } from '@/firebase';
 import Script from 'next/script';
 
@@ -41,9 +40,7 @@ export default function RootLayout({
         <FirebaseClientProvider>
           <AuthProvider>
             <TestAttemptsProvider>
-              <UsersProvider>
                 {children}
-              </UsersProvider>
               <Toaster />
             </TestAttemptsProvider>
           </AuthProvider>

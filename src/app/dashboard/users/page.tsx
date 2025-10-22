@@ -271,7 +271,7 @@ function UserDetailsDialog({
             {'assignedStudentIds' in user && (
               <div>
                 <p className="text-sm font-medium">Assigned Students</p>
-                <p>{user.assignedStudentIds.length}</p>
+                <p>{(user as Educator).assignedStudentIds.length}</p>
               </div>
             )}
           </div>
@@ -390,7 +390,7 @@ function EditUserDialog({
                     <Label htmlFor="assigned-students">Assigned Students</Label>
                     <MultiSelect 
                         options={studentOptions}
-                        selected={editedUser.assignedStudentIds}
+                        selected={(editedUser as Educator).assignedStudentIds}
                         onChange={handleAssignedStudentsChange as any}
                         placeholder="Select students..."
                     />
@@ -403,7 +403,7 @@ function EditUserDialog({
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="time-multiplier">Time Multiplier</Label>
-                            <Select value={String(editedUser.accommodations.timeMultiplier)} onValueChange={(value) => handleAccommodationChange('timeMultiplier', Number(value))}>
+                            <Select value={String((editedUser as Student).accommodations.timeMultiplier)} onValueChange={(value) => handleAccommodationChange('timeMultiplier', Number(value))}>
                                 <SelectTrigger id="time-multiplier">
                                     <SelectValue placeholder="Select multiplier" />
                                 </SelectTrigger>
@@ -420,14 +420,14 @@ function EditUserDialog({
                             <span>Enable Science Section</span>
                             <span className="text-xs font-normal text-muted-foreground">The science section will be included in tests.</span>
                         </Label>
-                        <Switch id="optional-science" checked={editedUser.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
+                        <Switch id="optional-science" checked={(editedUser as Student).accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
                     </div>
                     <div className="flex items-center justify-between">
                         <Label htmlFor="optional-writing" className="flex flex-col gap-1">
                             <span>Enable Writing Section</span>
                             <span className="text-xs font-normal text-muted-foreground">The writing section will be included in tests.</span>
                         </Label>
-                        <Switch id="optional-writing" checked={editedUser.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
+                        <Switch id="optional-writing" checked={(editedUser as Student).accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
                     </div>
                 </div>
               )}
