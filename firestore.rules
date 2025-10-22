@@ -1,374 +1,351 @@
 /**
- * @file Firebase Security Rules for Adaptive Prep Firestore.
+ * @file Firebase Security Rules for Adaptive Prep Application
  *
- * @Core Philosophy:
- *   This ruleset enforces a strict user-ownership model for personal data while providing role-based access for administrative functions.
- *   It prioritizes the privacy and security of student data, ensuring that only authorized users can access or modify it.
+ * @core_philosophy This ruleset enforces a strict user-ownership model for personal data,
+ *   with role-based access for administrative functions. Data is segregated based on
+ *   access requirements to improve security and performance. Super Admin and Admin
+ *   roles are managed via dedicated collections (`roles_super_admin`, `roles_admin`).
  *
- * @Data Structure:
- *   - User profiles are stored in the `/users/{userId}` collection.
- *   - Student, Educator, and Admin profiles are stored in subcollections under `/users/{userId}`.
- *   - Student-related data (attempts, progress, analytics) is nested under `/users/{userId}`.
- *   - Educator and student analytics are stored in top-level collections (`/educator_analytics/{educatorId}` and `/educator_progress/{educatorId}`).
- *   - Tests and regrade logs are stored in top-level collections (`/tests/{testId}` and `/regrade_logs/{regradeLogId}`).
- *   - Super Admin and Admin roles are managed via dedicated collections (`/roles_super_admin/{userId}` and `/roles_admin/{userId}`).
+ * @data_structure
+ *   - /users/{userId}: User profiles, containing role information.
+ *   - /users/{userId}/student: Student-specific data (1:1 with User).
+ *   - /users/{userId}/educator: Educator-specific data (1:1 with User).
+ *   - /users/{userId}/admin: Admin-specific data (1:1 with User).
+ *   - /tests/{testId}: Test definitions (Admin-accessible).
+ *   - /tests/{testId}/sections/{sectionId}: Test section definitions (Admin-accessible).
+ *   - /users/{userId}/attempts/{studentAttemptId}: Student attempt data.
+ *   - /users/{userId}/progress: Student progress data.
+ *   - /educator_progress/{educatorId}: Educator progress data.
+ *   - /users/{userId}/analytics: Student analytics data.
+ *   - /educator_analytics/{educatorId}: Educator analytics data.
+ *   - /regrade_logs/{regradeLogId}: Logs of regrading events (Admin-accessible).
+ *   - /roles_super_admin/{userId}: Super Admin role markers.
+ *   - /roles_admin/{userId}: Admin role markers.
  *
- * @Key Security Decisions:
- *   - Users cannot list all user documents (the `/users` collection).
- *   - Path-based ownership is the primary authorization mechanism for user-specific data.
- *   - Data that could have different access requirements has been split out, for example, all StudentAttempts are private to the user.
- *   - Admin and Super Admin roles are explicitly checked for administrative functions.
- *   - All write operations require authentication.
- *
- * @Denormalization for Authorization:
- *   - To determine the current users role, an extra read is required of `/users/{userId}`.
+ * @key_security_decisions
+ *   - User listing is disallowed.
+ *   - Path-based ownership is used extensively to control access to user-specific data.
+ *   - Helper functions abstract complex logic for improved readability and maintainability.
+ *   - The rules prioritize authorization and access control but do not implement detailed
+ *     schema validation in this prototyping phase.
+ *   - Denormalization: Super Admin and Admin roles are stored in separate collections
+ *     (`/roles_super_admin/{userId}` and `/roles_admin/{userId}`) and checked using the
+ *     `exists()` function in the rules. This avoids having to read the entire user
+ *     document to determine the user's role.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the user is signed in.
-     * @principle Requires authentication for all protected resources.
+     * @description Checks if the current user is signed in.
+     * @return {boolean} True if the user is signed in, false otherwise.
      */
     function isSignedIn() {
       return request.auth != null;
     }
 
     /**
-     * @description Checks if the user ID matches the requested ID.
-     * @param {string} userId - The user ID to compare against.
-     * @principle Enforces user-specific access control.
+     * @description Checks if the current user is the owner of the resource.
+     * @param {string} userId The user ID to compare against the request's authentication UID.
+     * @return {boolean} True if the user is the owner, false otherwise.
+     * @example isOwner('someUserId')
      */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
     /**
-     * @description Checks if the user is an existing owner of the document.
-     * @param {string} userId - The user ID to compare against.
-     * @principle Combines ownership and existence checks for destructive operations.
+     * @description Checks if the current user is the owner of the resource, and that the resource exists.
+     * @param {string} userId The user ID to compare against the resource's user ID.
+     * @return {boolean} True if the user is the owner and the resource exists, false otherwise.
+     * @example isExistingOwner('someUserId')
      */
     function isExistingOwner(userId) {
-      return isOwner(userId) && existsAfter(/databases/$(database)/documents/users/$(userId));
+      return isOwner(userId) && resource != null;
     }
 
     /**
-     * @description Checks if the user is a super admin.
-     * @principle Grants super admin privileges based on document existence in roles_super_admin.
+     * @description Checks if the current user has Super Admin role.
+     * @return {boolean} True if the user has Super Admin role, false otherwise.
      */
     function isSuperAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/roles_super_admin/$(request.auth.uid));
+        return isSignedIn() && exists(/databases/$(database)/documents/roles_super_admin/$(request.auth.uid));
     }
 
     /**
-     * @description Checks if the user is an admin.
-     * @principle Grants admin privileges based on document existence in roles_admin.
+     * @description Checks if the current user has Admin role.
+     * @return {boolean} True if the user has Admin role, false otherwise.
      */
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+        return isSignedIn() && (exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid)) || isSuperAdmin());
     }
 
     /**
-     * @description Get the role of a user from the `/users/{userId}` document.
-     * @principle Performs a database read to determine the users role.
-     */
-    function getUserRole(userId) {
-        return get(/databases/$(database)/documents/users/$(userId)).data.role;
-    }
-
-
-    /**
-     * @description Rules for the /users/{userId} collection.
+     * @description
+     *   - Secures the `users` collection.
+     *   - Allows creating a user document only if the authenticated user's ID matches the `userId` in the path.
+     *   - Allows reading a user document only by the user themselves, super admins or admins.
+     *   - Disallows listing all user documents.
      * @path /users/{userId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own profile.
-     * @deny (get) User anotherUser cannot get the profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own profile if the ID matches.
-     * @deny (create) User anotherUser cannot create a profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own profile.
-     * @deny (update) User anotherUser cannot update the profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own profile.
-     * @deny (delete) User anotherUser cannot delete the profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access and validates ownership on create.
+     * @allow (create) User with ID 'user123' creates their own profile with ID 'user123'.
+     *   - request.auth.uid: 'user123'
+     *   - request.resource.data.id: 'user123'
+     * @deny (create) User with ID 'user123' tries to create a profile with ID 'user456'.
+     *   - request.auth.uid: 'user123'
+     *   - request.resource.data.id: 'user456'
+     * @deny (list) Any user attempts to list all user documents.
+     * @principle Enforces document ownership for writes and restricts listing to prevent information leakage.
      */
     match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if false; // Users should not be able to list all user documents
+      allow get: if isOwner(userId) || isSuperAdmin() || isAdmin();
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
 
+    /**
+     * @description
+     *   - Secures the `student` subcollection under a user's profile.
+     *   - Allows creating, reading, updating, and deleting student data only by the user themselves.
+     * @path /users/{userId}/student
+     * @allow (create) User with ID 'user123' creates their student profile.
+     *   - request.auth.uid: 'user123'
+     * @deny (update) User with ID 'user123' tries to update another user's student profile.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to a user's own student data tree.
+     */
+    match /users/{userId}/student {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
       allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Rules for the /users/{userId}/student/{studentId} collection.
-     * @path /users/{userId}/student/{studentId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own student profile.
-     * @deny (get) User anotherUser cannot get the student profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own student profile.
-     * @deny (create) User anotherUser cannot create a student profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own student profile.
-     * @deny (update) User anotherUser cannot update the student profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own student profile.
-     * @deny (delete) User anotherUser cannot delete the student profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access.
+     * @description
+     *   - Secures the `educator` subcollection under a user's profile.
+     *   - Allows creating, reading, updating, and deleting educator data only by the user themselves.
+     * @path /users/{userId}/educator
+     * @allow (create) User with ID 'user123' creates their educator profile.
+     *   - request.auth.uid: 'user123'
+     * @deny (update) User with ID 'user123' tries to update another user's educator profile.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to a user's own educator data tree.
      */
-    match /users/{userId}/student/{studentId} {
+    match /users/{userId}/educator {
       allow get: if isOwner(userId);
-      allow list: if false;
+      allow list: if isOwner(userId);
       allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/educator/{educatorId} collection.
-     * @path /users/{userId}/educator/{educatorId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own educator profile.
-     * @deny (get) User anotherUser cannot get the educator profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own educator profile.
-     * @deny (create) User anotherUser cannot create a educator profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own educator profile.
-     * @deny (update) User anotherUser cannot update the educator profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own educator profile.
-     * @deny (delete) User anotherUser cannot delete the educator profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access.
-     */
-    match /users/{userId}/educator/{educatorId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/admin/{adminId} collection.
-     * @path /users/{userId}/admin/{adminId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own admin profile.
-     * @deny (get) User anotherUser cannot get the admin profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own admin profile.
-     * @deny (create) User anotherUser cannot create a admin profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own admin profile.
-     * @deny (update) User anotherUser cannot update the admin profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own admin profile.
-     * @deny (delete) User anotherUser cannot delete the admin profile for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access.
-     */
-    match /users/{userId}/admin/{adminId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /tests/{testId} collection.
-     * @path /tests/{testId}
-     * @allow (get) An admin can get test information.
-     * @deny (get) A non-admin user cannot get test information.
-     * @allow (create) An admin can create a new test.
-     * @deny (create) A non-admin user cannot create a new test.
-     * @allow (update) An admin can update test information.
-     * @deny (update) A non-admin user cannot update test information.
-     * @allow (delete) An admin can delete a test.
-     * @deny (delete) A non-admin user cannot delete a test.
-     * @principle Restricts test management to admins and super admins.
-     */
-    match /tests/{testId} {
-      allow get: if isAdmin() || isSuperAdmin();
-      allow list: if false;
-      allow create: if isAdmin() || isSuperAdmin();
-      allow update: if isAdmin() || isSuperAdmin();
-      allow delete: if isAdmin() || isSuperAdmin();
-    }
-
-    /**
-     * @description Rules for the /tests/{testId}/sections/{sectionId} collection.
-     * @path /tests/{testId}/sections/{sectionId}
-     * @allow (get) An admin can get a test section.
-     * @deny (get) A non-admin user cannot get a test section.
-     * @allow (create) An admin can create a new test section.
-     * @deny (create) A non-admin user cannot create a new test section.
-     * @allow (update) An admin can update a test section.
-     * @deny (update) A non-admin user cannot update a test section.
-     * @allow (delete) An admin can delete a test section.
-     * @deny (delete) A non-admin user cannot delete a test section.
-     * @principle Restricts test section management to admins and super admins.
-     */
-    match /tests/{testId}/sections/{sectionId} {
-      allow get: if isAdmin() || isSuperAdmin();
-      allow list: if false;
-      allow create: if isAdmin() || isSuperAdmin();
-      allow update: if isAdmin() || isSuperAdmin();
-      allow delete: if isAdmin() || isSuperAdmin();
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/attempts/{studentAttemptId} collection.
-     * @path /users/{userId}/attempts/{studentAttemptId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own attempt.
-     * @deny (get) User anotherUser cannot get the attempt for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own attempt.
-     * @deny (create) User anotherUser cannot create an attempt for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own attempt.
-     * @deny (update) User anotherUser cannot update the attempt for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own attempt.
-     * @deny (delete) User anotherUser cannot delete the attempt for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access.
-     */
-    match /users/{userId}/attempts/{studentAttemptId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/progress/{progressId} collection.
-     * @path /users/{userId}/progress/{progressId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own progress.
-     * @deny (get) User anotherUser cannot get the progress for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own progress.
-     * @deny (create) User anotherUser cannot create an progress for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own progress.
-     * @deny (update) User anotherUser cannot update the progress for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own progress.
-     * @deny (delete) User anotherUser cannot delete the progress for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access.
-     */
-    match /users/{userId}/progress/{progressId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /educator_progress/{educatorId} collection.
-     * @path /educator_progress/{educatorId}
-     * @allow (get) Any signed-in user can get educator progress.
-     * @deny (get)  An non-signed-in user cannot get educator progress.
-     * @allow (create) An educator can create their own progress.
-     * @deny (create) Another user cannot create progress for this educator.
-     * @allow (update) An educator can update their own progress.
-     * @deny (update) Another user cannot update progress for this educator.
-     * @allow (delete) An educator can delete their own progress.
-     * @deny (delete) Another user cannot delete progress for this educator.
-     * @principle Allows public read access with ownership control for writes.
-     */
-    match /educator_progress/{educatorId} {
-      allow get: if isSignedIn();
-      allow list: if false; // Educators should not be able to list all progress documents
-      allow create: if isOwner(educatorId);
-      allow update: if isOwner(educatorId);
-      allow delete: if isOwner(educatorId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/analytics/{analyticsId} collection.
-     * @path /users/{userId}/analytics/{analyticsId}
-     * @allow (get) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can get their own analytics.
-     * @deny (get) User anotherUser cannot get the analytics for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (create) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can create their own analytics.
-     * @deny (create) User anotherUser cannot create an analytics for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (update) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can update their own analytics.
-     * @deny (update) User anotherUser cannot update the analytics for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @allow (delete) User KzQhtx3VQVT9sqlMRWcZnRzNrtv2 can delete their own analytics.
-     * @deny (delete) User anotherUser cannot delete the analytics for KzQhtx3VQVT9sqlMRWcZnRzNrtv2.
-     * @principle Enforces user-specific access.
-     */
-    match /users/{userId}/analytics/{analyticsId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /educator_analytics/{educatorId} collection.
-     * @path /educator_analytics/{educatorId}
-     * @allow (get) Any signed-in user can get educator analytics.
-     * @deny (get)  An non-signed-in user cannot get educator analytics.
-     * @allow (create) An educator can create their own analytics.
-     * @deny (create) Another user cannot create analytics for this educator.
-     * @allow (update) An educator can update their own analytics.
-     * @deny (update) Another user cannot update analytics for this educator.
-     * @allow (delete) An educator can delete their own analytics.
-     * @deny (delete) Another user cannot delete analytics for this educator.
-     * @principle Allows public read access with ownership control for writes.
-     */
-    match /educator_analytics/{educatorId} {
-      allow get: if isSignedIn();
-      allow list: if false; // Educators should not be able to list all analytics documents
-      allow create: if isOwner(educatorId);
-      allow update: if isOwner(educatorId);
-      allow delete: if isOwner(educatorId);
-    }
-
-    /**
-     * @description Rules for the /regrade_logs/{regradeLogId} collection.
-     * @path /regrade_logs/{regradeLogId}
-     * @allow (get) An admin can get regrade logs.
-     * @deny (get) A non-admin user cannot get regrade logs.
-     * @allow (create) An admin can create new regrade logs.
-     * @deny (create) A non-admin user cannot create new regrade logs.
-     * @allow (update) An admin can update regrade logs.
-     * @deny (update) A non-admin user cannot update regrade logs.
-     * @allow (delete) An admin can delete regrade logs.
-     * @deny (delete) A non-admin user cannot delete regrade logs.
-     * @principle Restricts regrade log management to admins and super admins.
-     */
-    match /regrade_logs/{regradeLogId} {
-      allow get: if isAdmin() || isSuperAdmin();
-      allow list: if false;
-      allow create: if isAdmin() || isSuperAdmin();
-      allow update: if isAdmin() || isSuperAdmin();
-      allow delete: if isAdmin() || isSuperAdmin();
-    }
-
-    /**
-     * @description Rules for the /roles_super_admin/{userId} collection.
-     * @path /roles_super_admin/{userId}
-     * @allow (get) Only a super admin can read the super admin list.
-     * @deny (get) Non super admins cannot read the super admin list.
-     * @allow (create) Only a super admin can create another super admin.
-     * @deny (create) Non super admins cannot create another super admin.
-     * @allow (update) Only a super admin can update the super admin list.
-     * @deny (update) Non super admins cannot update the super admin list.
-     * @allow (delete) Only a super admin can delete from the super admin list.
-     * @deny (delete) Non super admins cannot delete from the super admin list.
-     */
-    match /roles_super_admin/{userId} {
-          allow get: if isSuperAdmin();
-          allow list: if false;
-          allow create: if isSuperAdmin();
-          allow update: if isSuperAdmin();
-          allow delete: if isSuperAdmin();
     }
 
         /**
-     * @description Rules for the /roles_admin/{userId} collection.
-     * @path /roles_admin/{userId}
-     * @allow (get) Only a super admin can read the admin list.
-     * @deny (get) Non super admins cannot read the admin list.
-     * @allow (create) Only a super admin can create another admin.
-     * @deny (create) Non super admins cannot create another admin.
-     * @allow (update) Only a super admin can update the admin list.
-     * @deny (update) Non super admins cannot update the admin list.
-     * @allow (delete) Only a super admin can delete from the admin list.
-     * @deny (delete) Non super admins cannot delete from the admin list.
+     * @description
+     *   - Secures the `admin` subcollection under a user's profile.
+     *   - Allows creating, reading, updating, and deleting admin data only by the user themselves.
+     * @path /users/{userId}/admin
+     * @allow (create) User with ID 'user123' creates their admin profile.
+     *   - request.auth.uid: 'user123'
+     * @deny (update) User with ID 'user123' tries to update another user's admin profile.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to a user's own admin data tree.
      */
+    match /users/{userId}/admin {
+      allow get: if isOwner(userId) || isSuperAdmin() || isAdmin();
+      allow list: if isOwner(userId) || isSuperAdmin() || isAdmin();
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description
+     *   - Secures the `tests` collection.
+     *   - Allows reading, creating, updating, and deleting tests only by Super Admins and Admins.
+     * @path /tests/{testId}
+     * @allow (create) Super Admin creates a new test.
+     *   - request.auth.uid: (Super Admin UID)
+     * @deny (update) Regular user tries to update a test.
+     *   - request.auth.uid: (Regular User UID)
+     * @principle Restricts test management to authorized roles.
+     */
+    match /tests/{testId} {
+      allow get: if isSuperAdmin() || isAdmin();
+      allow list: if isSuperAdmin() || isAdmin();
+      allow create: if isSuperAdmin() || isAdmin();
+      allow update: if isSuperAdmin() || isAdmin() && resource != null;
+      allow delete: if isSuperAdmin() || isAdmin() && resource != null;
+    }
+
+    /**
+     * @description
+     *   - Secures the `sections` subcollection under a test.
+     *   - Allows reading, creating, updating, and deleting test sections only by Super Admins and Admins.
+     * @path /tests/{testId}/sections/{sectionId}
+     * @allow (create) Super Admin creates a new test section under a test.
+     *   - request.auth.uid: (Super Admin UID)
+     * @deny (update) Regular user tries to update a test section.
+     *   - request.auth.uid: (Regular User UID)
+     * @principle Restricts test section management to authorized roles.
+     */
+    match /tests/{testId}/sections/{sectionId} {
+      allow get: if isSuperAdmin() || isAdmin();
+      allow list: if isSuperAdmin() || isAdmin();
+      allow create: if isSuperAdmin() || isAdmin();
+      allow update: if isSuperAdmin() || isAdmin() && resource != null;
+      allow delete: if isSuperAdmin() || isAdmin() && resource != null;
+    }
+
+    /**
+     * @description
+     *   - Secures the `attempts` subcollection under a user's profile.
+     *   - Allows creating, reading, updating, and deleting student attempts only by the user themselves.
+     * @path /users/{userId}/attempts/{studentAttemptId}
+     * @allow (create) User with ID 'user123' creates their student attempt.
+     *   - request.auth.uid: 'user123'
+     * @deny (update) User with ID 'user123' tries to update another user's student attempt.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to a user's own student attempt data tree.
+     */
+    match /users/{userId}/attempts/{studentAttemptId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description
+     *   - Secures the `progress` subcollection under a user's profile.
+     *   - Allows creating, reading, updating, and deleting student progress only by the user themselves.
+     * @path /users/{userId}/progress
+     * @allow (create) User with ID 'user123' creates their student progress.
+     *   - request.auth.uid: 'user123'
+     * @deny (update) User with ID 'user123' tries to update another user's student progress.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to a user's own student progress data tree.
+     */
+    match /users/{userId}/progress {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description
+     *   - Secures the `educator_progress` collection.
+     *   - Allows reading, creating, updating, and deleting educator progress data only by the educator themselves.
+     * @path /educator_progress/{educatorId}
+     * @allow (create) Educator with ID 'educator123' creates their educator progress.
+     *   - request.auth.uid: 'educator123'
+     * @deny (update) User with ID 'user123' tries to update another educator's progress.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to an educator's own progress data.
+     */
+    match /educator_progress/{educatorId} {
+      allow get: if isSignedIn() && request.auth.uid == educatorId;
+      allow list: if isSignedIn() && request.auth.uid == educatorId;
+      allow create: if isSignedIn() && request.auth.uid == educatorId;
+      allow update: if isSignedIn() && request.auth.uid == educatorId && resource != null;
+      allow delete: if isSignedIn() && request.auth.uid == educatorId && resource != null;
+    }
+
+    /**
+     * @description
+     *   - Secures the `analytics` subcollection under a user's profile.
+     *   - Allows creating, reading, updating, and deleting student analytics only by the user themselves.
+     * @path /users/{userId}/analytics
+     * @allow (create) User with ID 'user123' creates their student analytics.
+     *   - request.auth.uid: 'user123'
+     * @deny (update) User with ID 'user123' tries to update another user's student analytics.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to a user's own student analytics data tree.
+     */
+    match /users/{userId}/analytics {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description
+     *   - Secures the `educator_analytics` collection.
+     *   - Allows reading, creating, updating, and deleting educator analytics data only by the educator themselves.
+     * @path /educator_analytics/{educatorId}
+     * @allow (create) Educator with ID 'educator123' creates their educator analytics.
+     *   - request.auth.uid: 'educator123'
+     * @deny (update) User with ID 'user123' tries to update another educator's analytics.
+     *   - request.auth.uid: 'user456'
+     * @principle Restricts access to an educator's own analytics data.
+     */
+    match /educator_analytics/{educatorId} {
+      allow get: if isSignedIn() && request.auth.uid == educatorId;
+      allow list: if isSignedIn() && request.auth.uid == educatorId;
+      allow create: if isSignedIn() && request.auth.uid == educatorId;
+      allow update: if isSignedIn() && request.auth.uid == educatorId && resource != null;
+      allow delete: if isSignedIn() && request.auth.uid == educatorId && resource != null;
+    }
+
+    /**
+     * @description
+     *   - Secures the `regrade_logs` collection.
+     *   - Allows reading, creating, updating, and deleting regrade logs only by Super Admins and Admins.
+     * @path /regrade_logs/{regradeLogId}
+     * @allow (create) Super Admin creates a new regrade log.
+     *   - request.auth.uid: (Super Admin UID)
+     * @deny (update) Regular user tries to update a regrade log.
+     *   - request.auth.uid: (Regular User UID)
+     * @principle Restricts regrade log management to authorized roles.
+     */
+    match /regrade_logs/{regradeLogId} {
+      allow get: if isSuperAdmin() || isAdmin();
+      allow list: if isSuperAdmin() || isAdmin();
+      allow create: if isSuperAdmin() || isAdmin();
+      allow update: if isSuperAdmin() || isAdmin() && resource != null;
+      allow delete: if isSuperAdmin() || isAdmin() && resource != null;
+    }
+
+     /**
+      * @description Super admin role check. Document existence grants super admin privileges.
+      * @path /roles_super_admin/{userId}
+      * @allow (get) Super Admin 'superAdminId' can read their role document.
+      *   - request.auth.uid: 'superAdminId'
+      * @deny (create) Regular user attempts to create a super admin role document.
+      *   - request.auth.uid: 'regularUserId'
+      * @principle Uses DBAC (Database-Based Access Control) to manage super admin roles.
+      */
+    match /roles_super_admin/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+     /**
+      * @description Admin role check. Document existence grants admin privileges.
+      * @path /roles_admin/{userId}
+      * @allow (get) Admin 'adminId' can read their role document.
+      *   - request.auth.uid: 'adminId'
+      * @deny (create) Regular user attempts to create an admin role document.
+      *   - request.auth.uid: 'regularUserId'
+      * @principle Uses DBAC (Database-Based Access Control) to manage admin roles.
+      */
     match /roles_admin/{userId} {
-          allow get: if isSuperAdmin();
-          allow list: if false;
-          allow create: if isSuperAdmin();
-          allow update: if isSuperAdmin();
-          allow delete: if isSuperAdmin();
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
