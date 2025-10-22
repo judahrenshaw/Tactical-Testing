@@ -461,7 +461,7 @@ function UserTable({
   onViewDetails,
   onEdit,
   onDelete,
-  onAdd
+  onAdd,
 }: {
   users: User[];
   userType: string;
@@ -495,7 +495,7 @@ function UserTable({
         </TableHeader>
         <TableBody>
           {users.map((user) => (
-            <TableRow key={user.id}>
+            <TableRow key={user.id} onClick={() => onViewDetails(user)} className="cursor-pointer">
               <TableCell>
                 <div className="flex items-center gap-3">
                   <Avatar>
@@ -512,13 +512,10 @@ function UserTable({
                     {user.role}
                 </Badge>
               </TableCell>
-              <TableCell
-                className="cursor-pointer"
-                onClick={() => onViewDetails(user)}
-              >
+              <TableCell>
                 {user.email}
               </TableCell>
-              <TableCell>
+              <TableCell onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button aria-haspopup="true" size="icon" variant="ghost">
