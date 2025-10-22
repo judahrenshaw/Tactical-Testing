@@ -166,15 +166,11 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
 }
 
 export default function StudentDashboard({ studentId }: { studentId?: string }) {
-    // If a studentId is passed, we are viewing another student's dashboard,
-    // which requires access to the full user list.
-    if (studentId) {
-        return (
-            <UsersProvider>
-                <StudentDashboardContent studentId={studentId} />
-            </UsersProvider>
-        )
-    }
-    // Otherwise, it's the current user's own dashboard, no UsersProvider needed.
-    return <StudentDashboardContent />;
+    // The StudentDashboardContent hook uses useUsers, which requires the UsersProvider.
+    // We wrap it here to ensure it's always available.
+    return (
+        <UsersProvider>
+            <StudentDashboardContent studentId={studentId} />
+        </UsersProvider>
+    )
 }
