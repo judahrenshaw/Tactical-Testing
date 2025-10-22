@@ -157,18 +157,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, appUser]);
   
   const login = async (role: UserRole) => {
-    // This is for client-side role preview only
-    const mockProfile = MOCK_USER_PROFILES[role];
-    const user: AppUser = {
-      id: 'mock-user',
-      email: 'mock.user@example.com',
-      avatar: `https://picsum.photos/seed/mock-user/100/100`,
-      status: 'active',
-      ...mockProfile,
-    } as AppUser;
-
-    setAppUser(user);
-    // No need to touch firebase here, it's just a preview.
+    if (!auth || !firestore) {
+        toast({
+          variant: 'destructive',
+          title: 'Service Not Ready',
+          description: 'The authentication service is not available yet. Please wait a moment and try again.'
+        });
+        return;
+    }
+    setIsProcessingLogin(true);
+    try {
+        const { user: anonUser } = await signInAnonymously(auth);
+        const userProfile = await getOrCreateUser(firestore, anonUser, role);
+        setAppUser(userProfile);
+    } catch (error: any) {
+        console.error("Anonymous Sign-in Error:", error);
+        toast({
+            variant: "destructive",
+            title: "Demo Sign-in Failed",
+            description: error.message || "An unknown error occurred.",
+        });
+    } finally {
+        setIsProcessingLogin(false);
+    }
   };
 
   const signInWithGoogle = async () => {
@@ -233,5 +244,3 @@ export const useAuth = () => {
   }
   return context;
 };
-
-    

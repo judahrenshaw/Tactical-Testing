@@ -42,7 +42,7 @@ export default function LoginPage() {
 
   const handleDemoLogin = async (role: UserRole) => {
     await login(role);
-    router.push('/dashboard');
+    // The useEffect above will handle the redirect
   };
 
   if (isAuthLoading && !isAuthenticated) {
@@ -90,6 +90,7 @@ export default function LoginPage() {
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Student')}
+                disabled={isAuthLoading}
               >
                 View as Student
               </Button>
@@ -97,6 +98,7 @@ export default function LoginPage() {
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Educator')}
+                disabled={isAuthLoading}
               >
                 View as Educator
               </Button>
@@ -104,6 +106,7 @@ export default function LoginPage() {
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Admin')}
+                disabled={isAuthLoading}
               >
                 View as Admin
               </Button>
@@ -111,6 +114,7 @@ export default function LoginPage() {
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Super Admin')}
+                disabled={isAuthLoading}
               >
                 View as Super Admin
               </Button>
