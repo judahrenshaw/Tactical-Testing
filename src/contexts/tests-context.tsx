@@ -20,22 +20,20 @@ export function TestsProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
     const { user } = useAuth();
     
-    const isMockUser = user?.id === 'mock-user';
-  
     const testsCollectionRef = useMemoFirebase(() => {
-      if (!firestore || !user || isMockUser) return null;
+      if (!firestore || !user) return null;
       // Admins and Super Admins should be able to see all tests.
       // This query is now simpler and more correct.
       return collection(firestore, 'tests');
-    }, [firestore, user, isMockUser]);
+    }, [firestore, user]);
   
     const { data, isLoading, error } = useCollection<Test>(testsCollectionRef);
 
     const tests = useMemo(() => data || [], [data]);
   
     const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
-      if (!firestore || !user || isMockUser) {
-        console.error("Firestore not available, user not authenticated, or using mock user");
+      if (!firestore || !user) {
+        console.error("Firestore not available or user not authenticated");
         return;
       }
       
@@ -65,8 +63,8 @@ export function TestsProvider({ children }: { children: ReactNode }) {
     };
   
     const deleteTest = async (testId: string) => {
-      if (!firestore || isMockUser) {
-          console.error("Firestore not available or using mock user");
+      if (!firestore) {
+          console.error("Firestore not available");
           return;
       }
       const testRef = doc(firestore, 'tests', testId);
@@ -83,11 +81,11 @@ export function TestsProvider({ children }: { children: ReactNode }) {
 
     const contextValue = useMemo(() => ({
         tests,
-        isLoading: user && !isMockUser ? isLoading : false,
+        isLoading: user ? isLoading : false,
         error,
         addOrUpdateTests,
         deleteTest
-    }), [tests, isLoading, error, user, isMockUser]);
+    }), [tests, isLoading, error, user]);
   
     return (
         <TestsContext.Provider value={contextValue}>
