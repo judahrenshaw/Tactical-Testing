@@ -28,6 +28,12 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
   const [localAnswer, setLocalAnswer] = useState<AnswerAttempt>(answer);
+
+  useEffect(() => {
+    // Reset local state when question changes
+    setLocalAnswer(answer);
+    setFeedback(null);
+  }, [questionNumber, answer]);
   
   const isInstaGrade = !!correctAnswer;
 
@@ -38,7 +44,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   }
 
   const handleAnswerSelect = (choice: string) => {
-    if (isInstaGrade && feedback === 'correct') return;
+    if (isInstaGrade && feedback !== null) return;
 
     const newSelectedAnswer = localAnswer.selectedAnswer === choice ? undefined : choice;
     
@@ -123,7 +129,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isInstaGrade && feedback === 'correct'}
+            disabled={isInstaGrade && feedback !== null}
           >
             {choice}
             {localAnswer.crossedOutAnswers.includes(choice) && (
