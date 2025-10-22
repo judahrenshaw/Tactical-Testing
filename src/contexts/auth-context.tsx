@@ -54,6 +54,14 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
 
     if (userDoc.exists()) {
         appUser = userDoc.data() as AppUser;
+        // If a role override is provided (e.g., for demo login), update the role
+        if (roleOverride && appUser.role !== roleOverride) {
+            appUser.role = roleOverride;
+            // Also update other role-specific fields if necessary
+            const baseProfile = MOCK_USER_PROFILES[roleOverride];
+            appUser = { ...appUser, ...baseProfile };
+            await setDoc(userDocRef, appUser, { merge: true });
+        }
     } else {
         // New user, create a default profile
         const role = roleOverride || 'Student';
@@ -110,49 +118,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
-
-    // This logic is specifically for the demo login buttons.
-    // It creates or signs in a pre-defined user for each role.
     
-    // Sign out any existing user to ensure a clean login
-    if (auth.currentUser) {
-      // Check if we're trying to log in as the same demo user. If so, do nothing.
-      const currentEmail = auth.currentUser.email;
-      const targetEmail = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
-      if (currentEmail === targetEmail) {
-        // Already logged in as this demo user, just sync profile
-        const userProfile = await getOrCreateUser(firestore, auth.currentUser, role);
-        setAppUser(userProfile);
-        return;
-      }
-      await auth.signOut();
-    }
-
     setIsProcessingLogin(true);
     const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
     const password = 'password';
 
     try {
+      // Sign out any existing user to ensure a clean login, unless it's the same user.
+      if (auth.currentUser && auth.currentUser.email !== email) {
+        await auth.signOut();
+      }
+
       let userCredential;
       try {
-        // Try to sign in first
+        // Try to sign in first. This will throw if the user doesn't exist.
         userCredential = await signInWithEmailAndPassword(auth, email, password);
       } catch (error: any) {
         // If the user doesn't exist, create it
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
           userCredential = await createUserWithEmailAndPassword(auth, email, password);
-          // Pass the role override during creation
-          await getOrCreateUser(firestore, userCredential.user, role);
         } else {
-          // Rethrow other errors
+          // Rethrow other sign-in errors
           throw error;
         }
       }
-      // The useEffect will handle syncing the user profile after the auth state changes
+      
+      // After successful sign-in or creation, sync the user profile with the correct role.
+      // The onAuthStateChanged listener will fire, but we can pre-emptively sync here
+      // to speed up the process and ensure the role is correct.
+      const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
+      setAppUser(userProfile);
+
     } catch (error) {
       console.error("Error during demo login:", error);
     } finally {
-      // The isProcessingLogin will be set to false by the main useEffect
+      setIsProcessingLogin(false);
     }
   };
 
@@ -163,11 +163,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      // The useEffect will handle syncing/creating the user data.
+      // The useEffect listening to onAuthStateChanged will handle syncing/creating the user data.
     } catch (error) {
       console.error("Google Sign-in Error:", error);
     } finally {
-      setIsProcessingLogin(false);
+       // The isProcessingLogin will be set to false by the main useEffect
     }
   };
   
