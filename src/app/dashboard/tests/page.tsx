@@ -67,11 +67,12 @@ function ImportTestDialog({
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return [];
 
-    const headers = lines[0].split(',').map(h => h.trim());
+    // Remove BOM and trim whitespace, then map headers case-insensitively
+    const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim().toLowerCase());
     const headerMap = {
         title: headers.indexOf('title'),
-        testNumber: headers.indexOf('testNumber'),
-        bookId: headers.indexOf('bookId'),
+        testNumber: headers.indexOf('testnumber'),
+        bookId: headers.indexOf('bookid'),
         version: headers.indexOf('version'),
         sections: headers.indexOf('sections'),
     };
@@ -134,7 +135,7 @@ function ImportTestDialog({
             toast({
                 variant: 'destructive',
                 title: 'Import Failed',
-                description: 'No valid test data could be parsed from the file.',
+                description: 'No valid test data could be parsed from the file. Please ensure the CSV has a `bookId` header and at least one data row.',
               });
         }
       } catch (error) {
