@@ -29,10 +29,8 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const { login, signInWithGoogle, isAuthenticated, isAuthLoading } = useAuth();
+  const { login, signInWithGoogle, isAuthenticated, isAuthLoading, user } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
 
 
   useEffect(() => {
@@ -41,12 +39,6 @@ export default function LoginPage() {
       router.replace('/dashboard');
     }
   }, [isAuthenticated, isAuthLoading, router]);
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    // This is a placeholder for real login. The demo buttons bypass this.
-    console.log("Logging in with", email, password);
-  }
 
   const handleDemoLogin = (role: UserRole) => {
     login(role);
@@ -60,12 +52,11 @@ export default function LoginPage() {
     )
   }
 
-  // If loading is done and we are authenticated, this component might still be
-  // visible for a fraction of a second before redirect. Show loading to prevent flash.
+  // If already authenticated, show a personalized loading message.
   if (isAuthenticated) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-            <p>Redirecting...</p>
+            <p>Redirecting to your dashboard...</p>
         </div>
     )
   }
@@ -77,7 +68,6 @@ export default function LoginPage() {
           <Logo />
         </div>
         <Card className="shadow-xl">
-          <form onSubmit={handleLogin}>
           <CardHeader className="text-center">
             <CardTitle className="font-headline text-2xl">
               Welcome to Tactical Testing
@@ -87,63 +77,41 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" placeholder="name@example.com" value={email} onChange={e => setEmail(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} />
-            </div>
-            <Button className="w-full" type="submit">
-              Sign In
-            </Button>
-            <div className="relative my-4">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">
-                  Or continue with
-                </span>
-              </div>
-            </div>
             <Button variant="outline" className="w-full" type="button" onClick={signInWithGoogle}>
               <GoogleIcon />
               Sign in with Google
             </Button>
           </CardContent>
-          </form>
           <CardFooter className="flex flex-col gap-4">
-            <p className="text-xs text-muted-foreground">For demonstration:</p>
+            <p className="text-xs text-muted-foreground">For demonstration purposes, after signing in with Google, you can switch roles:</p>
             <div className="grid w-full grid-cols-2 gap-2">
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Student')}
               >
-                Sign in as Student
+                Become a Student
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Educator')}
               >
-                Sign in as Educator
+                Become an Educator
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Admin')}
               >
-                Sign in as Admin
+                Become an Admin
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Super Admin')}
               >
-                Sign in as Super Admin
+                Become a Super Admin
               </Button>
             </div>
           </CardFooter>

@@ -58,10 +58,8 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
         appUser = userDoc.data() as AppUser;
         // If a role override is provided (e.g., for demo login), update the role
         if (roleOverride && appUser.role !== roleOverride) {
-            appUser.role = roleOverride;
-            // Also update other role-specific fields if necessary
             const baseProfile = MOCK_USER_PROFILES[roleOverride];
-            appUser = { ...appUser, ...baseProfile };
+            appUser = { ...appUser, role: roleOverride, ...baseProfile };
             needsWrite = true;
         }
     } else {
@@ -125,12 +123,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       if (firebaseUser) {
         try {
-            const role = sessionStorage.getItem('demoRole') as UserRole | null;
-            const userProfile = await getOrCreateUser(firestore, firebaseUser, role || undefined);
+            const userProfile = await getOrCreateUser(firestore, firebaseUser);
             setAppUser(userProfile);
-            if (role) {
-                sessionStorage.removeItem('demoRole');
-            }
         } catch (error) {
             console.error("Error syncing user profile:", error);
             toast({
@@ -150,45 +144,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast]);
   
   const login = async (role: UserRole) => {
-    if (!auth || !firestore) {
+    if (!auth || !firestore || !firebaseUser) {
       toast({
         variant: "destructive",
-        title: "Authentication service not ready",
-        description: "Please try again in a moment.",
+        title: "Not Logged In",
+        description: "Please sign in with Google first to select a demo role.",
       });
       return;
     }
     
-    const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
-    const password = 'password';
-
     try {
-      // Sign out any active user to ensure a clean login, preventing role conflicts.
-      if (auth.currentUser) {
-        await auth.signOut();
-      }
-
-      // Store the intended role to be picked up by the useEffect hook after login.
-      sessionStorage.setItem('demoRole', role);
-
-      try {
-        await signInWithEmailAndPassword(auth, email, password);
-      } catch (error: any) {
-        if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
-          await createUserWithEmailAndPassword(auth, email, password);
-        } else {
-          throw error;
-        }
-      }
+        await getOrCreateUser(firestore, firebaseUser, role);
+        // Role has been updated in Firestore. Reload the page to apply all changes.
+        window.location.reload();
     } catch (error: any) {
-      console.error("Error during demo login:", error);
-      toast({
-        variant: "destructive",
-        title: "Login Failed",
-        description: error.message || "An unknown error occurred.",
-      });
-       // Clean up session storage on failure
-       sessionStorage.removeItem('demoRole');
+        console.error("Error during role change:", error);
+        toast({
+          variant: "destructive",
+          title: "Role Change Failed",
+          description: error.message || "An unknown error occurred.",
+        });
     }
   };
 
