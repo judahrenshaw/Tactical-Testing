@@ -25,6 +25,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
 import type { Test, TestSection } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -234,9 +244,53 @@ function ImportTestDialog({
   );
 }
 
+function DeleteTestDialog({
+  test,
+  open,
+  onOpenChange,
+  onDelete,
+}: {
+  test: Test | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete: (testId: string) => void;
+}) {
+  if (!test) return null;
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete the test{' '}
+            <span className="font-semibold">{test.title} (Test {test.testNumber})</span> and all of its associated sections and attempts.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => onDelete(test.id)}>
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export default function TestsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const { tests, isLoading, addOrUpdateTests } = useTests();
+  const [testToDelete, setTestToDelete] = useState<Test | null>(null);
+  const { tests, isLoading, addOrUpdateTests, deleteTest } = useTests();
+
+  const handleDeleteClick = (test: Test) => {
+    setTestToDelete(test);
+  };
+
+  const confirmDelete = (testId: string) => {
+    deleteTest(testId);
+    setTestToDelete(null);
+  };
 
   return (
     <div className="flex-1 space-y-4">
@@ -311,7 +365,10 @@ export default function TestsPage() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem>Edit</DropdownMenuItem>
                           <DropdownMenuItem>View Details</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                          <DropdownMenuItem 
+                            className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                            onClick={() => handleDeleteClick(test)}
+                          >
                             Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -329,6 +386,12 @@ export default function TestsPage() {
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         onImport={addOrUpdateTests}
+      />
+      <DeleteTestDialog
+        test={testToDelete}
+        open={!!testToDelete}
+        onOpenChange={() => setTestToDelete(null)}
+        onDelete={confirmDelete}
       />
     </div>
   );

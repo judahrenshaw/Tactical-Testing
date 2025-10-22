@@ -26,9 +26,8 @@ export function useTests() {
       setIsSectionsLoading(false);
     }
   }, [testsError]);
-
+  
   useEffect(() => {
-    // This effect handles the initial loading of the main test documents.
     if (rawTests !== null) {
       setIsTestsLoading(false);
     }
@@ -37,19 +36,19 @@ export function useTests() {
   useEffect(() => {
     let isMounted = true;
     const fetchSections = async () => {
-      if (!firestore || rawTests === null) {
-        setIsSectionsLoading(false);
-        if (rawTests === null && !isTestsLoading) { // Handle case where useCollection is done but returned null
-            setTests([]);
+        if (!firestore || rawTests === null) {
+            if (rawTests === null && !isTestsLoading) {
+                setTests([]);
+            }
+            setIsSectionsLoading(false);
+            return;
         }
-        return;
-      }
 
-      if (rawTests.length === 0) {
-        setTests([]);
-        setIsSectionsLoading(false);
-        return;
-      }
+        if (rawTests.length === 0) {
+            setTests([]);
+            setIsSectionsLoading(false);
+            return;
+        }
       
       setIsSectionsLoading(true);
       try {
@@ -122,10 +121,42 @@ export function useTests() {
     });
   };
 
+  const deleteTest = async (testId: string) => {
+    if (!firestore) {
+        console.error("Firestore not available");
+        setError(new Error("Firestore not available"));
+        return;
+    }
+
+    const batch = writeBatch(firestore);
+    const testRef = doc(firestore, 'tests', testId);
+
+    // Delete sections from sub-collection
+    const sectionsRef = collection(firestore, 'tests', testId, 'sections');
+    const sectionsSnapshot = await getDocs(sectionsRef);
+    sectionsSnapshot.forEach(sectionDoc => {
+        batch.delete(sectionDoc.ref);
+    });
+
+    // Delete the main test document
+    batch.delete(testRef);
+
+    batch.commit().catch(e => {
+        console.error("Batch delete failed:", e);
+        const contextualError = new FirestorePermissionError({
+            path: testRef.path,
+            operation: 'delete',
+        });
+        setError(contextualError);
+        errorEmitter.emit('permission-error', contextualError);
+    });
+  }
+
   return {
     tests,
     isLoading: isTestsLoading || isSectionsLoading,
     error,
     addOrUpdateTests,
+    deleteTest,
   };
 }
