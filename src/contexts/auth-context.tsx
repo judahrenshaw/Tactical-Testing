@@ -50,60 +50,48 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
     let userDoc = await getDoc(userDocRef);
 
-    const isSuperAdminEmail = firebaseUser.email === 'judahrenshawou@gmail.com';
-    let role = isSuperAdminEmail ? 'Super Admin' : (roleOverride || 'Student');
-
     if (userDoc.exists()) {
         const existingData = userDoc.data() as AppUser;
-        let needsUpdate = false;
-        const updatedData: Partial<AppUser> = {};
-
-        // Force role for super admin
-        if (isSuperAdminEmail && existingData.role !== 'Super Admin') {
-            updatedData.role = 'Super Admin';
-            needsUpdate = true;
-        }
-
+        // If a role override is provided (like for demo login), and it's different, update the document.
         if (roleOverride && existingData.role !== roleOverride) {
-            updatedData.role = roleOverride;
-            needsUpdate = true;
+            await setDoc(userDocRef, { role: roleOverride }, { merge: true });
+            userDoc = await getDoc(userDocRef); // Re-fetch the updated document
+            return userDoc.data() as AppUser;
         }
-
-        if (needsUpdate) {
-            await setDoc(userDocRef, updatedData, { merge: true });
-            userDoc = await getDoc(userDocRef); // Re-fetch
-        }
-        return userDoc.data() as AppUser;
+        return existingData;
     } else {
-        // User does not exist in Firestore, create them.
+        // User does not exist in Firestore, so we create them.
         
         // Check for a pre-registration entry using the user's email, if they have one.
         const preRegisteredRef = firebaseUser.email ? doc(firestore, 'users', firebaseUser.email) : null;
         const preRegisteredDoc = preRegisteredRef ? await getDoc(preRegisteredRef) : null;
         
         let finalUserData: AppUser;
+        // Determine the role: use override first, then pre-registered role, fallback to 'Student'.
+        const role = roleOverride || (preRegisteredDoc?.data()?.role as UserRole) || 'Student';
 
         if (preRegisteredDoc?.exists()) {
-            // This is a pre-registered user signing in.
+            // This is a pre-registered user signing in for the first time.
             const preRegisteredData = preRegisteredDoc.data() as Partial<AppUser>;
-            role = isSuperAdminEmail ? 'Super Admin' : preRegisteredData.role || role;
 
             finalUserData = {
                 id: firebaseUser.uid,
                 name: firebaseUser.displayName || preRegisteredData.name || 'New User',
-                email: firebaseUser.email!,
+                email: firebaseUser.email!, // Email must exist for pre-registration to be found
                 avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
                 role: role,
                 status: 'active',
+                // Spread the default profile for the role, then the pre-registered data to merge them.
                 ...(MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student']),
                 ...preRegisteredData,
             } as AppUser;
 
             await setDoc(userDocRef, finalUserData);
-            await deleteDoc(preRegisteredRef); // Clean up the pre-registration doc.
+            // Clean up the temporary pre-registration document that was keyed by email.
+            await deleteDoc(preRegisteredRef!);
 
         } else {
-            // This is a brand new user.
+            // This is a brand new user (or an anonymous/demo user).
             const profile = MOCK_USER_PROFILES[role];
             finalUserData = {
                 id: firebaseUser.uid,
@@ -245,3 +233,5 @@ export const useAuth = () => {
   }
   return context;
 };
+
+    
