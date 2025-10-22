@@ -50,41 +50,36 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
     const userDoc = await getDoc(userDocRef);
 
+    let appUser: AppUser;
+
     if (userDoc.exists()) {
-        const existingUser = userDoc.data() as AppUser;
-        // This is a special case for the demo to ensure the hardcoded super admin always has the role.
-        if (firebaseUser.email === 'judahrenshawoup@gmail.com' && existingUser.role !== 'Super Admin') {
-            existingUser.role = 'Super Admin';
-            const roleCollection = 'roles_super_admin';
-            const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
-            await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-            await setDoc(userDocRef, existingUser, { merge: true });
-        }
-        return existingUser;
+        appUser = userDoc.data() as AppUser;
+    } else {
+        // New user, create a default profile
+        const role = roleOverride || 'Student';
+        const profile = MOCK_USER_PROFILES[role];
+        
+        const newUser = {
+            ...profile,
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || profile.name,
+            email: firebaseUser.email!,
+            avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+        } as AppUser;
+
+        await setDoc(userDocRef, newUser);
+        appUser = newUser;
     }
 
-    // New user, create a default profile
-    const role = roleOverride || (firebaseUser.email === 'judahrenshawoup@gmail.com' ? 'Super Admin' : 'Student');
-    const profile = MOCK_USER_PROFILES[role];
-    
-    const newUser = {
-        ...profile,
-        id: firebaseUser.uid,
-        name: firebaseUser.displayName || profile.name,
-        email: firebaseUser.email!,
-        avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
-    } as AppUser;
-
-    await setDoc(userDocRef, newUser);
-
-    // Set role claim documents for new admins
-    if (newUser.role === 'Super Admin' || newUser.role === 'Admin') {
-        const roleCollection = newUser.role === 'Super Admin' ? 'roles_super_admin' : 'roles_admin';
-        const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
-        await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+    // Ensure role documents exist for admins on every login
+    if (appUser.role === 'Super Admin' || appUser.role === 'Admin') {
+        const roleCollection = appUser.role === 'Super Admin' ? 'roles_super_admin' : 'roles_admin';
+        const roleDocRef = doc(firestore, roleCollection, appUser.id);
+        // Using setDoc with merge is idempotent and safe to run every time.
+        await setDoc(roleDocRef, { createdAt: new Date().toISOString() }, { merge: true });
     }
 
-    return newUser;
+    return appUser;
 };
 
 
