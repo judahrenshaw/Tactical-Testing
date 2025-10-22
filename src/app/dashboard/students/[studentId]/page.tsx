@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { notFound } from 'next/navigation';
-import { useUsers, UsersProvider } from '@/hooks/use-users';
+import { useUsers } from '@/hooks/use-users';
 
 function StudentDetailPageContent({ params }: { params: { studentId: string } }) {
   const { user: authUser } = useAuth();
@@ -69,8 +69,6 @@ function StudentDetailPageContent({ params }: { params: { studentId: string } })
 
 export default function StudentDetailPage({ params }: { params: { studentId: string } }) {
     return (
-        <UsersProvider>
-            <StudentDetailPageContent params={params} />
-        </UsersProvider>
+      <StudentDetailPageContent params={params} />
     )
 }

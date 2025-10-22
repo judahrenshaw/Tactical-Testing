@@ -101,7 +101,7 @@ export default function MockExamPage() {
               <label className="text-sm font-medium" htmlFor="test-select">
                 Test Book
               </label>
-              <Select onValueChange={handleTestSelect} value={selectedTest?.id} disabled={isLoading}>
+              <Select onValueChange={handleTestSelect} value={selectedTest?.id || ''} disabled={isLoading}>
                 <SelectTrigger id="test-select">
                   <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
                 </SelectTrigger>

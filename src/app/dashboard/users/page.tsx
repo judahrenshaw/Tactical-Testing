@@ -66,7 +66,7 @@ import {
   } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { MultiSelect, OptionType } from '@/components/ui/multi-select';
-import { useUsers, UsersProvider } from '@/hooks/use-users';
+import { useUsers } from '@/hooks/use-users';
 import { Skeleton } from '@/components/ui/skeleton';
 import React from 'react';
 import { cn } from '@/lib/utils';
@@ -724,9 +724,7 @@ function UsersPageContent() {
 export default function UsersPage() {
     return (
         <ClientOnly>
-            <UsersProvider>
-                <UsersPageContent/>
-            </UsersProvider>
+            <UsersPageContent/>
         </ClientOnly>
     )
 }

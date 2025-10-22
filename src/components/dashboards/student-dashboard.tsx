@@ -16,7 +16,7 @@ import type { ScoreProgressData, TimePerQuestionData, TestSummaryData, Student, 
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
-import { useUsers, UsersProvider } from '@/hooks/use-users';
+import { useUsers } from '@/hooks/use-users';
 import Link from 'next/link';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
@@ -166,11 +166,8 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
 }
 
 export default function StudentDashboard({ studentId }: { studentId?: string }) {
-    // The StudentDashboardContent hook uses useUsers, which requires the UsersProvider.
-    // We wrap it here to ensure it's always available.
+    // The UsersProvider is now in the main layout, so we don't need it here.
     return (
-        <UsersProvider>
-            <StudentDashboardContent studentId={studentId} />
-        </UsersProvider>
+        <StudentDashboardContent studentId={studentId} />
     )
 }

@@ -30,7 +30,7 @@ import ClientOnly from '@/components/client-only';
 import type { Student, Educator } from '@/app/lib/types';
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUsers, UsersProvider } from '@/hooks/use-users';
+import { useUsers } from '@/hooks/use-users';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function MyStudentsPageContent() {
@@ -162,9 +162,7 @@ export default function MyStudentsPage() {
         description="View your assigned students and their progress."
       />
       <ClientOnly>
-        <UsersProvider>
-            <MyStudentsPageContent />
-        </UsersProvider>
+        <MyStudentsPageContent />
       </ClientOnly>
     </div>
   );

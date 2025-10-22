@@ -10,6 +10,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TestsProvider } from '@/contexts/tests-context';
+import { UsersProvider } from '@/hooks/use-users';
 
 export default function DashboardLayout({
   children,
@@ -42,17 +44,21 @@ export default function DashboardLayout({
   }
 
   return (
-    <SidebarProvider>
-      <div className="flex min-h-screen">
-        <Sidebar>
-          <AppSidebar />
-        </Sidebar>
-        <SidebarInset>
-          <main className="flex-1">
-            {children}
-          </main>
-        </SidebarInset>
-      </div>
-    </SidebarProvider>
+    <UsersProvider>
+      <TestsProvider>
+        <SidebarProvider>
+          <div className="flex min-h-screen">
+            <Sidebar>
+              <AppSidebar />
+            </Sidebar>
+            <SidebarInset>
+              <main className="flex-1">
+                {children}
+              </main>
+            </SidebarInset>
+          </div>
+        </SidebarProvider>
+      </TestsProvider>
+    </UsersProvider>
   );
 }
