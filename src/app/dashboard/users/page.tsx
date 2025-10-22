@@ -41,7 +41,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/auth-context';
 import ClientOnly from '@/components/client-only';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -148,11 +148,13 @@ function EditUserDialog({
     onOpenChange: (open: boolean) => void;
   }) {
     const { toast } = useToast();
-    const [editedUser, setEditedUser] = useState<User | null>(user);
+    const [editedUser, setEditedUser] = useState<User | null>(null);
   
-    useState(() => {
-      setEditedUser(user);
-    });
+    useEffect(() => {
+        if (user) {
+          setEditedUser(JSON.parse(JSON.stringify(user)));
+        }
+      }, [user]);
   
     if (!user || !editedUser) return null;
   
@@ -460,5 +462,3 @@ function UsersPageContent() {
     </div>
   );
 }
-
-    
