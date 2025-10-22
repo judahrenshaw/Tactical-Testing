@@ -25,26 +25,27 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
-  const [selectedChoice, setSelectedChoice] = useState<string | undefined>(undefined);
+  const [selectedChoice, setSelectedChoice] = useState<string | undefined>(answer.selectedAnswer);
 
   const isInstaGrade = !!correctAnswer;
 
   useEffect(() => {
-    // Reset state completely when the question changes.
     setFeedback(null);
     setSelectedChoice(answer.selectedAnswer);
   }, [questionNumber, answer.selectedAnswer]);
 
 
   const handleAnswerSelect = (choice: string) => {
-    if (isInstaGrade && feedback !== null) return; // Don't allow changing answer after feedback is given in insta-grade mode
+    if (isInstaGrade && feedback === 'correct') return;
 
-    const newSelectedAnswer = answer.selectedAnswer === choice ? undefined : choice;
+    const newSelectedAnswer = selectedChoice === choice ? undefined : choice;
     
-    setSelectedChoice(newSelectedAnswer);
+    // Update the parent component's state
     onAnswerChange(questionNumber, {
         selectedAnswer: newSelectedAnswer,
     });
+    // Update the local state to show the selection immediately
+    setSelectedChoice(newSelectedAnswer);
     
     if(isInstaGrade && newSelectedAnswer) {
         if(newSelectedAnswer === correctAnswer) {
