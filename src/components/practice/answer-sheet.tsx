@@ -12,6 +12,15 @@ interface AnswerSheetProps {
   currentQuestion: number;
 }
 
+const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount: number): string[] => {
+    const isOdd = questionNumber % 2 !== 0;
+    if (sectionChoicesCount === 5) {
+      return isOdd ? ['A', 'B', 'C', 'D', 'E'] : ['F', 'G', 'H', 'J', 'K'];
+    }
+    // Default to 4 choices
+    return isOdd ? ['A', 'B', 'C', 'D'] : ['F', 'G', 'H', 'J'];
+  };
+
 export default function AnswerSheet({ section, answers, onAnswerChange, currentQuestion }: AnswerSheetProps) {
   const { questionCount, answerChoices } = section;
 
@@ -48,6 +57,7 @@ export default function AnswerSheet({ section, answers, onAnswerChange, currentQ
         if (!answer) return null;
 
         const isCurrent = qNum === currentQuestion;
+        const choicesForQuestion = getAnswerChoicesForQuestion(qNum, answerChoices.length);
 
         return (
           <div key={qNum} id={`question-${qNum}`} className={cn("flex items-center gap-3 rounded-lg p-2 transition-colors", isCurrent && "bg-accent")}>
@@ -77,7 +87,7 @@ export default function AnswerSheet({ section, answers, onAnswerChange, currentQ
               </div>
             </div>
             <div className="flex items-center gap-1.5">
-              {answerChoices.map((choice) => (
+              {choicesForQuestion.map((choice) => (
                 <Button
                   key={choice}
                   variant={answer.selectedAnswer === choice ? 'secondary' : 'outline'}
