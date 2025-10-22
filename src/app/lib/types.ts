@@ -39,16 +39,20 @@ export interface Test {
   importedAt: string;
 }
 
+export interface ScoreTrend {
+  attemptId: string;
+  at: string;
+  scaled: number;
+}
+
+export interface SectionProgress {
+  section: 'English' | 'Math' | 'Reading' | 'Science' | 'Composite';
+  trend: ScoreTrend[];
+}
+
 export interface ScoreProgressData {
   studentId: string;
-  sectionsProgress: {
-    section: 'English' | 'Math' | 'Reading' | 'Science' | 'Composite';
-    trend: {
-      attemptId: string;
-      at: string;
-      scaled: number;
-    }[];
-  }[];
+  sectionsProgress: SectionProgress[];
 }
 
 export interface TimePerQuestionData {
@@ -81,8 +85,13 @@ export interface AnswerAttempt {
 }
 
 export interface TestSummaryData {
+    id: string;
+    completedAt: string;
     test: Test;
     sectionName: string;
     answers: AnswerAttempt[];
     totalTime: number;
+    // This will be calculated from the answer key
+    rawScore: number;
+    scaledScore: number;
 }

@@ -10,9 +10,10 @@ import {
   CardFooter,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Check, Clock, Edit, Circle, Minus, X } from 'lucide-react';
-import { useMemo } from 'react';
+import { Circle, Clock, Edit, Minus } from 'lucide-react';
+import { useMemo, useEffect } from 'react';
 import { ScrollArea } from '../ui/scroll-area';
+import { useTestAttempts } from '@/hooks/use-test-attempts';
 
 interface TestSummaryProps {
   data: TestSummaryData;
@@ -20,7 +21,13 @@ interface TestSummaryProps {
 }
 
 export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) {
-  const { test, sectionName, answers, totalTime } = data;
+  const { test, sectionName, answers, totalTime, rawScore, scaledScore } = data;
+  const { addAttempt } = useTestAttempts();
+
+  useEffect(() => {
+    addAttempt(data);
+  }, [data, addAttempt]);
+
 
   const totalAnswered = useMemo(() => answers.filter((a) => a.selectedAnswer).length, [answers]);
   const totalDit = useMemo(() => answers.filter((a) => a.isDit).length, [answers]);
@@ -41,29 +48,20 @@ export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) 
         <CardContent className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-center">
             <div className="p-4 rounded-lg bg-muted">
-                <h3 className="text-sm font-medium text-muted-foreground">Total Time</h3>
-                <p className="text-2xl font-bold">{Math.floor(totalTime / 60)}m {Math.floor(totalTime % 60)}s</p>
+                <h3 className="text-sm font-medium text-muted-foreground">Scaled Score</h3>
+                <p className="text-2xl font-bold">{scaledScore}</p>
             </div>
             <div className="p-4 rounded-lg bg-muted">
-                <h3 className="text-sm font-medium text-muted-foreground">Answered</h3>
-                <p className="text-2xl font-bold">{totalAnswered} / {answers.length}</p>
+                <h3 className="text-sm font-medium text-muted-foreground">Raw Score</h3>
+                <p className="text-2xl font-bold">{rawScore} / {answers.length}</p>
+            </div>
+            <div className="p-4 rounded-lg bg-muted">
+                <h3 className="text-sm font-medium text-muted-foreground">Total Time</h3>
+                <p className="text-2xl font-bold">{Math.floor(totalTime / 60)}m {Math.floor(totalTime % 60)}s</p>
             </div>
              <div className="p-4 rounded-lg bg-muted">
                 <h3 className="text-sm font-medium text-muted-foreground">Ave. Time/Q</h3>
                 <p className="text-2xl font-bold">{avgTimePerQuestion}s</p>
-            </div>
-             <div className="p-4 rounded-lg bg-muted">
-                <h3 className="text-sm font-medium text-muted-foreground">Flagged</h3>
-                <div className="flex items-center justify-center gap-4 mt-1">
-                    <div className="flex items-center gap-1">
-                        <Circle className="h-4 w-4" />
-                        <span className="font-bold text-lg">{totalDit}</span>
-                    </div>
-                     <div className="flex items-center gap-1">
-                        <Minus className="h-4 w-4" />
-                        <span className="font-bold text-lg">{totalDash}</span>
-                    </div>
-                </div>
             </div>
           </div>
           
@@ -95,7 +93,10 @@ export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) 
             </ScrollArea>
           </div>
         </CardContent>
-        <CardFooter className="justify-end">
+        <CardFooter className="flex-col sm:flex-row gap-2 justify-end">
+           <Button variant="outline">
+              View Detailed Report
+          </Button>
           <Button onClick={onStartNewTest}>
             <Edit className="mr-2 h-4 w-4" />
             Start Another Section

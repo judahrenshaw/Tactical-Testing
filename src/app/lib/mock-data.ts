@@ -5,8 +5,6 @@ import type {
   Student,
   Test,
   User,
-  ScoreProgressData,
-  StudentAnalytics,
   TestSection,
 } from './types';
 
@@ -124,59 +122,6 @@ export const mockTests: Test[] = [
   },
 ];
 
-export const studentProgressData: ScoreProgressData = {
-    "studentId": "stu_1029",
-    "sectionsProgress": [
-        {
-            "section": "English",
-            "trend": [
-                { "attemptId": "ATT_0001", "at": "2025-09-01", "scaled": 28 },
-                { "attemptId": "ATT_0002", "at": "2025-09-08", "scaled": 30 },
-                { "attemptId": "ATT_0003", "at": "2025-09-15", "scaled": 29 },
-                { "attemptId": "ATT_0004", "at": "2025-09-22", "scaled": 32 },
-                { "attemptId": "ATT_0005", "at": "2025-10-19", "scaled": 33 },
-                { "attemptId": "ATT_0006", "at": "2025-10-20", "scaled": 35 }
-            ]
-        },
-        {
-            "section": "Math",
-            "trend": [
-                { "attemptId": "ATT_M001", "at": "2025-09-02", "scaled": 26 },
-                { "attemptId": "ATT_M002", "at": "2025-09-09", "scaled": 27 },
-                { "attemptId": "ATT_M003", "at": "2025-09-16", "scaled": 29 },
-                { "attemptId": "ATT_M004", "at": "2025-09-23", "scaled": 30 }
-            ]
-        },
-        {
-            "section": "Reading",
-            "trend": [
-                { "attemptId": "ATT_R001", "at": "2025-09-03", "scaled": 30 },
-                { "attemptId": "ATT_R002", "at": "2025-09-10", "scaled": 31 },
-                { "attemptId": "ATT_R003", "at": "2025-09-17", "scaled": 33 },
-                { "attemptId": "ATT_R004", "at": "2025-09-24", "scaled": 32 }
-            ]
-        },
-        {
-            "section": "Science",
-            "trend": [
-                { "attemptId": "ATT_S001", "at": "2025-09-04", "scaled": 25 },
-                { "attemptId": "ATT_S002", "at": "2025-09-11", "scaled": 28 },
-                { "attemptId": "ATT_S003", "at": "2025-09-18", "scaled": 27 },
-                { "attemptId": "ATT_S004", "at": "2025-09-25", "scaled": 30 }
-            ]
-        }
-    ]
-};
-
-export const studentAnalyticsData: StudentAnalytics = {
-    "studentId": "stu_1029",
-    "timePerQuestion": [
-        { "section": "English", "attemptId": "ATT_0006", "idealSec": 42.0, "avgSec": 51.0 },
-        { "section": "Math", "attemptId": "ATT_M004", "idealSec": 60.0, "avgSec": 58.0 },
-        { "section": "Reading", "attemptId": "ATT_R004", "idealSec": 52.5, "avgSec": 55.0 },
-        { "section": "Science", "attemptId": "ATT_S004", "idealSec": 52.5, "avgSec": 62.0 }
-    ]
-};
 
 const MOCK_TEST_SECTIONS: Record<string, TestSection> = {
   English: {

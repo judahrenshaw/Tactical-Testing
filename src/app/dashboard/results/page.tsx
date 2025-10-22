@@ -1,0 +1,131 @@
+'use client';
+import { PageHeader } from '@/components/page-header';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { MoreHorizontal } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
+import { useTestAttempts } from '@/hooks/use-test-attempts';
+import ClientOnly from '@/components/client-only';
+
+function ResultsPageContent() {
+  const { attempts, isLoading } = useTestAttempts();
+
+  if (isLoading) {
+    return (
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-headline">Loading Results...</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-48 w-full animate-pulse rounded-lg bg-muted"></div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-headline">Completed Sections</CardTitle>
+          <CardDescription>
+            A history of all your completed practice sections.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {attempts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 py-16 text-center">
+              <h3 className="font-headline text-lg">No Attempts Yet</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Complete a practice section to see your results here.
+              </p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Test</TableHead>
+                  <TableHead>Section</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Scaled Score</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {attempts.map((attempt) => (
+                  <TableRow key={attempt.id}>
+                    <TableCell className="font-medium">
+                      {attempt.test.title} - Test {attempt.test.testNumber}
+                    </TableCell>
+                    <TableCell>{attempt.sectionName}</TableCell>
+                    <TableCell>
+                      {new Date(attempt.completedAt).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell>{attempt.scaledScore}</TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            aria-haspopup="true"
+                            size="icon"
+                            variant="ghost"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Toggle menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem>View Details</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+export default function ResultsPage() {
+  return (
+    <div className="flex-1 space-y-4">
+      <PageHeader
+        title="Results"
+        description="Review your past performance and track your progress."
+      />
+      <ClientOnly>
+        <ResultsPageContent />
+      </ClientOnly>
+    </div>
+  );
+}

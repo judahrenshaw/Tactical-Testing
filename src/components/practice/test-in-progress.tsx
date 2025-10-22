@@ -9,6 +9,12 @@ import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
 
+// This is a placeholder for a real scoring curve.
+// In a real app, this would come from a JSON file for the specific test.
+const MOCK_SCORE_SCALE: Record<number, number> = {
+    75: 36, 74: 35, 73: 34, 72: 33, 71: 32, 70: 32, 69: 31, 68: 30, 67: 29, 66: 28, 65: 27, 64: 26, 63: 26, 62: 25, 61: 25, 60: 24, 59: 24, 58: 23, 57: 23, 56: 22, 55: 21, 54: 21, 53: 20, 52: 20, 51: 20, 50: 19, 49: 19, 48: 18, 47: 18, 46: 17, 45: 17, 44: 16, 43: 16, 42: 15, 41: 15, 40: 15, 39: 14, 38: 14, 37: 13, 36: 13, 35: 12, 34: 12, 33: 11, 32: 11, 31: 11, 30: 10, 29: 10, 28: 9, 27: 9, 26: 8, 25: 8, 24: 7, 23: 7, 22: 7, 21: 6, 20: 6, 19: 5, 18: 5, 17: 4, 16: 4, 15: 3, 14: 3, 13: 3, 12: 2, 11: 2, 10: 1, 9: 1, 8: 1, 7: 1, 6: 1, 5: 1, 4: 1, 3: 1, 2: 1, 1: 1, 0: 1
+};
+
 interface TestInProgressProps {
   test: Test;
   sectionName: string;
@@ -24,7 +30,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const [startTime, setStartTime] = useState(0);
   const [questionStartTime, setQuestionStartTime] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
-  const [totalTime, setTotalTime] = useState(0);
+  const [summaryData, setSummaryData] = useState<TestSummaryData | null>(null);
   const [answerKey, setAnswerKey] = useState<string[]>([]);
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
@@ -133,10 +139,35 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     
     if (flaggedQuestions.length > 0 && !isReviewPhase) {
         setIsReviewPhase(true);
-        setReviewQuestions(flaggedQuestions);
+        // Set review order: DITs first, then DASHes
+        const sortedReview = [
+            ...ditQuestions.sort((a,b) => a - b), 
+            ...dashQuestions.sort((a,b) => a - b)
+        ];
+        setReviewQuestions(sortedReview);
         setCurrentQuestionIndex(0);
     } else {
-        setTotalTime((Date.now() - startTime) / 1000);
+        const finalTotalTime = (Date.now() - startTime) / 1000;
+        
+        let correctCount = 0;
+        answers.forEach((ans, index) => {
+            if (ans.selectedAnswer === answerKey[index]) {
+                correctCount++;
+            }
+        });
+
+        const scaledScore = MOCK_SCORE_SCALE[correctCount] ?? 1;
+
+        setSummaryData({
+            id: `att_${Date.now()}`,
+            completedAt: new Date().toISOString(),
+            test,
+            sectionName,
+            answers,
+            totalTime: finalTotalTime,
+            rawScore: correctCount,
+            scaledScore: scaledScore,
+        });
         setIsFinished(true);
     }
   };
@@ -148,17 +179,6 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
       }, 1000);
     }
   }, [isInstaGrade, section, currentQuestionIndex, handleNext, questionList.length]);
-
-  const summaryData: TestSummaryData | null = useMemo(() => {
-    if (!isFinished || !section) return null;
-    return {
-        test,
-        sectionName,
-        answers,
-        totalTime,
-    }
-  }, [isFinished, test, sectionName, answers, totalTime, section]);
-
 
   if (!section || !currentQuestion) {
     return <div>Loading test...</div>;
