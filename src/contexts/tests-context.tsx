@@ -22,8 +22,6 @@ export function TestsProvider({ children }: { children: ReactNode }) {
     
     const testsCollectionRef = useMemoFirebase(() => {
       if (!firestore || !user) return null;
-      // Admins and Super Admins should be able to see all tests.
-      // This query is now simpler and more correct.
       return collection(firestore, 'tests');
     }, [firestore, user]);
   
@@ -40,15 +38,14 @@ export function TestsProvider({ children }: { children: ReactNode }) {
       const batch = writeBatch(firestore);
   
       testsToProcess.forEach((test) => {
-        // Ensure the ID is consistently generated
         const testId = `test_${test.bookId}_${test.testNumber}`;
         const testWithIdAndMetadata: Test = {
           ...test,
           id: testId,
-          importedBy: user.id, // CRITICAL: Add the user ID of the importer
+          importedBy: user.id,
+          importedAt: new Date().toISOString(),
         };
         const testRef = doc(firestore, 'tests', testId);
-        // Use the complete object with all required fields
         batch.set(testRef, testWithIdAndMetadata, { merge: true });
       });
   
