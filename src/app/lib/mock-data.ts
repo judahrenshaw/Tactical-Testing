@@ -4,8 +4,8 @@ import type {
   Educator,
   Student,
   Test,
-  User,
   TestSection,
+  TestSummaryData
 } from './types';
 
 export const mockStudents: Student[] = [
@@ -181,3 +181,8 @@ export const mockAnswerKeys: Record<string, string[]> = {
     'test_3_English': generateAnswerKey(75, ['C', 'D', 'A', 'B'], ['H', 'J', 'F', 'G']),
     'test_3_Math': generateAnswerKey(60, ['C', 'D', 'E', 'A', 'B'], ['H', 'J', 'K', 'F', 'G']),
 };
+
+export const mockTestAttempts: TestSummaryData[] = [
+  // This will be populated from a JSON file in a real scenario
+  // For now, we'll start with an empty array.
+];

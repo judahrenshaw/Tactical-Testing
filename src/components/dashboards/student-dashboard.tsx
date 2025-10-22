@@ -12,7 +12,7 @@ import { ScoreProgressChart } from '@/components/charts/score-progress-chart';
 import { TimePerQuestionChart } from '@/components/charts/time-per-question-chart';
 import { BookOpenCheck } from 'lucide-react';
 import { useTestAttempts } from '@/hooks/use-test-attempts';
-import type { ScoreProgressData, TimePerQuestionData } from '@/app/lib/types';
+import type { ScoreProgressData, TimePerQuestionData, TestSummaryData } from '@/app/lib/types';
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
@@ -24,7 +24,7 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
     Science: 52.5,
 };
 
-function generateChartData(attempts: ReturnType<typeof useTestAttempts>['attempts'], userId: string) {
+function generateChartData(attempts: TestSummaryData[], userId: string) {
     const scoreProgress: ScoreProgressData = {
         studentId: userId,
         sectionsProgress: [],

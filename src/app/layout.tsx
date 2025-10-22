@@ -3,6 +3,7 @@ import './globals.css';
 import { AuthProvider } from '@/contexts/auth-context';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
+import { TestAttemptsProvider } from '@/hooks/use-test-attempts.tsx';
 
 export const metadata: Metadata = {
   title: 'Tactical Testing',
@@ -34,8 +35,10 @@ export default function RootLayout({
         )}
       >
         <AuthProvider>
-          {children}
-          <Toaster />
+          <TestAttemptsProvider>
+            {children}
+            <Toaster />
+          </TestAttemptsProvider>
         </AuthProvider>
       </body>
     </html>

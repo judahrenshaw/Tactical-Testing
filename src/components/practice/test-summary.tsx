@@ -25,8 +25,10 @@ export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) 
   const { addAttempt } = useTestAttempts();
 
   useEffect(() => {
+    // This effect runs once when the component mounts to add the attempt.
     addAttempt(data);
-  }, [data, addAttempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
 
   const totalAnswered = useMemo(() => answers.filter((a) => a.selectedAnswer).length, [answers]);
