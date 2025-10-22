@@ -1,3 +1,5 @@
+'use client';
+
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,8 +17,17 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { FileUp, MoreHorizontal } from 'lucide-react';
-import { mockTests } from '@/app/lib/mock-data';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
+import { mockTests as defaultMockTests } from '@/app/lib/mock-data';
+import type { Test } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -24,15 +35,151 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useState, useRef, ChangeEvent } from 'react';
+import { useAuth } from '@/contexts/auth-context';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
+
+function ImportTestDialog({
+  open,
+  onOpenChange,
+  onImport,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onImport: (tests: Test[]) => void;
+}) {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [file, setFile] = useState<File | null>(null);
+  const [isParsing, setIsParsing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      setFile(e.target.files[0]);
+    }
+  };
+
+  const parseCSV = (csvText: string): Test[] => {
+    const lines = csvText.trim().split('\n');
+    const headers = lines[0].split(',').map(h => h.trim());
+    const tests: Test[] = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      const data = lines[i].split(',').map(d => d.trim());
+      const testData: any = {};
+      headers.forEach((header, index) => {
+        testData[header] = data[index];
+      });
+
+      const newTest: Test = {
+        id: `test_${Date.now()}_${i}`,
+        title: testData.title,
+        testNumber: parseInt(testData.testNumber, 10),
+        bookId: testData.bookId,
+        version: testData.version,
+        sections: testData.sections.split(';').map((s: string) => s.trim()),
+        importedBy: user?.id || 'unknown',
+        importedAt: new Date().toISOString(),
+      };
+      tests.push(newTest);
+    }
+    return tests;
+  };
+
+  const handleImport = () => {
+    if (!file) {
+      toast({
+        variant: 'destructive',
+        title: 'No file selected',
+        description: 'Please choose a CSV file to import.',
+      });
+      return;
+    }
+
+    setIsParsing(true);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const text = e.target?.result as string;
+        const newTests = parseCSV(text);
+        onImport(newTests);
+        toast({
+          title: 'Import Successful',
+          description: `${newTests.length} test(s) have been imported.`,
+        });
+        onOpenChange(false);
+        setFile(null);
+      } catch (error) {
+        console.error('Failed to parse CSV:', error);
+        toast({
+          variant: 'destructive',
+          title: 'Import Failed',
+          description: 'The selected CSV file could not be parsed. Please check the format.',
+        });
+      } finally {
+        setIsParsing(false);
+      }
+    };
+    reader.onerror = () => {
+        toast({
+            variant: 'destructive',
+            title: 'File Read Error',
+            description: 'Could not read the selected file.',
+          });
+        setIsParsing(false);
+    }
+    reader.readAsText(file);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Import New Test</DialogTitle>
+          <DialogDescription>
+            Upload a CSV file to add new tests to the platform. The CSV must
+            contain headers: title, testNumber, bookId, version, sections (use
+            semicolons to separate multiple sections).
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="grid gap-2">
+            <Label htmlFor="test-file">Test CSV File</Label>
+            <Input id="test-file" type="file" accept=".csv" onChange={handleFileChange} ref={fileInputRef} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={handleImport} disabled={!file || isParsing}>
+            {isParsing ? 'Parsing...' : 'Import'}
+            <Upload className="ml-2 h-4 w-4" />
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function TestsPage() {
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [mockTests, setMockTests] = useState<Test[]>(defaultMockTests);
+
+  const handleImportTests = (newTests: Test[]) => {
+    setMockTests((prevTests) => [...prevTests, ...newTests]);
+  };
+
   return (
     <div className="flex-1 space-y-4">
       <PageHeader
         title="Tests"
         description="Manage and import test data for the platform."
         actions={
-          <Button>
+          <Button onClick={() => setIsImportOpen(true)}>
             <FileUp className="mr-2 h-4 w-4" /> Import New Test
           </Button>
         }
@@ -80,7 +227,11 @@ export default function TestsPage() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost">
+                          <Button
+                            aria-haspopup="true"
+                            size="icon"
+                            variant="ghost"
+                          >
                             <MoreHorizontal className="h-4 w-4" />
                             <span className="sr-only">Toggle menu</span>
                           </Button>
@@ -88,7 +239,9 @@ export default function TestsPage() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem>Edit</DropdownMenuItem>
                           <DropdownMenuItem>View Details</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10">Delete</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                            Delete
+                          </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -99,6 +252,11 @@ export default function TestsPage() {
           </CardContent>
         </Card>
       </div>
+      <ImportTestDialog
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        onImport={handleImportTests}
+      />
     </div>
   );
 }
