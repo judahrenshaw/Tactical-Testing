@@ -16,7 +16,7 @@ import type { ScoreProgressData, TimePerQuestionData, TestSummaryData, Student, 
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
-import { useUsers } from '@/hooks/use-users';
+import { useUsers, UsersProvider } from '@/hooks/use-users';
 import Link from 'next/link';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
@@ -73,7 +73,7 @@ function generateChartData(attempts: TestSummaryData[], userId: string) {
 }
 
 
-export default function StudentDashboard({ studentId }: { studentId?: string }) {
+function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
@@ -163,4 +163,18 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
       </div>
     </div>
   );
+}
+
+export default function StudentDashboard({ studentId }: { studentId?: string }) {
+    // If a studentId is passed, we are viewing another student's dashboard,
+    // which requires access to the full user list.
+    if (studentId) {
+        return (
+            <UsersProvider>
+                <StudentDashboardContent studentId={studentId} />
+            </UsersProvider>
+        )
+    }
+    // Otherwise, it's the current user's own dashboard, no UsersProvider needed.
+    return <StudentDashboardContent />;
 }

@@ -40,12 +40,12 @@ export default function RootLayout({
         <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="afterInteractive" />
         <FirebaseClientProvider>
           <AuthProvider>
-            <UsersProvider>
-              <TestAttemptsProvider>
+            <TestAttemptsProvider>
+              <UsersProvider>
                 {children}
-                <Toaster />
-              </TestAttemptsProvider>
-            </UsersProvider>
+              </UsersProvider>
+              <Toaster />
+            </TestAttemptsProvider>
           </AuthProvider>
         </FirebaseClientProvider>
       </body>

@@ -66,8 +66,9 @@ import {
   } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { MultiSelect, OptionType } from '@/components/ui/multi-select';
-import { useUsers } from '@/hooks/use-users';
+import { useUsers, UsersProvider } from '@/hooks/use-users';
 import { Skeleton } from '@/components/ui/skeleton';
+import React from 'react';
 
 const DEFAULT_STUDENT_ACCOMMODATIONS = {
   timeMultiplier: 1,
@@ -592,14 +593,6 @@ function UserTable({
 }
 
 
-export default function UsersPage() {
-    return (
-        <ClientOnly>
-            <UsersPageContent/>
-        </ClientOnly>
-    )
-}
-
 function UsersPageContent() {
   const { user: authUser } = useAuth();
   const { users, isLoading, addUser, updateUser, deleteUser } = useUsers();
@@ -699,4 +692,14 @@ function UsersPageContent() {
       <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} onAddUser={handleAddUser} />
     </div>
   );
+}
+
+export default function UsersPage() {
+    return (
+        <ClientOnly>
+            <UsersProvider>
+                <UsersPageContent/>
+            </UsersProvider>
+        </ClientOnly>
+    )
 }

@@ -8,8 +8,9 @@ import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { notFound } from 'next/navigation';
 import { useUsers } from '@/hooks/use-users';
+import { UsersProvider } from '@/hooks/use-users';
 
-export default function StudentDetailPage({ params }: { params: { studentId: string } }) {
+function StudentDetailPageContent({ params }: { params: { studentId: string } }) {
   const { user: authUser } = useAuth();
   const { users, isLoading } = useUsers();
 
@@ -65,4 +66,12 @@ export default function StudentDetailPage({ params }: { params: { studentId: str
   // We are overriding the auth context to show the dashboard for the specific student
   // This is a simplified approach for this demo.
   return <StudentDashboard studentId={student.id} />;
+}
+
+export default function StudentDetailPage({ params }: { params: { studentId: string } }) {
+    return (
+        <UsersProvider>
+            <StudentDetailPageContent params={params} />
+        </UsersProvider>
+    )
 }
