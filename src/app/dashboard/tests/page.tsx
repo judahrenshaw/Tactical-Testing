@@ -99,7 +99,7 @@ function ImportTestDialog({
       return [];
     }
   
-    const testsDataMap: Record<string, Omit<Test, 'id'>> = {};
+    const testsMap = new Map<string, Omit<Test, 'id'>>();
   
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
@@ -121,18 +121,6 @@ function ImportTestDialog({
   
       const mapKey = `${bookId}_${testNumber}`;
   
-      if (!testsDataMap[mapKey]) {
-        testsDataMap[mapKey] = {
-          title: `Imported - ${bookId}`,
-          bookId,
-          testNumber,
-          version,
-          importedBy: user?.id || 'unknown',
-          importedAt: new Date().toISOString(),
-          sections: [],
-        };
-      }
-      
       const newSection: TestSection = {
         id: sectionName,
         name: sectionName,
@@ -141,18 +129,31 @@ function ImportTestDialog({
         answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
       };
 
+      if (!testsMap.has(mapKey)) {
+        testsMap.set(mapKey, {
+          title: `Imported - ${bookId}`,
+          bookId,
+          testNumber,
+          version,
+          importedBy: user?.id || 'unknown',
+          importedAt: new Date().toISOString(),
+          sections: [],
+        });
+      }
+
+      const currentTest = testsMap.get(mapKey)!;
       // Avoid adding duplicate sections
-      if (!testsDataMap[mapKey].sections.some(s => s.id === newSection.id)) {
-        testsDataMap[mapKey].sections.push(newSection);
+      if (!currentTest.sections.some(s => s.id === newSection.id)) {
+        currentTest.sections.push(newSection);
       }
   
       // Update version and import details if new data is present
-      testsDataMap[mapKey].version = version;
-      testsDataMap[mapKey].importedBy = user?.id || 'unknown';
-      testsDataMap[mapKey].importedAt = new Date().toISOString();
+      currentTest.version = version;
+      currentTest.importedBy = user?.id || 'unknown';
+      currentTest.importedAt = new Date().toISOString();
     }
   
-    return Object.values(testsDataMap);
+    return Array.from(testsMap.values());
   };
   
 
