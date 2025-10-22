@@ -182,15 +182,15 @@ function AddUserDialog({
                     </div>
                     <div className="flex items-center justify-between">
                         <Label htmlFor="new-optional-science" className="flex flex-col gap-1">
-                            <span>Optional Science</span>
-                            <span className="text-xs font-normal text-muted-foreground">Student can skip the science section.</span>
+                            <span>Enable Science Section</span>
+                            <span className="text-xs font-normal text-muted-foreground">The science section will be included in tests.</span>
                         </Label>
                         <Switch id="new-optional-science" checked={newUser.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
                     </div>
                     <div className="flex items-center justify-between">
                         <Label htmlFor="new-optional-writing" className="flex flex-col gap-1">
-                            <span>Optional Writing</span>
-                            <span className="text-xs font-normal text-muted-foreground">Student can skip the writing section.</span>
+                            <span>Enable Writing Section</span>
+                            <span className="text-xs font-normal text-muted-foreground">The writing section will be included in tests.</span>
                         </Label>
                         <Switch id="new-optional-writing" checked={newUser.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
                     </div>
@@ -251,11 +251,11 @@ function UserDetailsDialog({
                   <p>{user.accommodations.timeMultiplier}x</p>
                 </div>
                 <div>
-                  <p className="text-sm font-medium">Optional Science</p>
+                  <p className="text-sm font-medium">Science Section Enabled</p>
                   <p>{user.accommodations.optionalScience ? 'Yes' : 'No'}</p>
                 </div>
                 <div>
-                  <p className="text-sm font-medium">Optional Writing</p>
+                  <p className="text-sm font-medium">Writing Section Enabled</p>
                   <p>{user.accommodations.optionalWriting ? 'Yes' : 'No'}</p>
                 </div>
               </>
@@ -385,15 +385,15 @@ function EditUserDialog({
                     </div>
                     <div className="flex items-center justify-between">
                         <Label htmlFor="optional-science" className="flex flex-col gap-1">
-                            <span>Optional Science</span>
-                            <span className="text-xs font-normal text-muted-foreground">Student can skip the science section.</span>
+                            <span>Enable Science Section</span>
+                            <span className="text-xs font-normal text-muted-foreground">The science section will be included in tests.</span>
                         </Label>
                         <Switch id="optional-science" checked={editedUser.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
                     </div>
                     <div className="flex items-center justify-between">
                         <Label htmlFor="optional-writing" className="flex flex-col gap-1">
-                            <span>Optional Writing</span>
-                            <span className="text-xs font-normal text-muted-foreground">Student can skip the writing section.</span>
+                            <span>Enable Writing Section</span>
+                            <span className="text-xs font-normal text-muted-foreground">The writing section will be included in tests.</span>
                         </Label>
                         <Switch id="optional-writing" checked={editedUser.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
                     </div>
