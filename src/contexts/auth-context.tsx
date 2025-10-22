@@ -65,14 +65,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (firebaseUser && firestore) {
         setIsLoggingIn(true);
         const userDocRef = doc(firestore, 'users', firebaseUser.uid);
-        const userDoc = await getDoc(userDocRef);
+        let userDoc = await getDoc(userDocRef);
+        const isSuperAdminEmail = firebaseUser.email === 'judawrenshawoup@gmail.com';
 
         if (userDoc.exists()) {
-          setAppUser(userDoc.data() as User);
+          const userData = userDoc.data() as User;
+          
+          // Check if the user should be a super admin but isn't.
+          if (isSuperAdminEmail && userData.role !== 'Super Admin') {
+            userData.role = 'Super Admin';
+            await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
+            
+            const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
+            await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+            
+            setAppUser(userData);
+          } else {
+            setAppUser(userData);
+          }
+
         } else {
           // If user exists in Auth but not in Firestore, create them.
-          const isSuperAdmin = firebaseUser.email === 'judawrenshawoup@gmail.com';
-          const role = isSuperAdmin ? 'Super Admin' : 'Student';
+          const role = isSuperAdminEmail ? 'Super Admin' : 'Student';
           
           const newUser: User = {
             id: firebaseUser.uid,
@@ -93,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await setDoc(userDocRef, newUser);
 
           // If Super Admin, also create the role document for security rules
-          if (isSuperAdmin) {
+          if (isSuperAdminEmail) {
             const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
             await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
           }
