@@ -36,10 +36,10 @@ export default function LoginPage() {
 
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (!isAuthLoading && isAuthenticated) {
       router.replace('/dashboard');
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, isAuthLoading, router]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
