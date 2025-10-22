@@ -103,7 +103,7 @@ export function AppSidebar() {
           <Avatar className="h-9 w-9">
             <AvatarImage src={user.avatarUrl} alt={user.name} />
             <AvatarFallback>
-              {user.name.charAt(0).toUpperCase()}
+              {user.name ? user.name.charAt(0).toUpperCase() : ''}
             </AvatarFallback>
           </Avatar>
           <div className="flex flex-col overflow-hidden">
