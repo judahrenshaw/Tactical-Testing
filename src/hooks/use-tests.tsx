@@ -26,7 +26,7 @@ export function useTests() {
       setIsSectionsLoading(false);
     }
   }, [testsError]);
-  
+
   useEffect(() => {
     if (rawTests !== null) {
       setIsTestsLoading(false);
@@ -36,19 +36,19 @@ export function useTests() {
   useEffect(() => {
     let isMounted = true;
     const fetchSections = async () => {
-        if (!firestore || rawTests === null) {
-            if (rawTests === null && !isTestsLoading) {
-                setTests([]);
-            }
-            setIsSectionsLoading(false);
-            return;
-        }
-
-        if (rawTests.length === 0) {
-            setTests([]);
-            setIsSectionsLoading(false);
-            return;
-        }
+      if (!firestore || rawTests === null || isTestsLoading) {
+          if (rawTests === null && !isTestsLoading) {
+              setTests([]);
+              setIsSectionsLoading(false);
+          }
+          return;
+      }
+  
+      if (rawTests.length === 0) {
+          setTests([]);
+          setIsSectionsLoading(false);
+          return;
+      }
       
       setIsSectionsLoading(true);
       try {
@@ -58,7 +58,7 @@ export function useTests() {
           const sections = sectionsSnapshot.docs.map(doc => doc.data() as TestSection);
           return { ...test, sections };
         });
-
+  
         const combinedTests = await Promise.all(testsWithSectionsPromises);
         
         if (isMounted) {
@@ -77,13 +77,14 @@ export function useTests() {
         }
       }
     };
-
+  
     fetchSections();
-
+  
     return () => {
       isMounted = false;
     };
   }, [rawTests, firestore, isTestsLoading]);
+  
 
   const addOrUpdateTests = (testsToProcess: { test: Omit<Test, 'sections'>, sections: TestSection[] }[]) => {
     if (!firestore) {
@@ -97,8 +98,6 @@ export function useTests() {
     testsToProcess.forEach(({ test, sections }) => {
       const testRef = doc(firestore, 'tests', test.id);
       
-      // IMPORTANT: Create a clean test object for Firestore that does NOT include the 'sections' array.
-      // The 'sections' are handled in the sub-collection below.
       const { sections: _, ...testDataForFirestore } = test as Test;
 
       batch.set(testRef, testDataForFirestore, { merge: true });
@@ -131,25 +130,31 @@ export function useTests() {
     const batch = writeBatch(firestore);
     const testRef = doc(firestore, 'tests', testId);
 
-    // Delete sections from sub-collection
     const sectionsRef = collection(firestore, 'tests', testId, 'sections');
-    const sectionsSnapshot = await getDocs(sectionsRef);
-    sectionsSnapshot.forEach(sectionDoc => {
-        batch.delete(sectionDoc.ref);
-    });
+    try {
+        const sectionsSnapshot = await getDocs(sectionsRef);
+        sectionsSnapshot.forEach(sectionDoc => {
+            batch.delete(sectionDoc.ref);
+        });
 
-    // Delete the main test document
-    batch.delete(testRef);
+        batch.delete(testRef);
 
-    batch.commit().catch(e => {
-        console.error("Batch delete failed:", e);
+        batch.commit().catch(e => {
+            const contextualError = new FirestorePermissionError({
+                path: testRef.path,
+                operation: 'delete',
+            });
+            setError(contextualError);
+            errorEmitter.emit('permission-error', contextualError);
+        });
+    } catch(e) {
         const contextualError = new FirestorePermissionError({
-            path: testRef.path,
-            operation: 'delete',
+            path: sectionsRef.path,
+            operation: 'list',
         });
         setError(contextualError);
         errorEmitter.emit('permission-error', contextualError);
-    });
+    }
   }
 
   return {
