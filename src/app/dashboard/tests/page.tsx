@@ -26,7 +26,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
-import type { Test } from '@/app/lib/types';
+import type { Test, TestSection } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -46,12 +46,10 @@ function ImportTestDialog({
   open,
   onOpenChange,
   onImport,
-  existingTests,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onImport: (tests: Test[]) => void;
-  existingTests: Test[];
+  onImport: (tests: { test: Omit<Test, 'sections'>; sections: TestSection[] }[]) => void;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -65,80 +63,91 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): Test[] => {
+  const parseCSV = (csvText: string): { test: Omit<Test, 'sections'>; sections: TestSection[] }[] => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return [];
-
+  
     const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
     const headerMap = {
-        bookId: headers.indexOf('book_id'),
-        testNumber: headers.indexOf('test_number'),
-        version: headers.indexOf('version'),
-        section: headers.indexOf('section'),
+      bookId: headers.indexOf('book_id'),
+      testNumber: headers.indexOf('test_number'),
+      version: headers.indexOf('version'),
+      section: headers.indexOf('section'),
+      questionCount: headers.indexOf('question_count'),
+      timeInMinutes: headers.indexOf('time_in_minutes'),
     };
-    
-    if (headerMap.bookId === -1 || headerMap.testNumber === -1 || headerMap.section === -1) {
-        toast({
-            variant: 'destructive',
-            title: 'Import Failed',
-            description: "CSV must contain 'book_id', 'test_number', and 'section' headers.",
-        });
-        return [];
+  
+    const requiredHeaders = ['book_id', 'test_number', 'section', 'question_count', 'time_in_minutes'];
+    const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
+
+    if (missingHeaders.length > 0) {
+      toast({
+        variant: 'destructive',
+        title: 'Import Failed',
+        description: `CSV is missing required headers: ${missingHeaders.join(', ')}.`,
+      });
+      return [];
     }
-
-    const testDataMap: Record<string, Omit<Test, 'id' | 'title'>> = {};
-
-    // Pre-populate with existing tests to merge correctly
-    existingTests.forEach(test => {
-        const mapKey = `${test.bookId}_${test.testNumber}`;
-        testDataMap[mapKey] = { ...test };
-    });
-
-
+  
+    const testsDataMap: Record<string, { test: Omit<Test, 'sections'>; sections: TestSection[] }> = {};
+  
     for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        const data = line.split(',').map(d => d.trim());
-        
-        const bookId = data[headerMap.bookId];
-        const testNumberStr = data[headerMap.testNumber];
-        const sectionName = data[headerMap.section];
-        
-        if (!bookId || !testNumberStr || !sectionName) continue;
+      const line = lines[i].trim();
+      if (!line) continue;
+      const data = line.split(',').map(d => d.trim());
+  
+      const bookId = data[headerMap.bookId];
+      const testNumberStr = data[headerMap.testNumber];
+      const sectionName = data[headerMap.section];
+      const questionCountStr = data[headerMap.questionCount];
+      const timeInMinutesStr = data[headerMap.timeInMinutes];
+  
+      if (!bookId || !testNumberStr || !sectionName || !questionCountStr || !timeInMinutesStr) continue;
+  
+      const testNumber = parseInt(testNumberStr, 10);
+      const questionCount = parseInt(questionCountStr, 10);
+      const timeInMinutes = parseInt(timeInMinutesStr, 10);
+      const version = data[headerMap.version] || '0.0.1';
+  
+      const mapKey = `${bookId}_${testNumber}`;
+  
+      if (!testsDataMap[mapKey]) {
+        testsDataMap[mapKey] = {
+          test: {
+            id: `test_${bookId}_${testNumber}`,
+            title: `Imported - ${bookId}`,
+            bookId,
+            testNumber,
+            version,
+            importedBy: user?.id || 'unknown',
+            importedAt: new Date().toISOString(),
+          },
+          sections: [],
+        };
+      }
+      
+      const newSection: TestSection = {
+        id: sectionName,
+        name: sectionName,
+        questionCount,
+        timeInMinutes,
+        answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+      };
 
-        const testNumber = parseInt(testNumberStr, 10);
-        const version = data[headerMap.version] || '0.0.1';
-        
-        const mapKey = `${bookId}_${testNumber}`;
-
-        if (!testDataMap[mapKey]) {
-            testDataMap[mapKey] = {
-                bookId,
-                testNumber,
-                version,
-                sections: [],
-                importedBy: user?.id || 'unknown',
-                importedAt: new Date().toISOString(),
-            };
-        }
-
-        // Merge sections, avoiding duplicates
-        const currentSections = new Set(testDataMap[mapKey].sections);
-        currentSections.add(sectionName);
-        testDataMap[mapKey].sections = Array.from(currentSections);
-        
-        // Update version and import details if new data is present
-        testDataMap[mapKey].version = version;
-        testDataMap[mapKey].importedBy = user?.id || 'unknown';
-        testDataMap[mapKey].importedAt = new Date().toISOString();
+      // Avoid adding duplicate sections
+      if (!testsDataMap[mapKey].sections.some(s => s.id === newSection.id)) {
+        testsDataMap[mapKey].sections.push(newSection);
+      }
+  
+      // Update version and import details if new data is present
+      testsDataMap[mapKey].test.version = version;
+      testsDataMap[mapKey].test.importedBy = user?.id || 'unknown';
+      testsDataMap[mapKey].test.importedAt = new Date().toISOString();
     }
-
-    return Object.values(testDataMap).map(data => ({
-        ...data,
-        id: `test_${data.bookId}_${data.testNumber}`,
-        title: `Imported - ${data.bookId}`,
-    }));
+  
+    return Object.values(testsDataMap);
   };
+  
 
   const handleImport = () => {
     if (!file) {
@@ -155,25 +164,7 @@ function ImportTestDialog({
     reader.onload = (e) => {
       try {
         const text = e.target?.result as string;
-        const allTestsData = parseCSV(text);
-        
-        // We only need to pass the tests that were actually in the CSV for update
-        const csvKeys = new Set<string>();
-        const lines = text.trim().split(/\r\n|\n/).slice(1);
-        const headers = text.trim().split(/\r\n|\n/)[0].toLowerCase().split(',').map(h => h.trim());
-        const bookIdIndex = headers.indexOf('book_id');
-        const testNumberIndex = headers.indexOf('test_number');
-
-        lines.forEach(line => {
-            const data = line.split(',').map(d => d.trim());
-            const bookId = data[bookIdIndex];
-            const testNumber = data[testNumberIndex];
-            if (bookId && testNumber) {
-                csvKeys.add(`test_${bookId}_${testNumber}`);
-            }
-        })
-
-        const testsToImport = allTestsData.filter(test => csvKeys.has(test.id));
+        const testsToImport = parseCSV(text);
 
         if (testsToImport.length > 0) {
             onImport(testsToImport);
@@ -299,8 +290,8 @@ export default function TestsPage() {
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {test.sections.map((section) => (
-                          <Badge key={section} variant="secondary">
-                            {section}
+                          <Badge key={section.id} variant="secondary">
+                            {section.name}
                           </Badge>
                         ))}
                       </div>
@@ -338,7 +329,6 @@ export default function TestsPage() {
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         onImport={addOrUpdateTests}
-        existingTests={tests}
       />
     </div>
   );

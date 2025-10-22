@@ -124,13 +124,6 @@
         "title": {
           "type": "string",
           "description": "The title of the test."
-        },
-        "sections": {
-          "type": "array",
-          "description": "List of sections in the test (e.g., English, Math, Reading, Science).",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
@@ -139,37 +132,29 @@
         "testNumber"
       ]
     },
-    "Section": {
+    "TestSection": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Section",
+      "title": "TestSection",
       "type": "object",
-      "description": "Represents a section of a test.",
+      "description": "Represents a section of a test, including its question count and time limit.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the section."
-        },
-        "testId": {
-          "type": "string",
-          "description": "Reference to Test. (Relationship: Test 1:N Section)"
-        },
-        "section": {
-          "type": "string",
-          "description": "The name of the section (e.g., English, Math, Reading, Science)."
-        },
-        "sectionTime": {
-          "type": "number",
-          "description": "The time allotted for the section in minutes."
+          "description": "Unique identifier for the section (e.g., 'English', 'Math')."
         },
         "questionCount": {
           "type": "number",
-          "description": "The number of questions in the section."
+          "description": "The number of questions in this section."
+        },
+        "timeInMinutes": {
+          "type": "number",
+          "description": "The time allotted for the section in minutes."
         }
       },
       "required": [
         "id",
-        "testId",
-        "section"
+        "questionCount",
+        "timeInMinutes"
       ]
     },
     "StudentAttempt": {
@@ -528,9 +513,9 @@
       {
         "path": "tests/{testId}/sections/{sectionId}",
         "definition": {
-          "entityName": "Section",
+          "entityName": "TestSection",
           "schema": {
-            "$ref": "#/backend/entities/Section"
+            "$ref": "#/backend/entities/TestSection"
           },
           "description": "Stores section definitions for each test. Accessible to Super Admins and Admins for management.",
           "params": [
@@ -540,7 +525,7 @@
             },
             {
               "name": "sectionId",
-              "description": "The unique identifier of the section."
+              "description": "The unique identifier of the section (e.g. 'English')."
             }
           ]
         }

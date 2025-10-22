@@ -17,14 +17,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import type { Test } from '@/app/lib/types';
+import type { Test, TestSection } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useTests } from '@/hooks/use-tests';
 
 export default function PracticePage() {
   const { tests, isLoading } = useTests();
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
-  const [selectedSection, setSelectedSection] = useState<string | null>(null);
+  const [selectedSection, setSelectedSection] = useState<TestSection | null>(null);
   const [isTestStarted, setIsTestStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
@@ -32,6 +32,11 @@ export default function PracticePage() {
     setSelectedTest(test);
     setSelectedSection(null);
   };
+
+  const handleSectionSelect = (sectionId: string) => {
+    const section = selectedTest?.sections.find(s => s.id === sectionId) || null;
+    setSelectedSection(section);
+  }
 
   const handleStartTest = () => {
     if (selectedTest && selectedSection) {
@@ -47,7 +52,7 @@ export default function PracticePage() {
     return (
       <TestInProgress
         test={selectedTest}
-        sectionName={selectedSection}
+        section={selectedSection}
         onFinishTest={handleFinishTest}
         isInstaGrade={true}
       />
@@ -98,17 +103,17 @@ export default function PracticePage() {
                   Section
                 </label>
                 <Select
-                  onValueChange={setSelectedSection}
+                  onValueChange={handleSectionSelect}
                   disabled={!selectedTest}
-                  value={selectedSection || ''}
+                  value={selectedSection?.id || ''}
                 >
                   <SelectTrigger id="section-select">
                     <SelectValue placeholder="Select a section..." />
                   </SelectTrigger>
                   <SelectContent>
                     {selectedTest.sections.map((section) => (
-                      <SelectItem key={section} value={section}>
-                        {section}
+                      <SelectItem key={section.id} value={section.id}>
+                        {section.name}
                       </SelectItem>
                     ))}
                   </SelectContent>

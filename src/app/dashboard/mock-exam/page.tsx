@@ -54,24 +54,24 @@ export default function MockExamPage() {
     const studentAccommodations = 'accommodations' in user ? user.accommodations : undefined;
     
     const filteredSections = selectedTest.sections.filter(section => {
-        if (section === 'Science' && studentAccommodations?.optionalScience) {
+        if (section.name === 'Science' && studentAccommodations?.optionalScience) {
             return false;
         }
-        if (section === 'Writing' && studentAccommodations?.optionalWriting) {
+        if (section.name === 'Writing' && studentAccommodations?.optionalWriting) {
             return false;
         }
         return true;
     });
 
-    const sortedSections = filteredSections.sort((a, b) => {
-        return SECTION_ORDER.indexOf(a) - SECTION_ORDER.indexOf(b);
+    const sortedSections = [...filteredSections].sort((a, b) => {
+        return SECTION_ORDER.indexOf(a.name) - SECTION_ORDER.indexOf(b.name);
     });
 
     return (
       <TestInProgress
         test={selectedTest}
         // We pass the first section, the component will handle the full composite
-        sectionName={sortedSections[0]}
+        section={sortedSections[0]}
         onFinishTest={handleFinishExam}
         isInstaGrade={false}
         isMockExam={true}

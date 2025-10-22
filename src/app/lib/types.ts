@@ -28,13 +28,21 @@ export interface Admin extends BaseUser {
 
 export type User = Student | Educator | Admin;
 
+export interface TestSection {
+  id: string; // e.g., 'English', 'Math'
+  name: string;
+  questionCount: number;
+  timeInMinutes: number;
+  answerChoices: string[];
+}
+
 export interface Test {
   id: string;
   bookId: string;
   testNumber: number;
   version: string;
   title: string;
-  sections: string[];
+  sections: TestSection[];
   importedBy: string;
   importedAt: string;
 }
@@ -65,13 +73,6 @@ export interface TimePerQuestionData {
 export interface StudentAnalytics {
     studentId: string;
     timePerQuestion: TimePerQuestionData[];
-}
-
-
-export interface TestSection {
-    name: string;
-    questionCount: number;
-    answerChoices: string[];
 }
 
 export interface AnswerAttempt {
