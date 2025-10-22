@@ -101,6 +101,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         addUser,
         updateUser,
         deleteUser,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }), [users, isLoading, error]);
 
     return (

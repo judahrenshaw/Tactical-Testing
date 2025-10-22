@@ -11,6 +11,8 @@ export function useTests() {
 
   const [isTestsLoading, setIsTestsLoading] = useState(true);
   const [isSectionsLoading, setIsSectionsLoading] = useState(true);
+  
+  console.log('[useTests] Hook initialized.');
 
   const testsCollectionRef = useMemoFirebase(() => {
     if (!firestore) return null;
