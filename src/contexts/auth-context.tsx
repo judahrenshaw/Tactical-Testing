@@ -8,7 +8,7 @@ import {
   GoogleAuthProvider,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
+import { setDoc, doc, getDoc, Firestore, writeBatch, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
@@ -47,38 +47,60 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<AppUser, 'id' | 'email' | 'avata
  */
 const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser, roleOverride?: UserRole): Promise<AppUser> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
-    const userDoc = await getDoc(userDocRef);
-
+    let userDoc = await getDoc(userDocRef);
     let appUser: AppUser;
-    let needsWrite = false;
+    
+    // Check for a pre-registered user profile keyed by email
+    const preRegisteredRef = doc(firestore, 'users', firebaseUser.email!);
+    const preRegisteredDoc = await getDoc(preRegisteredRef);
 
     if (userDoc.exists()) {
+        // User document already exists, just use it.
         appUser = userDoc.data() as AppUser;
-        // If a role override is provided (e.g., for demo login), update the role
+        
+        // If a role override is requested (for demo purposes)
         if (roleOverride && appUser.role !== roleOverride) {
             const baseProfile = MOCK_USER_PROFILES[roleOverride];
             appUser = { ...appUser, role: roleOverride, ...baseProfile };
-            needsWrite = true;
+            await setDoc(userDocRef, appUser, { merge: true });
         }
+    } else if (preRegisteredDoc.exists()) {
+        // This is the first sign-in for a pre-registered user.
+        // Migrate the pre-registered data to a new document keyed by the user's UID.
+        const preRegisteredData = preRegisteredDoc.data() as Partial<AppUser>;
+        
+        const newUser: AppUser = {
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || preRegisteredData.name || 'New User',
+            email: firebaseUser.email!,
+            avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+            role: roleOverride || preRegisteredData.role || 'Student',
+            // Carry over any other pre-registered properties
+            ...preRegisteredData,
+        } as AppUser;
+
+        const batch = writeBatch(firestore);
+        batch.set(userDocRef, newUser); // Create the new permanent document
+        batch.delete(preRegisteredRef); // Delete the temporary pre-registered document
+        await batch.commit();
+        
+        appUser = newUser;
     } else {
-        // New user, create a default profile
-        const role = roleOverride || 'Student';
+        // This is a brand new user who was not pre-registered.
+        const role = roleOverride || 'Student'; // Default to 'Student'
         const profile = MOCK_USER_PROFILES[role];
         
-        const newUser = {
-            ...profile,
+        const newUser: AppUser = {
             id: firebaseUser.uid,
             name: firebaseUser.displayName || profile.name,
             email: firebaseUser.email!,
             avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+            role,
+            ...profile
         } as AppUser;
         
+        await setDoc(userDocRef, newUser);
         appUser = newUser;
-        needsWrite = true;
-    }
-
-    if (needsWrite) {
-        await setDoc(userDocRef, appUser, { merge: true });
     }
     
     return appUser;
@@ -91,10 +113,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [isProcessingLogin, setIsProcessingLogin] = useState(false);
 
   useEffect(() => {
     const syncUser = async () => {
-      if (isFirebaseUserLoading || !firestore || !auth) {
+      if (isFirebaseUserLoading || !firestore || !auth || isProcessingLogin) {
         return;
       }
       
@@ -118,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     syncUser();
-  }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast]);
+  }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, isProcessingLogin]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore || !firebaseUser) {
@@ -130,9 +153,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     
+    setIsProcessingLogin(true);
     try {
         await getOrCreateUser(firestore, firebaseUser, role);
-        // Role has been updated in Firestore. Reload the page to apply all changes.
         window.location.reload();
     } catch (error: any) {
         console.error("Error during role change:", error);
@@ -141,6 +164,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           title: "Role Change Failed",
           description: error.message || "An unknown error occurred.",
         });
+    } finally {
+        setIsProcessingLogin(false);
     }
   };
 
@@ -148,12 +173,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = async () => {
     if (!auth || !firestore) return;
     const provider = new GoogleAuthProvider();
+    setIsProcessingLogin(true);
     try {
       await signInWithPopup(auth, provider);
       // The useEffect listening to firebaseUser will handle the rest.
     } catch (error: any) {
         if (error.code === 'auth/popup-closed-by-user') {
-            // Silently ignore, or reload as requested
              window.location.reload();
             return;
         }
@@ -163,6 +188,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         title: "Google Sign-in Failed",
         description: error.message || "An unknown error occurred.",
       });
+    } finally {
+        // This was missing, causing a freeze
+        setIsProcessingLogin(false);
     }
   };
   
@@ -173,10 +201,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAppUser(null);
   };
 
-  const isAuthLoading = isFirebaseUserLoading || (!!firebaseUser && !appUser);
+  const isAuthLoading = isFirebaseUserLoading || (!!firebaseUser && !appUser) || isProcessingLogin;
 
   const contextValue = useMemo(() => ({
-    isAuthenticated: !!appUser,
+    isAuthenticated: !!appUser && !isAuthLoading,
     user: appUser,
     isAuthLoading,
     login,

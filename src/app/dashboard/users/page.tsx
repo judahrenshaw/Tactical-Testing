@@ -107,15 +107,16 @@ function AddUserDialog({
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      // The ID will now be the email, set in the handler. The avatar is removed.
       const finalNewUser: Partial<User> = {
-        avatar: `https://picsum.photos/seed/${Date.now()}/100/100`,
         ...newUser,
+        id: newUser.email, // Key the pre-registered user by email
       };
 
       onAddUser(finalNewUser);
       toast({
-        title: 'User Created',
-        description: `${finalNewUser.name} has been added as a ${finalNewUser.role}.`,
+        title: 'User Pre-registered',
+        description: `${finalNewUser.email} has been added as a ${finalNewUser.role}. They will complete setup on first login.`,
       });
       onOpenChange(false);
     };

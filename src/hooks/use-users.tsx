@@ -50,21 +50,17 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             const studentIds = educatorUser.assignedStudentIds;
 
             if (!studentIds || studentIds.length === 0) {
-                setUsers([]);
+                // Still include the educator themselves in the user list
+                setUsers([authUser]);
                 setIsLoading(false);
                 return;
             }
             
             try {
-                // Fetch the educator's own document
-                const selfDocRef = doc(firestore, 'users', authUser.id);
-                
                 // Fetch assigned student documents
                 const studentsQuery = query(collection(firestore, 'users'), where(documentId(), 'in', studentIds));
                 
-                const [studentsSnapshot] = await Promise.all([
-                    getDocs(studentsQuery),
-                ]);
+                const studentsSnapshot = await getDocs(studentsQuery);
 
                 const studentDocs = studentsSnapshot.docs.map(d => d.data() as User);
                 
@@ -109,35 +105,20 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 
     const addUser = (newUser: Partial<User>) => {
-        if (!firestore) {
-            console.error("Firestore not available");
+        if (!firestore || !newUser.id) {
+            console.error("Firestore not available or user ID is missing");
             return;
         }
-        const id = `user_${Date.now()}`;
-        const userWithId = { ...newUser, id } as User;
         
-        const userRef = doc(firestore, 'users', id);
-        setDoc(userRef, userWithId).catch(e => {
+        const userRef = doc(firestore, 'users', newUser.id);
+        setDoc(userRef, newUser).catch(e => {
             const contextualError = new FirestorePermissionError({
                 path: userRef.path,
                 operation: 'create',
-                requestResourceData: userWithId
+                requestResourceData: newUser
             });
             errorEmitter.emit('permission-error', contextualError);
         });
-
-        if (newUser.role === 'Admin' || newUser.role === 'Super Admin') {
-            const roleCollectionName = newUser.role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
-            const roleDocRef = doc(firestore, roleCollectionName, id);
-            setDoc(roleDocRef, { createdAt: new Date().toISOString() }).catch(e => {
-                const contextualError = new FirestorePermissionError({
-                    path: roleDocRef.path,
-                    operation: 'create',
-                    requestResourceData: { createdAt: new Date().toISOString() }
-                });
-                errorEmitter.emit('permission-error', contextualError);
-            });
-        }
     };
 
     const updateUser = (updatedUser: User) => {
