@@ -372,7 +372,12 @@ function UserTable({
                     {user.role}
                 </Badge>
               </TableCell>
-              <TableCell>{user.email}</TableCell>
+              <TableCell
+                className="cursor-pointer hover:underline"
+                onClick={() => onViewDetails(user)}
+              >
+                {user.email}
+              </TableCell>
               <TableCell>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
