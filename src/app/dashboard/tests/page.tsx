@@ -62,12 +62,12 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): Test[] => {
-    const lines = csvText.trim().split('\n');
-    const headers = lines[0].split(',').map(h => h.trim());
-    const tests: Test[] = [];
+  const parseCSV = (csvText: string): Omit<Test, 'id'>[] => {
+    const result: Omit<Test, 'id'>[] = [];
+    const lines = csvText.trim().split(/\r\n|\n/);
+    if (lines.length < 2) return [];
 
-    // Map headers to their indices
+    const headers = lines[0].split(',').map(h => h.trim());
     const headerMap = {
         title: headers.indexOf('title'),
         testNumber: headers.indexOf('testNumber'),
@@ -76,31 +76,34 @@ function ImportTestDialog({
         sections: headers.indexOf('sections'),
     };
 
+    if (headerMap.bookId === -1) {
+      console.error("CSV must contain a 'bookId' header.");
+      return [];
+    }
+    
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
-
         const data = line.split(',').map(d => d.trim());
         
-        const bookId = headerMap.bookId > -1 ? data[headerMap.bookId] : undefined;
+        const bookId = data[headerMap.bookId];
         if (!bookId) continue;
 
-        const parsedTestNumber = parseInt(headerMap.testNumber > -1 ? data[headerMap.testNumber] : '', 10);
-        const sectionsRaw = headerMap.sections > -1 ? data[headerMap.sections] : '';
+        const parsedTestNumber = parseInt(data[headerMap.testNumber], 10);
+        const sectionsRaw = data[headerMap.sections] || '';
 
-        const newTest: Test = {
-            id: `test_${Date.now()}_${i}`,
-            title: headerMap.title > -1 ? data[headerMap.title] : '',
+        const newTest: Omit<Test, 'id'> = {
+            title: data[headerMap.title] || '',
             testNumber: isNaN(parsedTestNumber) ? 0 : parsedTestNumber,
             bookId: bookId,
-            version: headerMap.version > -1 ? data[headerMap.version] : '0.0.0',
+            version: data[headerMap.version] || '0.0.0',
             sections: sectionsRaw ? sectionsRaw.split(';').map((s: string) => s.trim()) : [],
             importedBy: user?.id || 'unknown',
             importedAt: new Date().toISOString(),
         };
-        tests.push(newTest);
+        result.push(newTest);
     }
-    return tests;
+    return result;
   };
 
   const handleImport = () => {
@@ -118,12 +121,12 @@ function ImportTestDialog({
     reader.onload = (e) => {
       try {
         const text = e.target?.result as string;
-        const newTests = parseCSV(text);
-        if (newTests.length > 0) {
-            onImport(newTests);
+        const newTestsData = parseCSV(text);
+        if (newTestsData.length > 0) {
+            onImport(newTestsData.map(testData => ({ ...testData, id: `test_${Date.now()}_${Math.random()}` })));
             toast({
               title: 'Import Successful',
-              description: `${newTests.length} test row(s) have been processed.`,
+              description: `${newTestsData.length} test row(s) have been processed.`,
             });
             onOpenChange(false);
             setFile(null);
@@ -211,7 +214,8 @@ export default function TestsPage() {
             testNumber: newTest.testNumber || existingTest.testNumber,
             version: newTest.version || existingTest.version,
             sections: Array.from(combinedSections),
-            importedAt: new Date().toISOString(),
+            importedBy: newTest.importedBy,
+            importedAt: newTest.importedAt,
           };
         } else {
           // Add as a new test if bookId doesn't exist
