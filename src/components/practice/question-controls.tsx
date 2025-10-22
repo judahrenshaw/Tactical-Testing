@@ -29,36 +29,40 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   
   const isAnswered = answer.isFinal;
   
-  const feedback = isAnswered
+  const feedback = isAnswered && isInstaGrade
     ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
     : null;
 
   const handleAnswerSelect = (choice: string) => {
-    if (isAnswered) return;
+    if (isAnswered && isInstaGrade) return;
 
-    const isDitOrDash = answer.isDit || answer.isDash;
+    if (isInstaGrade) {
+        const isDitOrDash = answer.isDit || answer.isDash;
 
-    if (isDitOrDash && !isReviewing) {
+        if (isDitOrDash && !isReviewing) {
+            onAnswerChange(questionNumber, { selectedAnswer: choice });
+            return;
+        }
+    
+        const isCorrect = choice === correctAnswer;
+        
+        onAnswerChange(questionNumber, { 
+            selectedAnswer: choice, 
+            isFinal: true 
+        });
+        
+        if (isCorrect) {
+          onAdvance();
+        }
+    } else {
+        // Mock exam mode - just select the answer
         onAnswerChange(questionNumber, { selectedAnswer: choice });
-        // onAdvance(); // Removed auto-advance
-        return;
-    }
-
-    const isCorrect = choice === correctAnswer;
-    
-    onAnswerChange(questionNumber, { 
-        selectedAnswer: choice, 
-        isFinal: true 
-    });
-    
-    if (isInstaGrade && isCorrect) {
-      onAdvance();
     }
   };
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (isAnswered) return;
+    if (isAnswered && isInstaGrade) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -67,12 +71,12 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (isAnswered) return;
+    if (isAnswered && isInstaGrade) return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (isAnswered) return;
+    if (isAnswered && isInstaGrade) return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
   };
   
@@ -97,7 +101,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDit}
             aria-pressed={answer.isDit}
             className="w-24"
-            disabled={isAnswered}
+            disabled={isAnswered && isInstaGrade}
         >
             <Circle className={cn("h-5 w-5 mr-2", answer.isDit ? "fill-current" : "")} />
             DIT
@@ -108,7 +112,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDash}
             aria-pressed={answer.isDash}
             className="w-24"
-            disabled={isAnswered}
+            disabled={isAnswered && isInstaGrade}
         >
             <Minus className="h-5 w-5 mr-2" />
             DASH
@@ -121,12 +125,12 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
-              !isAnswered && 'hover:bg-neutral-200 dark:hover:bg-neutral-700',
+              !(isAnswered && isInstaGrade) && 'hover:bg-neutral-200 dark:hover:bg-neutral-700',
               answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isAnswered}
+            disabled={isAnswered && isInstaGrade}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (

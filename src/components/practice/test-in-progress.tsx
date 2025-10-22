@@ -20,9 +20,11 @@ interface TestInProgressProps {
   sectionName: string;
   onFinishTest: () => void;
   isInstaGrade: boolean;
+  isMockExam?: boolean;
+  examSections?: string[];
 }
 
-export default function TestInProgress({ test, sectionName, onFinishTest, isInstaGrade }: TestInProgressProps) {
+export default function TestInProgress({ test, sectionName, onFinishTest, isInstaGrade, isMockExam = false, examSections = [] }: TestInProgressProps) {
   const { user } = useAuth();
   const [section, setSection] = useState<TestSection | null>(null);
   const [answers, setAnswers] = useState<AnswerAttempt[]>([]);
@@ -36,31 +38,68 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
   const [isReviewPhase, setIsReviewPhase] = useState(false);
 
+  const sectionsToTake = isMockExam ? examSections : [sectionName];
+
+  const compositeSections = useMemo(() => {
+    return sectionsToTake.map(name => getMockTestSection(name));
+  }, [sectionsToTake]);
+
+  const totalQuestions = useMemo(() => {
+    return compositeSections.reduce((sum, sec) => sum + sec.questionCount, 0);
+  }, [compositeSections]);
+
   const questionList = useMemo(() => {
     if (isReviewPhase) {
       return reviewQuestions;
     }
-    return section ? Array.from({ length: section.questionCount }, (_, i) => i + 1) : [];
-  }, [isReviewPhase, reviewQuestions, section]);
+    return Array.from({ length: totalQuestions }, (_, i) => i + 1);
+  }, [isReviewPhase, reviewQuestions, totalQuestions]);
   
   const currentQuestion = useMemo(() => questionList[currentQuestionIndex], [questionList, currentQuestionIndex]);
 
-  useEffect(() => {
-    const sectionData = getMockTestSection(sectionName);
-    const key = mockAnswerKeys[`${test.id}_${sectionName}`] || [];
-    setSection(sectionData);
-    setAnswerKey(key);
+  const currentSectionInfo = useMemo(() => {
+    let questionTally = 0;
+    for (const sec of compositeSections) {
+      if (currentQuestion <= questionTally + sec.questionCount) {
+        return {
+          section: sec,
+          questionNumberInSection: currentQuestion - questionTally,
+        };
+      }
+      questionTally += sec.questionCount;
+    }
+    // Fallback, should not be reached
+    return { section: compositeSections[0], questionNumberInSection: currentQuestion };
+  }, [currentQuestion, compositeSections]);
 
-    setAnswers(
-      Array.from({ length: sectionData.questionCount }, (_, i) => ({
-        questionNumber: i + 1,
-        crossedOutAnswers: [],
-        isDit: false,
-        isDash: false,
-        timeSpent: 0,
-        isFinal: false,
-      }))
-    );
+
+  useEffect(() => {
+    const firstSectionData = getMockTestSection(sectionName);
+    setSection(firstSectionData);
+
+    const fullAnswerKey: string[] = [];
+    const initialAnswers: AnswerAttempt[] = [];
+    let qNum = 1;
+
+    for (const secName of sectionsToTake) {
+        const sectionData = getMockTestSection(secName);
+        const key = mockAnswerKeys[`${test.id}_${secName}`] || [];
+        fullAnswerKey.push(...key);
+        for (let i = 0; i < sectionData.questionCount; i++) {
+            initialAnswers.push({
+                questionNumber: qNum++,
+                crossedOutAnswers: [],
+                isDit: false,
+                isDash: false,
+                timeSpent: 0,
+                isFinal: false,
+            });
+        }
+    }
+
+    setAnswerKey(fullAnswerKey);
+    setAnswers(initialAnswers);
+    
     setStartTime(Date.now());
     setQuestionStartTime(Date.now());
 
@@ -69,7 +108,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         clearTimeout(advanceTimerRef.current);
       }
     }
-  }, [sectionName, test.id]);
+  }, [sectionName, test.id, sectionsToTake]);
 
   const recordTime = useCallback(() => {
     if (!section) return;
@@ -93,9 +132,14 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
+    const updatedAnswer = { ...answers[questionNumber - 1], ...newAnswer };
+    if (!isInstaGrade) {
+        updatedAnswer.isFinal = false; // Never final in mock exam mode
+    }
+
     setAnswers((prev) =>
       prev.map((ans, i) =>
-        i === questionNumber - 1 ? { ...ans, ...newAnswer } : ans
+        i === questionNumber - 1 ? updatedAnswer : ans
       )
     );
   };
@@ -113,10 +157,10 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   }, [section, recordTime, questionList.length]);
 
   const handleNext = useCallback(() => {
-    if (section && currentQuestionIndex < questionList.length - 1) {
+    if (currentQuestionIndex < questionList.length - 1) {
       navigate(currentQuestionIndex + 1);
     }
-  }, [section, currentQuestionIndex, navigate, questionList.length]);
+  }, [currentQuestionIndex, navigate, questionList.length]);
 
   const handlePrev = () => {
     if (currentQuestionIndex > 0) {
@@ -147,6 +191,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         setReviewQuestions(sortedReview);
         setCurrentQuestionIndex(0);
     } else {
+        answers.forEach(a => a.isFinal = true); // Lock all answers on final submission
         const finalTotalTime = (Date.now() - startTime) / 1000;
         
         let correctCount = 0;
@@ -160,7 +205,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
 
         setSummaryData({
             test,
-            sectionName,
+            sectionName: isMockExam ? 'Mock Exam' : sectionName,
             answers,
             totalTime: finalTotalTime,
             rawScore: correctCount,
@@ -171,12 +216,12 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   };
   
   const handleAutoAdvance = useCallback(() => {
-    if (isInstaGrade && section && currentQuestionIndex < questionList.length - 1) {
+    if (isInstaGrade && currentQuestionIndex < questionList.length - 1) {
       advanceTimerRef.current = setTimeout(() => {
         handleNext();
       }, 1000);
     }
-  }, [isInstaGrade, section, currentQuestionIndex, handleNext, questionList.length]);
+  }, [isInstaGrade, currentQuestionIndex, handleNext, questionList.length]);
 
   if (!section || !currentQuestion) {
     return <div>Loading test...</div>;
@@ -194,7 +239,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     if (isLastQuestion && flaggedCount > 0 && !isReviewPhase) {
         return `Review ${flaggedCount} Flagged`;
     }
-    return "Finish Section";
+    return isMockExam ? 'Submit Full Exam' : 'Finish Section';
   }
   
   return (
@@ -203,7 +248,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
             <header className="text-center">
                 <h1 className="text-xl font-bold font-headline">{test.title}</h1>
                 <p className="text-sm text-muted-foreground">
-                    {isReviewPhase ? 'Reviewing Flagged Questions' : `Test ${test.testNumber} - ${section.name} Section`}
+                    {isReviewPhase ? 'Reviewing Flagged Questions' : `${isMockExam ? `Test ${test.testNumber}` : ''} - ${currentSectionInfo.section.name} Section`}
                 </p>
             </header>
 
@@ -213,9 +258,9 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
                 </Button>
                 <div className="text-center">
                     <p className="text-sm text-muted-foreground">Question</p>
-                    <p className="text-4xl font-bold">{currentQuestion}</p>
+                    <p className="text-4xl font-bold">{isMockExam ? currentQuestion : currentSectionInfo.questionNumberInSection}</p>
                 </div>
-                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion || !currentAnswer?.selectedAnswer}>
+                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion}>
                     Next <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
             </div>
@@ -224,7 +269,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
                  <QuestionControls 
                     key={currentQuestion}
                     questionNumber={currentQuestion}
-                    section={section}
+                    section={currentSectionInfo.section}
                     answer={currentAnswer}
                     onAnswerChange={handleAnswerChange}
                     correctAnswer={isInstaGrade ? answerKey[currentQuestion - 1] : undefined}

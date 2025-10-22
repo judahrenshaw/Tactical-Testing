@@ -18,6 +18,7 @@ import {
   Shield,
   Users,
   Briefcase,
+  NotebookPen,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -46,6 +47,7 @@ const navItems = {
   Student: [
     { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { href: '/dashboard/practice', icon: BookOpenCheck, label: 'Practice' },
+    { href: '/dashboard/mock-exam', icon: NotebookPen, label: 'Mock Exam' },
     { href: '/dashboard/results', icon: LayoutDashboard, label: 'Results' },
     { href: '/dashboard/settings', icon: Settings, label: 'Settings' },
   ],
