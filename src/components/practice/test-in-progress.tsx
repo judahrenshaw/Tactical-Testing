@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
+import DesmosCalculator from './desmos-calculator';
 
 // This is a placeholder for a real scoring curve.
 // In a real app, this would come from a JSON file for the specific test.
@@ -223,6 +224,23 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     }
   }, [isInstaGrade, currentQuestionIndex, handleNext, questionList.length]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (isLastQuestion) {
+          handleFinish();
+        } else {
+          handleNext();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [handleNext, handleFinish, isLastQuestion]);
+
   if (!section || !currentQuestion) {
     return <div>Loading test...</div>;
   }
@@ -233,6 +251,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
 
   const currentAnswer = answers[currentQuestion - 1];
   const isLastQuestion = currentQuestionIndex === questionList.length - 1;
+  const isMathSection = currentSectionInfo.section.name === 'Math';
   
   const finishButtonText = () => {
     const flaggedCount = answers.filter(a => (a.isDit || a.isDash) && !a.isFinal).length;
@@ -276,6 +295,12 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
                     onAdvance={handleAutoAdvance}
                     isReviewing={isReviewPhase}
                  />
+            )}
+
+            {isMathSection && (
+                <div className="pt-4">
+                    <DesmosCalculator />
+                </div>
             )}
 
             {isLastQuestion ? (

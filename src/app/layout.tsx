@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { TestAttemptsProvider } from '@/hooks/use-test-attempts.tsx';
 import { FirebaseClientProvider } from '@/firebase';
+import Script from 'next/script';
 
 export const metadata: Metadata = {
   title: 'Tactical Testing',
@@ -35,6 +36,7 @@ export default function RootLayout({
           'min-h-screen bg-background font-body antialiased'
         )}
       >
+        <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6" strategy="afterInteractive" />
         <FirebaseClientProvider>
           <AuthProvider>
             <TestAttemptsProvider>
