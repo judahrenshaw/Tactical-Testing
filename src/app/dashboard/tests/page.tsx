@@ -178,22 +178,24 @@ export default function TestsPage() {
       
       newTests.forEach(newTest => {
         const existingTestIndex = updatedTests.findIndex(
-          (t) => t.title === newTest.title
+          (t) => t.bookId === newTest.bookId
         );
 
         if (existingTestIndex > -1) {
-          // Merge sections into the existing test
+          // Merge sections and update details of the existing test
           const existingTest = updatedTests[existingTestIndex];
           const combinedSections = new Set([...existingTest.sections, ...newTest.sections]);
+          
           updatedTests[existingTestIndex] = {
             ...existingTest,
+            title: newTest.title || existingTest.title,
+            testNumber: newTest.testNumber || existingTest.testNumber,
+            version: newTest.version || existingTest.version,
             sections: Array.from(combinedSections),
-            // Optionally update other fields like version or importedAt
-            version: newTest.version,
             importedAt: new Date().toISOString(),
           };
         } else {
-          // Add as a new test if title doesn't exist
+          // Add as a new test if bookId doesn't exist
           updatedTests.push(newTest);
         }
       });
