@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "User": {
@@ -502,6 +503,10 @@
             "$ref": "#/backend/entities/Test"
           },
           "description": "Stores test definitions. Accessible to Super Admins and Admins for management.",
+          "security": {
+            "read": "isAuth()",
+            "write": "isAnyRole(['Admin', 'Super Admin'])"
+          },
           "params": [
             {
               "name": "testId",
