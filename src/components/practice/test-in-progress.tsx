@@ -48,7 +48,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const totalQuestions = useMemo(() => {
     return compositeSections.reduce((sum, sec) => sum + sec.questionCount, 0);
   }, [compositeSections]);
-
+  
   const questionList = useMemo(() => {
     if (isReviewPhase) {
       return reviewQuestions;
@@ -56,8 +56,8 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     return Array.from({ length: totalQuestions }, (_, i) => i + 1);
   }, [isReviewPhase, reviewQuestions, totalQuestions]);
   
-  const currentQuestion = useMemo(() => questionList[currentQuestionIndex], [questionList, currentQuestionIndex]);
   const isLastQuestion = currentQuestionIndex === questionList.length - 1;
+  const currentQuestion = useMemo(() => questionList[currentQuestionIndex], [questionList, currentQuestionIndex]);
 
   const currentSectionInfo = useMemo(() => {
     let questionTally = 0;
@@ -135,8 +135,8 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
     const updatedAnswer = { ...answers[questionNumber - 1], ...newAnswer };
-    if (!isInstaGrade) {
-        updatedAnswer.isFinal = false; // Never final in mock exam mode
+    if (isMockExam) {
+        updatedAnswer.isFinal = false; // Never final in mock exam mode until submission
     }
 
     setAnswers((prev) =>
@@ -233,7 +233,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         event.preventDefault();
         
         // Prevent navigation if in mock exam mode and no answer is selected
-        if (isMockExam && !currentAnswer.selectedAnswer) {
+        if (isMockExam && !currentAnswer?.selectedAnswer) {
             return;
         }
 
@@ -286,7 +286,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
                 </Button>
                 <div className="text-center">
                     <p className="text-sm text-muted-foreground">Question</p>
-                    <p className="text-4xl font-bold">{isMockExam ? currentQuestion : currentSectionInfo.questionNumberInSection}</p>
+                    <p className="text-4xl font-bold">{currentSectionInfo.questionNumberInSection}</p>
                 </div>
                 <Button variant="outline" onClick={handleNext} disabled={isLastQuestion || !canGoNext}>
                     Next <ArrowRight className="ml-2 h-4 w-4" />
