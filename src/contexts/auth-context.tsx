@@ -11,6 +11,7 @@ import {
   User as FirebaseUser,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
 export type { UserRole };
@@ -113,43 +114,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { user: firebaseUser, isUserLoading: isFirebaseUserLoading } = useFirebaseUser();
   const auth = useFirebaseAuth();
   const firestore = useFirestore();
+  const { toast } = useToast();
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [isProcessingLogin, setIsProcessingLogin] = useState(false);
 
 
   useEffect(() => {
-    // This effect is the single source of truth for the appUser state.
-    // It runs whenever the Firebase user session changes.
     const syncUser = async () => {
-      if (isFirebaseUserLoading) {
-        // If Firebase is still checking its own session, we wait.
+      if (isFirebaseUserLoading || !firestore) {
         return;
       }
       
-      setIsProcessingLogin(true); // Start our own processing
-      if (firebaseUser && firestore) {
-        // If we have a Firebase session and a Firestore instance, get/create the profile.
+      setIsProcessingLogin(true);
+      if (firebaseUser) {
         try {
             const userProfile = await getOrCreateUser(firestore, firebaseUser);
             setAppUser(userProfile);
         } catch (error) {
             console.error("Error syncing user profile:", error);
-            // On failure, clear the user and sign out to prevent an inconsistent state.
             setAppUser(null);
             auth?.signOut();
         }
       } else {
-        // No Firebase user session, so clear our application user state.
         setAppUser(null);
       }
-      setIsProcessingLogin(false); // Finish our processing
+      setIsProcessingLogin(false);
     };
 
     syncUser();
   }, [firebaseUser, isFirebaseUserLoading, firestore, auth]);
   
   const login = async (role: UserRole) => {
-    if (!auth || !firestore) return;
+    if (!auth || !firestore) {
+      toast({
+        variant: "destructive",
+        title: "Authentication service not ready",
+        description: "Please try again in a moment.",
+      });
+      return;
+    }
     
     setIsProcessingLogin(true);
     const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
@@ -171,13 +174,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       
-       const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
-       setAppUser(userProfile);
+      const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
+      setAppUser(userProfile);
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error during demo login:", error);
-    } finally {
-      // The main useEffect will set this to false after profile sync
+      toast({
+        variant: "destructive",
+        title: "Login Failed",
+        description: error.message || "An unknown error occurred.",
+      });
+      setIsProcessingLogin(false);
     }
   };
 
@@ -195,6 +202,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
         }
       console.error("Google Sign-in Error:", error);
+      toast({
+        variant: "destructive",
+        title: "Google Sign-in Failed",
+        description: error.message || "An unknown error occurred.",
+      });
       setIsProcessingLogin(false);
     }
   };
@@ -206,11 +218,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAppUser(null);
   };
 
-  // The overall auth loading state is true if Firebase is loading OR we are processing the login/profile fetch.
   const isAuthLoading = isFirebaseUserLoading || isProcessingLogin;
 
   const contextValue = useMemo(() => ({
-    isAuthenticated: !!appUser && !isAuthLoading, // isAuthenticated is only true when loading is fully complete
+    isAuthenticated: !!appUser && !isAuthLoading,
     user: appUser,
     isAuthLoading,
     login,
