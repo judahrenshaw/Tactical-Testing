@@ -142,7 +142,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
       </div>
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
        {feedback === 'incorrect' && (
-         <div className="text-center text-sm text-destructive font-semibold">
+         <div className="text-center text-sm text-destructive font-semibold invisible">
            Incorrect. The correct answer is highlighted in green.
          </div>
        )}
