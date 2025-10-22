@@ -106,12 +106,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userProfile = await getOrCreateUser(firestore, firebaseUser);
         setAppUser(userProfile);
         setIsProcessingLogin(false);
-      } else {
+      } else if (!isUserLoading) { // Only clear user if loading is complete
         setAppUser(null);
       }
     };
 
-    if (!isUserLoading) {
+    // Only run syncUser if there is a firestore instance
+    if (firestore) {
         syncUser();
     }
   }, [firebaseUser, isUserLoading, firestore]);
