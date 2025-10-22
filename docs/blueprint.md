@@ -1,4 +1,4 @@
-# **App Name**: Adaptive Prep
+# **App Name**: Tactical Testing
 
 ## Core Features:
 

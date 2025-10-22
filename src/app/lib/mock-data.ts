@@ -115,7 +115,7 @@ export const mockTests: Test[] = [
     bookId: 'Practice Tests Vol 1',
     testNumber: 1,
     version: '0.1.0',
-    title: 'Adaptive Prep Practice Tests Vol. 1',
+    title: 'Tactical Testing Practice Tests Vol. 1',
     sections: ['English', 'Math'],
     importedBy: 'admin_1',
     importedAt: '2025-11-01T10:00:00Z',

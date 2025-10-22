@@ -23,7 +23,7 @@ export function Logo({ className }: { className?: string }) {
         </svg>
       </div>
       <span className="font-headline text-xl font-bold text-foreground">
-        Adaptive Prep
+        Tactical Testing
       </span>
     </div>
   );

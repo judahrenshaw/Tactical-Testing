@@ -51,7 +51,7 @@ export default function LoginPage() {
         <Card className="shadow-xl">
           <CardHeader className="text-center">
             <CardTitle className="font-headline text-2xl">
-              Welcome to Adaptive Prep
+              Welcome to Tactical Testing
             </CardTitle>
             <CardDescription>
               Sign in to continue to your dashboard

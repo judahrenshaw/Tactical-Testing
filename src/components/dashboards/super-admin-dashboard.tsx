@@ -6,7 +6,7 @@ export default function SuperAdminDashboard() {
     <div>
       <PageHeader
         title="Super Admin Dashboard"
-        description="Full control over the Adaptive Prep platform."
+        description="Full control over the Tactical Testing platform."
       />
       <div className="p-4 sm:p-6 lg:p-8 pt-0">
         <Card>
