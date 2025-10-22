@@ -68,6 +68,7 @@ function ImportTestDialog({
     const tests: Test[] = [];
 
     for (let i = 1; i < lines.length; i++) {
+      if (!lines[i]) continue; // Skip empty lines
       const data = lines[i].split(',').map(d => d.trim());
       const testData: any = {};
       headers.forEach((header, index) => {
@@ -80,7 +81,7 @@ function ImportTestDialog({
         testNumber: parseInt(testData.testNumber, 10),
         bookId: testData.bookId,
         version: testData.version,
-        sections: testData.sections.split(';').map((s: string) => s.trim()),
+        sections: testData.sections ? testData.sections.split(';').map((s: string) => s.trim()) : [],
         importedBy: user?.id || 'unknown',
         importedAt: new Date().toISOString(),
       };
