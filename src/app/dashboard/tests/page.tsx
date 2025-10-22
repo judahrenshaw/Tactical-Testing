@@ -46,10 +46,12 @@ function ImportTestDialog({
   open,
   onOpenChange,
   onImport,
+  existingTests,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImport: (tests: Test[]) => void;
+  existingTests: Test[];
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -73,8 +75,6 @@ function ImportTestDialog({
         testNumber: headers.indexOf('test_number'),
         version: headers.indexOf('version'),
         section: headers.indexOf('section'),
-        rowType: headers.indexOf('row_type'),
-        label: headers.indexOf('label'),
     };
     
     if (headerMap.bookId === -1 || headerMap.testNumber === -1 || headerMap.section === -1) {
@@ -86,7 +86,14 @@ function ImportTestDialog({
         return [];
     }
 
-    const testDataMap: Record<string, { test: Omit<Test, 'id' | 'title'>, answers: Record<string, string[]> }> = {};
+    const testDataMap: Record<string, Omit<Test, 'id' | 'title'>> = {};
+
+    // Pre-populate with existing tests to merge correctly
+    existingTests.forEach(test => {
+        const mapKey = `${test.bookId}_${test.testNumber}`;
+        testDataMap[mapKey] = { ...test };
+    });
+
 
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
@@ -106,27 +113,30 @@ function ImportTestDialog({
 
         if (!testDataMap[mapKey]) {
             testDataMap[mapKey] = {
-                test: {
-                    bookId,
-                    testNumber,
-                    version,
-                    sections: [],
-                    importedBy: user?.id || 'unknown',
-                    importedAt: new Date().toISOString(),
-                },
-                answers: {}
+                bookId,
+                testNumber,
+                version,
+                sections: [],
+                importedBy: user?.id || 'unknown',
+                importedAt: new Date().toISOString(),
             };
         }
 
-        if (!testDataMap[mapKey].test.sections.includes(sectionName)) {
-            testDataMap[mapKey].test.sections.push(sectionName);
-        }
+        // Merge sections, avoiding duplicates
+        const currentSections = new Set(testDataMap[mapKey].sections);
+        currentSections.add(sectionName);
+        testDataMap[mapKey].sections = Array.from(currentSections);
+        
+        // Update version and import details if new data is present
+        testDataMap[mapKey].version = version;
+        testDataMap[mapKey].importedBy = user?.id || 'unknown';
+        testDataMap[mapKey].importedAt = new Date().toISOString();
     }
 
     return Object.values(testDataMap).map(data => ({
-        ...data.test,
-        id: `test_${data.test.bookId}_${data.test.testNumber}`,
-        title: `Imported - ${data.test.bookId}`,
+        ...data,
+        id: `test_${data.bookId}_${data.testNumber}`,
+        title: `Imported - ${data.bookId}`,
     }));
   };
 
@@ -145,13 +155,31 @@ function ImportTestDialog({
     reader.onload = (e) => {
       try {
         const text = e.target?.result as string;
-        const newTestsData = parseCSV(text);
+        const allTestsData = parseCSV(text);
+        
+        // We only need to pass the tests that were actually in the CSV for update
+        const csvKeys = new Set<string>();
+        const lines = text.trim().split(/\r\n|\n/).slice(1);
+        const headers = text.trim().split(/\r\n|\n/)[0].toLowerCase().split(',').map(h => h.trim());
+        const bookIdIndex = headers.indexOf('book_id');
+        const testNumberIndex = headers.indexOf('test_number');
 
-        if (newTestsData.length > 0) {
-            onImport(newTestsData);
+        lines.forEach(line => {
+            const data = line.split(',').map(d => d.trim());
+            const bookId = data[bookIdIndex];
+            const testNumber = data[testNumberIndex];
+            if (bookId && testNumber) {
+                csvKeys.add(`test_${bookId}_${testNumber}`);
+            }
+        })
+
+        const testsToImport = allTestsData.filter(test => csvKeys.has(test.id));
+
+        if (testsToImport.length > 0) {
+            onImport(testsToImport);
             toast({
               title: 'Import Successful',
-              description: `${newTestsData.length} test book(s) have been processed.`,
+              description: `${testsToImport.length} test book(s) have been processed.`,
             });
             onOpenChange(false);
             setFile(null);
@@ -310,6 +338,7 @@ export default function TestsPage() {
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         onImport={addOrUpdateTests}
+        existingTests={tests}
       />
     </div>
   );
