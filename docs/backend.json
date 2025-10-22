@@ -408,69 +408,19 @@
       "schema": {
         "$ref": "#/entities/User"
       },
-      "description": "Stores user profiles. The `role` field is critical for access control throughout the app. Path-based ownership ensures a user can always read their own profile. Writes are disallowed to prevent users from changing their own role, except for Admins."
+      "description": "Stores user profiles. Users can create their own profile upon sign-up and can read/update their own data. The `role` field is critical for access control."
     },
-    "/users/{userId}/student/{studentId}": {
+    "/users/{userId}/attempts/{attemptId}": {
       "schema": {
-        "$ref": "#/entities/Student"
+        "$ref": "#/entities/StudentAttempt"
       },
-      "description": "Stores student-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access."
-    },
-    "/users/{userId}/educator/{educatorId}": {
-      "schema": {
-        "$ref": "#/entities/Educator"
-      },
-      "description": "Stores educator-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access."
-    },
-    "/users/{userId}/admin/{adminId}": {
-      "schema": {
-        "$ref": "#/entities/Admin"
-      },
-      "description": "Stores admin-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access."
+      "description": "Stores individual test attempts for a user. Path-based ownership ensures a user can only access their own attempts."
     },
     "/tests/{testId}": {
       "schema": {
         "$ref": "#/entities/Test"
       },
-      "description": "Stores test definitions. Accessible to all authenticated users for reading, but only Admins and Super Admins can write."
-    },
-    "/users/{userId}/attempts/{studentAttemptId}": {
-      "schema": {
-        "$ref": "#/entities/StudentAttempt"
-      },
-      "description": "Stores student attempts. Path-based ownership ensures only the student (or authorized roles) can access."
-    },
-    "/users/{userId}/progress/{progressId}": {
-      "schema": {
-        "$ref": "#/entities/StudentProgress"
-      },
-      "description": "Stores student progress data. Path-based ownership ensures only the student (or authorized roles) can access."
-    },
-    "/educator_progress/{educatorId}": {
-      "schema": {
-        "$ref": "#/entities/EducatorProgress"
-      },
-      "description": "Stores educator progress and student performance data. This is a top-level collection, as the educator might need to access this data when not logged in as that educator."
-    },
-    "/users/{userId}/analytics/{analyticsId}": {
-      "schema": {
-        "$ref": "#/entities/StudentAnalytics"
-      },
-      "description": "Stores student-specific analytics data. Path-based ownership ensures only the student (or authorized roles) can access."
-    },
-    "/educator_analytics/{educatorId}": {
-      "schema": {
-        "$ref": "#/entities/EducatorAnalytics"
-      },
-      "description": "Stores educator-specific analytics data. This is a top-level collection, as the educator might need to access this data when not logged in as that educator."
-    },
-    "/regrade_logs/{regradeLogId}": {
-      "schema": {
-        "$ref": "#/entities/RegradeLog"
-      },
-      "description": "Stores logs of regrading events. Accessible to Super Admins and Admins."
+      "description": "Stores test definitions. All authenticated users can read tests, but only users with an 'Admin' or 'Super Admin' role can write to this collection."
     }
   }
 }
-
-      

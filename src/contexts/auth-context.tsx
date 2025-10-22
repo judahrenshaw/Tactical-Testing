@@ -129,10 +129,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setAppUser(userProfile);
         } catch (error) {
             console.error("Error syncing user profile:", error);
+            const errorMessage = (error as Error).message || "Could not load your user profile. Please try again.";
             toast({
               variant: "destructive",
               title: "Profile Sync Failed",
-              description: "Could not load your user profile. Please try again.",
+              description: errorMessage,
             });
             // Don't sign out, just clear the local user so they can try again
             setAppUser(null);
@@ -159,11 +160,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setIsProcessingLogin(true);
     try {
-        // Sign out any existing anonymous user to ensure a fresh session
-        if (auth.currentUser && auth.currentUser.isAnonymous) {
-            await auth.signOut();
-        }
         const { user: anonUser } = await signInAnonymously(auth);
+        // The useEffect will now handle the getOrCreateUser logic when the new anonUser is detected.
+        // We pass the role override directly to the getOrCreateUser function.
         const userProfile = await getOrCreateUser(firestore, anonUser, role);
         setAppUser(userProfile);
     } catch (error: any) {
@@ -171,7 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         toast({
             variant: "destructive",
             title: "Demo Sign-in Failed",
-            description: error.message || "An unknown error occurred.",
+            description: error.message || "Missing or insufficient permissions.",
         });
     } finally {
         setIsProcessingLogin(false);
@@ -238,5 +237,3 @@ export const useAuth = () => {
   }
   return context;
 };
-
-      
