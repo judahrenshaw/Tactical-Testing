@@ -169,7 +169,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     }
   };
 
-  const handleFinish = () => {
+  const handleFinish = useCallback(() => {
     recordTime();
     
     const ditQuestions = answers
@@ -214,7 +214,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         });
         setIsFinished(true);
     }
-  };
+  }, [recordTime, answers, isReviewPhase, startTime, answerKey, test, isMockExam, sectionName]);
   
   const handleAutoAdvance = useCallback(() => {
     if (isInstaGrade && currentQuestionIndex < questionList.length - 1) {
@@ -223,6 +223,8 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
       }, 1000);
     }
   }, [isInstaGrade, currentQuestionIndex, handleNext, questionList.length]);
+  
+  const isLastQuestion = currentQuestionIndex === questionList.length - 1;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -250,7 +252,6 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   }
 
   const currentAnswer = answers[currentQuestion - 1];
-  const isLastQuestion = currentQuestionIndex === questionList.length - 1;
   const isMathSection = currentSectionInfo.section.name === 'Math';
   
   const finishButtonText = () => {
