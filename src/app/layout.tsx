@@ -3,7 +3,6 @@ import './globals.css';
 import { AuthProvider } from '@/contexts/auth-context';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
-import { TestAttemptsProvider } from '@/hooks/use-test-attempts';
 import { FirebaseClientProvider } from '@/firebase';
 import Script from 'next/script';
 
@@ -39,10 +38,8 @@ export default function RootLayout({
         <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="afterInteractive" />
         <FirebaseClientProvider>
           <AuthProvider>
-            <TestAttemptsProvider>
-                {children}
-              <Toaster />
-            </TestAttemptsProvider>
+            {children}
+            <Toaster />
           </AuthProvider>
         </FirebaseClientProvider>
       </body>

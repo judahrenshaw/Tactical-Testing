@@ -26,69 +26,28 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
   const { user: authUser, isUserLoading } = useUser();
   const firestore = useFirestore();
 
-  const getLocalStorageKey = (userId?: string | null) => 
-    userId ? `${LOCAL_STORAGE_KEY_PREFIX}${userId}` : null;
-  
+  // This internal hook fetches attempts for a given user ID
   const useStudentAttempts = (studentId?: string) => {
     const targetUserId = studentId || authUser?.uid;
-    const isOwnAttempts = !studentId || studentId === authUser?.uid;
 
-    const [localAttempts, setLocalAttempts] = useState<TestSummaryData[]>([]);
-    const [isInitialLoad, setIsInitialLoad] = useState(true);
-
-    // Load from localStorage on mount or when user changes
-    useEffect(() => {
-      setIsInitialLoad(true);
-      if (!isUserLoading && targetUserId) {
-        const key = getLocalStorageKey(targetUserId);
-        if (key) {
-          try {
-            const storedAttempts = localStorage.getItem(key);
-            if (storedAttempts) {
-              setLocalAttempts(JSON.parse(storedAttempts));
-            } else {
-              setLocalAttempts([]);
-            }
-          } catch (error) {
-            console.error('Failed to load test attempts from local storage:', error);
-            setLocalAttempts([]);
-          }
-        }
-      } else if (!isUserLoading) {
-        setLocalAttempts([]);
-      }
-      setIsInitialLoad(false);
-    }, [targetUserId, isUserLoading]);
-    
     const attemptsCollection = useMemoFirebase(() => {
       if (!firestore || !targetUserId) return null;
       return collection(firestore, 'users', targetUserId, 'attempts');
     }, [firestore, targetUserId]);
   
-    const { data: firestoreAttempts, isLoading: isFirestoreLoading } = useCollection<TestSummaryData>(attemptsCollection);
+    const { data: firestoreAttempts, isLoading: isFirestoreLoading, error } = useCollection<TestSummaryData>(attemptsCollection);
 
-    // Effect to sync Firestore data to local state and localStorage
     useEffect(() => {
-        if (firestoreAttempts && isOwnAttempts) {
-            // Firestore is the source of truth. Update local state and storage.
-            setLocalAttempts(firestoreAttempts);
-            const key = getLocalStorageKey(targetUserId);
-            if (key) {
-                try {
-                    localStorage.setItem(key, JSON.stringify(firestoreAttempts));
-                } catch (error) {
-                    console.error('Failed to save test attempts to local storage:', error);
-                }
-            }
-        } else if (firestoreAttempts && !isOwnAttempts) {
-            // For viewing others, just display firestore data, don't save to local storage
-            setLocalAttempts(firestoreAttempts);
-        }
-    }, [firestoreAttempts, isOwnAttempts, targetUserId]);
+      if (error) {
+        console.error("Error fetching test attempts:", error);
+      }
+    }, [error]);
+
+    const attempts = useMemo(() => firestoreAttempts || [], [firestoreAttempts]);
 
     return {
-        attempts: localAttempts,
-        isLoading: isUserLoading || isFirestoreLoading || isInitialLoad
+        attempts,
+        isLoading: isUserLoading || isFirestoreLoading
     }
   };
   
@@ -96,20 +55,18 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     (newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => {
       if (!authUser || !firestore) return;
 
-      const newAttempts: TestSummaryData[] = newAttemptsData.map((data, i) => ({
-        ...data,
-        id: `attempt_${Date.now() + i}_${Math.random()}`,
-        completedAt: new Date().toISOString(),
-      }));
-
-      // Non-blocking writes to firestore for each attempt
-      newAttempts.forEach(attempt => {
+      newAttemptsData.forEach((data, i) => {
+        const attemptWithMetadata = {
+            ...data,
+            id: `attempt_${Date.now() + i}_${Math.random()}`,
+            completedAt: new Date().toISOString(),
+        }
         const attemptsCollection = collection(firestore, 'users', authUser.uid, 'attempts');
-        addDoc(attemptsCollection, attempt).catch(serverError => {
+        addDoc(attemptsCollection, attemptWithMetadata).catch(serverError => {
           const permissionError = new FirestorePermissionError({
             path: attemptsCollection.path,
             operation: 'create',
-            requestResourceData: attempt,
+            requestResourceData: attemptWithMetadata,
           });
           errorEmitter.emit('permission-error', permissionError);
         });
@@ -131,16 +88,12 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     });
 
   }, [authUser, firestore]);
-  
-  const addAttempt = (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
-      addMultipleAttempts([newAttemptData]);
-  };
 
   const contextValue = useMemo(() => ({
     useStudentAttempts,
     addMultipleAttempts,
     deleteAttempt,
-  }), [useStudentAttempts, addMultipleAttempts, deleteAttempt]);
+  }), [addMultipleAttempts, deleteAttempt]);
 
   return (
     <TestAttemptsContext.Provider value={contextValue}>
@@ -149,9 +102,7 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
   );
 }
 
-const LOCAL_STORAGE_KEY_PREFIX = 'testAttempts_';
-
-// This hook is now for fetching any student's attempts
+// Custom hook for components to get attempt data for a specific student (or the logged-in user)
 export const useTestAttempts = (studentId?: string) => {
     const context = useContext(TestAttemptsContext);
     if (!context) {
@@ -162,6 +113,7 @@ export const useTestAttempts = (studentId?: string) => {
     return context.useStudentAttempts(studentId);
 };
 
+// Custom hook for components to get mutation functions (add, delete)
 export const useTestAttemptsMutations = () => {
     const context = useContext(TestAttemptsContext);
     if (!context) {
@@ -169,13 +121,16 @@ export const useTestAttemptsMutations = () => {
         'useTestAttemptsMutations must be used within a TestAttemptsProvider'
         );
     }
-    // Manually adding addAttempt back in because of the circular dependency issue
+    const { addMultipleAttempts, deleteAttempt } = context;
+
+    // Define addAttempt using addMultipleAttempts for convenience
     const addAttempt = (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
-        context.addMultipleAttempts([newAttemptData]);
+        addMultipleAttempts([newAttemptData]);
     };
+
     return { 
         addAttempt,
-        addMultipleAttempts: context.addMultipleAttempts,
-        deleteAttempt: context.deleteAttempt,
+        addMultipleAttempts,
+        deleteAttempt,
     };
 }
