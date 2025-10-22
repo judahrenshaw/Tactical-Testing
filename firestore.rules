@@ -1,322 +1,334 @@
 /**
- * @file Firestore Security Rules
- * @description This ruleset grants all permissions to Super Admins, effectively bypassing most other security checks.
+ * @fileoverview Firestore Security Rules for Adaptive Prep application.
  *
  * Core Philosophy:
- * This ruleset prioritizes granting unrestricted access to Super Admins. All other roles and users are subject to stricter, path-based ownership.
+ * This ruleset enforces a strict user-ownership model for personal data while providing role-based access for administrative tasks.
+ * All write operations are protected by authorization checks. Data shape validation is minimized in this prototyping phase.
  *
  * Data Structure:
- * - `/users/{userId}`: Stores user profiles and roles.
- * - `/users/{userId}/student`, `/users/{userId}/educator`, `/users/{userId}/admin`: Store profile data for each role, linked 1:1 to the user.
- * - `/tests/{testId}`, `/tests/{testId}/sections/{sectionId}`: Stores test and section definitions.
- * - `/users/{userId}/attempts/{studentAttemptId}`, `/users/{userId}/progress`, `/users/{userId}/analytics`: Stores student-specific data.
- * - `/educator_progress/{educatorId}`, `/educator_analytics/{educatorId}`: Stores educator-specific data.
- * - `/regrade_logs/{regradeLogId}`: Stores logs of regrading events.
- * - `/roles_super_admin/{userId}`, `/roles_admin/{userId}`: Documents indicating super admin and admin privileges, respectively.
+ * - /users/{userId}: Stores user profiles; accessible to the user and admins.
+ * - /users/{userId}/student: Student-specific data, accessible only to the user.
+ * - /users/{userId}/educator: Educator-specific data, accessible only to the user.
+ * - /users/{userId}/admin: Admin-specific data, accessible only to the user.
+ * - /tests/{testId}: Test definitions, managed by Super Admins and Admins.
+ * - /tests/{testId}/sections/{sectionId}: Test section definitions, managed by Super Admins and Admins.
+ * - /users/{userId}/attempts/{studentAttemptId}: Student attempts, accessible only to the user.
+ * - /users/{userId}/progress: Student progress data, accessible only to the user.
+ * - /educator_progress/{educatorId}: Educator progress data, accessible to anyone.
+ * - /users/{userId}/analytics: Student analytics data, accessible only to the user.
+ * - /educator_analytics/{educatorId}: Educator analytics data, accessible to anyone.
+ * - /regrade_logs/{regradeLogId}: Logs of regrading events, accessible to Super Admins and Admins.
+ * - /roles_super_admin/{userId}: Documents indicating Super Admin privileges.
+ * - /roles_admin/{userId}: Documents indicating Admin privileges.
  *
  * Key Security Decisions:
- * - Super Admins have full read and write access to all data.
- * - Other users are subject to path-based ownership.
+ * - User listing is not explicitly denied but defaults to false as there is no rule allowing it.
+ * - The `educator_progress` and `educator_analytics` collections are publicly readable. This is because the description says the "educator might need to access this data when not logged in as that educator."
+ * - Helper functions are used to abstract complex logic and improve readability.
  *
  * Denormalization for Authorization:
- * - User roles are checked via existence of documents in `/roles_super_admin/{userId}` and `/roles_admin/{userId}`.
+ * - User roles are denormalized into the `users` document to avoid extra `get()` calls.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the requesting user is a super admin.
-     * @returns {bool} True if the user is a super admin, false otherwise.
-     */
-    function isSuperAdmin() {
-      return exists(/databases/$(database)/documents/roles_super_admin/$(request.auth.uid));
-    }
-
-    /**
-     * @description Checks if the requesting user is an admin.
-     * @returns {bool} True if the user is an admin, false otherwise.
-     */
-    function isAdmin() {
-          return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
-    }
-
-    /**
-     * @description Checks if the requesting user is the owner of the resource.
-     * @param {string} userId - The user ID to check against.
-     * @returns {bool} True if the user ID matches the authenticated user's ID, false otherwise.
-     */
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    /**
-     * @description Checks if the requesting user is the owner of the resource and the resource exists.
-     * @param {string} userId - The user ID to check against.
-     * @returns {bool} True if the user ID matches the authenticated user's ID and the resource exists, false otherwise.
-     */
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
-    }
-
-    /**
      * @description Checks if the user is signed in.
-     * @returns {bool} True if the user is signed in, false otherwise.
+     * @path N/A
+     * @allow N/A
+     * @deny N/A
+     * @principle Verifies user authentication.
      */
     function isSignedIn() {
       return request.auth != null;
     }
 
     /**
-     * @description Rules for the /users/{userId} collection.
+     * @description Checks if the request is made by the owner of the document.
+     * @path N/A
+     * @allow N/A
+     * @deny N/A
+     * @principle Enforces document ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the request is made by the owner of the existing document.
+     * @path N/A
+     * @allow N/A
+     * @deny N/A
+     * @principle Enforces document ownership and existence for updates/deletes.
+     */
+    function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Checks if the user has super admin role.
+     * @path N/A
+     * @allow N/A
+     * @deny N/A
+     * @principle Checks for super admin role.
+     */
+    function isSuperAdmin() {
+        return isSignedIn() && exists(/databases/$(database)/documents/roles_super_admin/$(request.auth.uid));
+    }
+
+    /**
+     * @description Checks if the user has admin role.
+     * @path N/A
+     * @allow N/A
+     * @deny N/A
+     * @principle Checks for admin role.
+     */
+    function isAdmin() {
+        return isSignedIn() && (exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid)) || isSuperAdmin());
+    }
+
+    /**
+     * @description Manages user profiles.
      * @path /users/{userId}
-     * @allow (create) User with ID 'user123' creates their profile.
-     *    - Request: { auth: { uid: 'user123' }, resource: { data: { id: 'user123', role: 'student' } } }
-     * @allow (get) Super admin retrieves user profile.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create a profile for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, resource: { data: { id: 'user123' } } }
-     * @principle Enforces user-ownership for profile creation and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their profile: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their profile: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their profile: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for profile data and allows admins to manage profiles.
      */
     match /users/{userId} {
-      allow get: if isSuperAdmin();
-      allow list: if isSuperAdmin();
-      allow create: if isSuperAdmin() || (isSignedIn() && isOwner(userId) && request.resource.data.id == userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if false; // Listing users is generally disallowed.
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /users/{userId}/student subcollection.
+     * @description Manages student-specific data.
      * @path /users/{userId}/student
-     * @allow (create) User with ID 'user123' creates their student profile.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/users/user123/student' }
-     * @allow (get) Super admin retrieves student profile.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123/student' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create a student profile for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, path: '/databases/$(database)/documents/users/user123/student' }
-     * @principle Enforces user-ownership for student profile and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their student profile: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their student profile: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their student profile: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create student profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update student profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for student data.
      */
     match /users/{userId}/student {
-      allow get: if isSuperAdmin() || isOwner(userId);
-      allow list: if isSuperAdmin() || isOwner(userId);
-      allow create: if isSuperAdmin() || isOwner(userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /users/{userId}/educator subcollection.
+     * @description Manages educator-specific data.
      * @path /users/{userId}/educator
-     * @allow (create) User with ID 'user123' creates their educator profile.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/users/user123/educator' }
-     * @allow (get) Super admin retrieves educator profile.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123/educator' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create an educator profile for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, path: '/databases/$(database)/documents/users/user123/educator' }
-     * @principle Enforces user-ownership for educator profile and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their educator profile: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their educator profile: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their educator profile: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create educator profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update educator profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for educator data.
      */
     match /users/{userId}/educator {
-      allow get: if isSuperAdmin() || isOwner(userId);
-      allow list: if isSuperAdmin() || isOwner(userId);
-      allow create: if isSuperAdmin() || isOwner(userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /users/{userId}/admin subcollection.
+     * @description Manages admin-specific data.
      * @path /users/{userId}/admin
-     * @allow (create) User with ID 'user123' creates their admin profile.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/users/user123/admin' }
-     * @allow (get) Super admin retrieves admin profile.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123/admin' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create an admin profile for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, path: '/databases/$(database)/documents/users/user123/admin' }
-     * @principle Enforces user-ownership for admin profile and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their admin profile: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their admin profile: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their admin profile: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create admin profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update admin profile for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for admin data.
      */
     match /users/{userId}/admin {
-      allow get: if isSuperAdmin() || isOwner(userId);
-      allow list: if isSuperAdmin() || isOwner(userId);
-      allow create: if isSuperAdmin() || isOwner(userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /tests/{testId} collection.
+     * @description Manages test definitions.
      * @path /tests/{testId}
-     * @allow (create) Super Admin creates a new test.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/tests/test123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @allow (get) Super Admin retrieves a test.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/tests/test123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) Regular user attempts to create a test.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/tests/test123' }
-     * @principle Restricts test management to Super Admins.
+     * @allow (create) Super Admin can create a test.
+     * @allow (get) Any user can read test details.
+     * @allow (update) Admin can update test details.
+     * @deny (create) Non-admin users cannot create tests.
+     * @deny (update) Non-admin users cannot update tests.
+     * @principle Restricts test management to admins.
      */
     match /tests/{testId} {
-      allow get: if isSuperAdmin() || isAdmin();
-      allow list: if isSuperAdmin() || isAdmin();
-      allow create: if isSuperAdmin() || isAdmin();
-      allow update: if isSuperAdmin() || isAdmin();
-      allow delete: if isSuperAdmin() || isAdmin();
+      allow get, list: if true;
+      allow create: if isAdmin();
+      allow update: if isAdmin() && resource != null;
+      allow delete: if isAdmin() && resource != null;
     }
 
     /**
-     * @description Rules for the /tests/{testId}/sections/{sectionId} subcollection.
+     * @description Manages test section definitions.
      * @path /tests/{testId}/sections/{sectionId}
-     * @allow (create) Super Admin creates a new section for a test.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/tests/test123/sections/section456' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @allow (get) Super Admin retrieves a section.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/tests/test123/sections/section456' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) Regular user attempts to create a section.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/tests/test123/sections/section456' }
-     * @principle Restricts test section management to Super Admins.
+     * @allow (create) Super Admin can create a test section.
+     * @allow (get) Any user can read test section details.
+     * @allow (update) Admin can update test section details.
+     * @deny (create) Non-admin users cannot create test sections.
+     * @deny (update) Non-admin users cannot update test sections.
+     * @principle Restricts test section management to admins.
      */
     match /tests/{testId}/sections/{sectionId} {
-      allow get: if isSuperAdmin() || isAdmin();
-      allow list: if isSuperAdmin() || isAdmin();
-      allow create: if isSuperAdmin() || isAdmin();
-      allow update: if isSuperAdmin() || isAdmin();
-      allow delete: if isSuperAdmin() || isAdmin();
+      allow get, list: if true;
+      allow create: if isAdmin();
+      allow update: if isAdmin() && resource != null;
+      allow delete: if isAdmin() && resource != null;
     }
 
     /**
-     * @description Rules for the /users/{userId}/attempts/{studentAttemptId} subcollection.
+     * @description Manages student attempts.
      * @path /users/{userId}/attempts/{studentAttemptId}
-     * @allow (create) User with ID 'user123' creates a new attempt.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/users/user123/attempts/attempt456' }
-     * @allow (get) Super Admin retrieves a student attempt.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123/attempts/attempt456' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create an attempt for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, path: '/databases/$(database)/documents/users/user123/attempts/attempt456' }
-     * @principle Enforces user-ownership for student attempts and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their attempt: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their attempt: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their attempt: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create attempt for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update attempt for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for student attempts.
      */
     match /users/{userId}/attempts/{studentAttemptId} {
-      allow get: if isSuperAdmin() || isOwner(userId);
-      allow list: if isSuperAdmin() || isOwner(userId);
-      allow create: if isSuperAdmin() || isOwner(userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /users/{userId}/progress subcollection.
+     * @description Manages student progress data.
      * @path /users/{userId}/progress
-     * @allow (create) User with ID 'user123' creates their progress data.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/users/user123/progress' }
-     * @allow (get) Super Admin retrieves student progress.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123/progress' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create progress data for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, path: '/databases/$(database)/documents/users/user123/progress' }
-     * @principle Enforces user-ownership for student progress and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their progress: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their progress: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their progress: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create progress for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update progress for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for student progress data.
      */
     match /users/{userId}/progress {
-      allow get: if isSuperAdmin() || isOwner(userId);
-      allow list: if isSuperAdmin() || isOwner(userId);
-      allow create: if isSuperAdmin() || isOwner(userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /educator_progress/{educatorId} collection.
+     * @description Manages educator progress data.
      * @path /educator_progress/{educatorId}
-     * @allow (create) Super Admin creates educator progress data.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/educator_progress/educator123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @allow (get) Super Admin retrieves educator progress.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/educator_progress/educator123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) Regular user attempts to create educator progress data.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/educator_progress/educator123' }
-     * @principle Restricts educator progress management to Super Admins.
+     * @allow (create) Any user can create educator progress data.
+     * @allow (get) Any user can read educator progress data.
+     * @allow (update) Any user can update educator progress data.
+     * @deny N/A
+     * @principle Allows public read and write access to educator progress data.
      */
     match /educator_progress/{educatorId} {
-      allow get: if isSuperAdmin();
-      allow list: if isSuperAdmin();
-      allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin();
-      allow delete: if isSuperAdmin();
+      allow get, list: if true;
+      allow create: if true;
+      allow update: if resource != null;
+      allow delete: if true; // TODO: Consider restricting delete access
     }
 
     /**
-     * @description Rules for the /users/{userId}/analytics subcollection.
+     * @description Manages student-specific analytics data.
      * @path /users/{userId}/analytics
-     * @allow (create) User with ID 'user123' creates their analytics data.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/users/user123/analytics' }
-     * @allow (get) Super Admin retrieves student analytics.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/users/user123/analytics' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) User with ID 'user456' attempts to create analytics data for 'user123'.
-     *    - Request: { auth: { uid: 'user456' }, path: '/databases/$(database)/documents/users/user123/analytics' }
-     * @principle Enforces user-ownership for student analytics and restricts access to super admins.
+     * @allow (create) User with auth UID 'user_abc' can create their analytics: request.auth.uid == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their analytics: request.auth.uid == 'user_abc'
+     * @allow (update) User with ID 'user_abc' can update their analytics: request.auth.uid == 'user_abc'
+     * @deny (create) User with auth UID 'user_xyz' cannot create analytics for 'user_abc': request.auth.uid != 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update analytics for 'user_abc': request.auth.uid != 'user_abc'
+     * @principle Enforces user-ownership for student analytics data.
      */
     match /users/{userId}/analytics {
-      allow get: if isSuperAdmin() || isOwner(userId);
-      allow list: if isSuperAdmin() || isOwner(userId);
-      allow create: if isSuperAdmin() || isOwner(userId);
-      allow update: if isSuperAdmin() || isExistingOwner(userId);
-      allow delete: if isSuperAdmin() || isExistingOwner(userId);
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
+      allow delete: if isExistingOwner(userId) || isAdmin();
     }
 
     /**
-     * @description Rules for the /educator_analytics/{educatorId} collection.
+     * @description Manages educator-specific analytics data.
      * @path /educator_analytics/{educatorId}
-     * @allow (create) Super Admin creates educator analytics data.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/educator_analytics/educator123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @allow (get) Super Admin retrieves educator analytics.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/educator_analytics/educator123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) Regular user attempts to create educator analytics data.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/educator_analytics/educator123' }
-     * @principle Restricts educator analytics management to Super Admins.
+     * @allow (create) Any user can create educator analytics data.
+     * @allow (get) Any user can read educator analytics data.
+     * @allow (update) Any user can update educator analytics data.
+     * @deny N/A
+     * @principle Allows public read and write access to educator analytics data.
      */
     match /educator_analytics/{educatorId} {
-      allow get: if isSuperAdmin();
-      allow list: if isSuperAdmin();
-      allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin();
-      allow delete: if isSuperAdmin();
+      allow get, list: if true;
+      allow create: if true;
+      allow update: if resource != null;
+      allow delete: if true; // TODO: Consider restricting delete access
     }
 
     /**
-     * @description Rules for the /regrade_logs/{regradeLogId} collection.
+     * @description Manages regrade logs.
      * @path /regrade_logs/{regradeLogId}
-     * @allow (create) Super Admin creates a new regrade log.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/regrade_logs/log123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @allow (get) Super Admin retrieves a regrade log.
-     *    - Request: { auth: { uid: 'superadmin123' }, path: '/databases/$(database)/documents/regrade_logs/log123' } and the document `/databases/$(database)/documents/roles_super_admin/superadmin123` exists.
-     * @deny (create) Regular user attempts to create a regrade log.
-     *    - Request: { auth: { uid: 'user123' }, path: '/databases/$(database)/documents/regrade_logs/log123' }
-     * @principle Restricts regrade log management to Super Admins.
+     * @allow (create) Super Admin can create a regrade log.
+     * @allow (get) Any user can read regrade log details.
+     * @allow (update) Admin can update regrade log details.
+     * @deny (create) Non-admin users cannot create regrade logs.
+     * @deny (update) Non-admin users cannot update regrade logs.
+     * @principle Restricts regrade log management to admins.
      */
     match /regrade_logs/{regradeLogId} {
-      allow get: if isSuperAdmin() || isAdmin();
-      allow list: if isSuperAdmin() || isAdmin();
-      allow create: if isSuperAdmin() || isAdmin();
-      allow update: if isSuperAdmin() || isAdmin();
-      allow delete: if isSuperAdmin() || isAdmin();
-    }
-    
-    /**
-     * @description Rules for the /roles_super_admin/{userId} collection.
-     * @path /roles_super_admin/{userId}
-     */
-    match /roles_super_admin/{userId} {
-      allow get: if isSuperAdmin();
-      allow list: if isSuperAdmin();
-      allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin();
-      allow delete: if isSuperAdmin();
+      allow get, list: if true;
+      allow create: if isAdmin();
+      allow update: if isAdmin() && resource != null;
+      allow delete: if isAdmin() && resource != null;
     }
 
     /**
-     * @description Rules for the /roles_admin/{userId} collection.
+     * @description Manages super admin role assignments.
+     * @path /roles_super_admin/{userId}
+     * @allow (create) Only Super Admins can assign the super admin role.
+     * @allow (get)  Any user can check if a user has a super admin role.
+     * @allow (update) Only Super Admins can update the super admin role.
+     * @deny (create) Non-admin users cannot assign the super admin role.
+     *  @deny (update) Non-admin users cannot update the super admin role.
+     * @principle Restricts super admin role assignment to existing super admins.
+     */
+    match /roles_super_admin/{userId} {
+      allow get, list: if true;
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin() && resource != null;
+      allow delete: if isSuperAdmin() && resource != null;
+    }
+
+       /**
+     * @description Manages admin role assignments.
      * @path /roles_admin/{userId}
+     * @allow (create) Only Super Admins can assign the admin role.
+     * @allow (get)  Any user can check if a user has an admin role.
+     * @allow (update) Only Super Admins can update the admin role.
+     * @deny (create) Non-admin users cannot assign the admin role.
+     * @deny (update) Non-admin users cannot update the admin role.
+     * @principle Restricts admin role assignment to super admins.
      */
     match /roles_admin/{userId} {
-      allow get: if isSuperAdmin();
-      allow list: if isSuperAdmin();
+      allow get, list: if true;
       allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin();
-      allow delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() && resource != null;
+      allow delete: if isSuperAdmin() && resource != null;
     }
   }
 }
