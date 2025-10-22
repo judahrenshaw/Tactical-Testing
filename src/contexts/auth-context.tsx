@@ -116,8 +116,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [appUser, setAppUser] = useState<AppUser | null>(null);
-  const [isProcessingLogin, setIsProcessingLogin] = useState(false);
-
 
   useEffect(() => {
     const syncUser = async () => {
@@ -125,24 +123,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       
-      setIsProcessingLogin(true);
       if (firebaseUser) {
         try {
             const userProfile = await getOrCreateUser(firestore, firebaseUser);
             setAppUser(userProfile);
         } catch (error) {
             console.error("Error syncing user profile:", error);
+            toast({
+              variant: "destructive",
+              title: "Profile Sync Failed",
+              description: "Could not load your user profile.",
+            });
             setAppUser(null);
             auth?.signOut();
         }
       } else {
         setAppUser(null);
       }
-      setIsProcessingLogin(false);
     };
 
     syncUser();
-  }, [firebaseUser, isFirebaseUserLoading, firestore, auth]);
+  }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) {
@@ -154,7 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     
-    setIsProcessingLogin(true);
     const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
     const password = 'password';
 
@@ -174,8 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       
-      const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
-      setAppUser(userProfile);
+      // The useEffect will handle syncing the user profile, no need to do it here.
 
     } catch (error: any) {
       console.error("Error during demo login:", error);
@@ -184,21 +183,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         title: "Login Failed",
         description: error.message || "An unknown error occurred.",
       });
-      setIsProcessingLogin(false);
     }
   };
 
 
   const signInWithGoogle = async () => {
     if (!auth || !firestore) return;
-    setIsProcessingLogin(true);
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
       // The useEffect listening to firebaseUser will handle the rest.
     } catch (error: any) {
         if (error.code === 'auth/popup-closed-by-user') {
-            window.location.reload();
+            // Silently ignore, or reload as requested
+             window.location.reload();
             return;
         }
       console.error("Google Sign-in Error:", error);
@@ -207,7 +205,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         title: "Google Sign-in Failed",
         description: error.message || "An unknown error occurred.",
       });
-      setIsProcessingLogin(false);
     }
   };
   
@@ -218,10 +215,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAppUser(null);
   };
 
-  const isAuthLoading = isFirebaseUserLoading || isProcessingLogin;
+  const isAuthLoading = isFirebaseUserLoading;
 
   const contextValue = useMemo(() => ({
-    isAuthenticated: !!appUser && !isAuthLoading,
+    isAuthenticated: !!appUser,
     user: appUser,
     isAuthLoading,
     login,
