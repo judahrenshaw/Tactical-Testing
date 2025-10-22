@@ -25,35 +25,31 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
-  const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    // Reset feedback when question changes, but only if an answer hasn't been submitted for it yet.
-    // If an answer was already given, we should show the feedback immediately.
-    if (answer.selectedAnswer && correctAnswer) {
-        if(answer.selectedAnswer === correctAnswer){
+    setFeedback(null);
+    setSelectedChoice(answer.selectedAnswer);
+    if(answer.selectedAnswer && correctAnswer) {
+        if(answer.selectedAnswer === correctAnswer) {
             setFeedback('correct');
         } else {
             setFeedback('incorrect');
         }
-    } else {
-        setFeedback(null);
     }
-    setSelectedChoice(answer.selectedAnswer || null);
   }, [questionNumber, answer.selectedAnswer, correctAnswer]);
 
 
   const handleAnswerSelect = (choice: string) => {
     if (feedback !== null) return; // Don't allow changing answer after feedback is given
 
-    const newSelectedChoice = choice;
     onAnswerChange(questionNumber, {
-        selectedAnswer: newSelectedChoice,
+        selectedAnswer: choice,
       });
-    setSelectedChoice(newSelectedChoice);
+    setSelectedChoice(choice);
     
     if(correctAnswer) {
-        if(newSelectedChoice === correctAnswer) {
+        if(choice === correctAnswer) {
             setFeedback('correct');
             if (onCorrectAnswer) {
                 onCorrectAnswer();
@@ -142,8 +138,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
       </div>
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
        {feedback === 'incorrect' && (
-         <div className="text-center text-sm text-destructive font-semibold invisible">
-           Incorrect
+         <div className="text-center text-sm font-semibold text-transparent">
+           Placeholder to prevent layout shift
          </div>
        )}
        {feedback === 'correct' && (
