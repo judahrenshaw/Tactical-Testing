@@ -62,6 +62,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+  } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 
 function UserDetailsDialog({
   user,
@@ -131,59 +139,129 @@ function UserDetailsDialog({
 }
 
 function EditUserDialog({
-  user,
-  open,
-  onOpenChange,
-}: {
-  user: User | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { toast } = useToast();
-  if (!user) return null;
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    // Here you would typically handle form submission, e.g., API call
-    toast({
-      title: 'User Updated',
-      description: `${user.name}'s information has been updated.`,
+    user,
+    open,
+    onOpenChange,
+  }: {
+    user: User | null;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) {
+    const { toast } = useToast();
+    const [editedUser, setEditedUser] = useState<User | null>(user);
+  
+    useState(() => {
+      setEditedUser(user);
     });
-    onOpenChange(false);
-  };
+  
+    if (!user || !editedUser) return null;
+  
+    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      // Here you would typically handle form submission, e.g., API call
+      console.log('Updated user data:', editedUser);
+      toast({
+        title: 'User Updated',
+        description: `${editedUser.name}'s information has been updated.`,
+      });
+      onOpenChange(false);
+    };
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit {user.name}</DialogTitle>
-          <DialogDescription>
-            Update the user's information below.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit}>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" defaultValue={user.name} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" defaultValue={user.email} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit">Save Changes</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
+    const handleValueChange = (field: keyof User, value: any) => {
+        if (!editedUser) return;
+        setEditedUser({ ...editedUser, [field]: value });
+    }
 
+    const handleAccommodationChange = (field: keyof Student['accommodations'], value: any) => {
+        if (!editedUser || !('accommodations' in editedUser)) return;
+        setEditedUser({
+            ...editedUser,
+            accommodations: { ...editedUser.accommodations, [field]: value }
+        });
+    }
+  
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit {user.name}</DialogTitle>
+            <DialogDescription>
+              Update the user's information below.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit}>
+            <div className="space-y-6 py-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                    <Label htmlFor="name">Name</Label>
+                    <Input id="name" value={editedUser.name} onChange={(e) => handleValueChange('name', e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="email">Email</Label>
+                    <Input id="email" type="email" value={editedUser.email} onChange={(e) => handleValueChange('email', e.target.value)} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="role">Role</Label>
+                <Select value={editedUser.role} onValueChange={(value: UserRole) => handleValueChange('role', value)}>
+                  <SelectTrigger id="role">
+                    <SelectValue placeholder="Select a role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Student">Student</SelectItem>
+                    <SelectItem value="Educator">Educator</SelectItem>
+                    <SelectItem value="Admin">Admin</SelectItem>
+                    <SelectItem value="Super Admin">Super Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+  
+              {editedUser.role === 'Student' && 'accommodations' in editedUser && (
+                <div className="space-y-4 rounded-md border p-4">
+                    <h3 className="text-sm font-medium">Accommodations</h3>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="time-multiplier">Time Multiplier</Label>
+                            <Select value={String(editedUser.accommodations.timeMultiplier)} onValueChange={(value) => handleAccommodationChange('timeMultiplier', Number(value))}>
+                                <SelectTrigger id="time-multiplier">
+                                    <SelectValue placeholder="Select multiplier" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="1">1x</SelectItem>
+                                    <SelectItem value="1.5">1.5x</SelectItem>
+                                    <SelectItem value="2">2x</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                        <Label htmlFor="optional-science" className="flex flex-col gap-1">
+                            <span>Optional Science</span>
+                            <span className="text-xs font-normal text-muted-foreground">Student can skip the science section.</span>
+                        </Label>
+                        <Switch id="optional-science" checked={editedUser.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                        <Label htmlFor="optional-writing" className="flex flex-col gap-1">
+                            <span>Optional Writing</span>
+                            <span className="text-xs font-normal text-muted-foreground">Student can skip the writing section.</span>
+                        </Label>
+                        <Switch id="optional-writing" checked={editedUser.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
+                    </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter className="pt-6">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Changes</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 function DeleteUserDialog({
   user,
   open,
@@ -382,3 +460,5 @@ function UsersPageContent() {
     </div>
   );
 }
+
+    
