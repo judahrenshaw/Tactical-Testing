@@ -10,7 +10,7 @@ import {
   GoogleAuthProvider,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { setDoc, doc, getDoc, Firestore } from 'firebase/firestore';
+import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
 export type { UserRole };
@@ -51,6 +51,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     const userDoc = await getDoc(userDocRef);
 
     let appUser: AppUser;
+    let needsWrite = false;
 
     if (userDoc.exists()) {
         appUser = userDoc.data() as AppUser;
@@ -60,7 +61,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
             // Also update other role-specific fields if necessary
             const baseProfile = MOCK_USER_PROFILES[roleOverride];
             appUser = { ...appUser, ...baseProfile };
-            await setDoc(userDocRef, appUser, { merge: true });
+            needsWrite = true;
         }
     } else {
         // New user, create a default profile
@@ -74,25 +75,42 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
             email: firebaseUser.email!,
             avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
         } as AppUser;
-
-        await setDoc(userDocRef, newUser);
+        
         appUser = newUser;
+        needsWrite = true;
     }
 
-    // Ensure role documents exist for admins on every login
-    if (appUser.role === 'Super Admin' || appUser.role === 'Admin') {
-        const roleCollection = appUser.role === 'Super Admin' ? 'roles_super_admin' : 'roles_admin';
-        const roleDocRef = doc(firestore, roleCollection, appUser.id);
-        // Using setDoc with merge is idempotent and safe to run every time.
-        await setDoc(roleDocRef, { createdAt: new Date().toISOString() }, { merge: true });
+    if (needsWrite) {
+        await setDoc(userDocRef, appUser, { merge: true });
     }
+
+    // Role management: Ensure correct role docs exist or are removed.
+    const isSuperAdmin = appUser.role === 'Super Admin';
+    const isAdmin = appUser.role === 'Admin';
+    
+    const superAdminRoleRef = doc(firestore, 'roles_super_admin', appUser.id);
+    const adminRoleRef = doc(firestore, 'roles_admin', appUser.id);
+
+    // This logic ensures the role documents are consistent with the user's role property.
+    if (isSuperAdmin) {
+        await setDoc(superAdminRoleRef, { uid: appUser.id }, { merge: true });
+        await deleteDoc(adminRoleRef); // Not an admin if super admin
+    } else if (isAdmin) {
+        await setDoc(adminRoleRef, { uid: appUser.id }, { merge: true });
+        await deleteDoc(superAdminRoleRef); // Not a super admin if admin
+    } else {
+        // If neither, ensure both are deleted for this user
+        await deleteDoc(superAdminRoleRef);
+        await deleteDoc(adminRoleRef);
+    }
+
 
     return appUser;
 };
 
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { user: firebaseUser, isUserLoading } = useFirebaseUser();
+  const { user: firebaseUser, isUserLoading: isFirebaseUserLoading } = useFirebaseUser();
   const auth = useFirebaseAuth();
   const firestore = useFirestore();
   const [appUser, setAppUser] = useState<AppUser | null>(null);
@@ -100,28 +118,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 
   useEffect(() => {
+    // This effect is the single source of truth for the appUser state.
+    // It runs whenever the Firebase user session changes.
     const syncUser = async () => {
-      // This is the critical guard: only proceed if we have a definite Firebase user and a Firestore instance.
-      if (firebaseUser && firestore && !isUserLoading && !isProcessingLogin) {
-        setIsProcessingLogin(true);
+      if (isFirebaseUserLoading) {
+        // If Firebase is still checking its own session, we wait.
+        return;
+      }
+      
+      setIsProcessingLogin(true); // Start our own processing
+      if (firebaseUser && firestore) {
+        // If we have a Firebase session and a Firestore instance, get/create the profile.
         try {
             const userProfile = await getOrCreateUser(firestore, firebaseUser);
             setAppUser(userProfile);
         } catch (error) {
             console.error("Error syncing user profile:", error);
-            // Optional: Sign out the user if profile sync fails to prevent being in a broken state
-            // auth?.signOut(); 
+            // On failure, clear the user and sign out to prevent an inconsistent state.
             setAppUser(null);
-        } finally {
-            setIsProcessingLogin(false);
+            auth?.signOut();
         }
-      } else if (!isUserLoading && !firebaseUser) { // Only clear the app user if Firebase has confirmed there's no user
+      } else {
+        // No Firebase user session, so clear our application user state.
         setAppUser(null);
       }
+      setIsProcessingLogin(false); // Finish our processing
     };
 
     syncUser();
-  }, [firebaseUser, isUserLoading, firestore, isProcessingLogin]);
+  }, [firebaseUser, isFirebaseUserLoading, firestore, auth]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
@@ -131,36 +156,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const password = 'password';
 
     try {
-      // Sign out any existing user to ensure a clean login, unless it's the same user.
       if (auth.currentUser && auth.currentUser.email !== email) {
         await auth.signOut();
       }
 
       let userCredential;
       try {
-        // Try to sign in first. This will throw if the user doesn't exist.
         userCredential = await signInWithEmailAndPassword(auth, email, password);
       } catch (error: any) {
-        // If the user doesn't exist, create it
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
           userCredential = await createUserWithEmailAndPassword(auth, email, password);
         } else {
-          // Rethrow other sign-in errors
           throw error;
         }
       }
       
-      // After successful sign-in or creation, the useEffect hook will handle syncing the user profile
-      // with the correct role because onAuthStateChanged will fire. We can pass the role override
-      // to ensure the profile is correct.
        const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
        setAppUser(userProfile);
-
 
     } catch (error) {
       console.error("Error during demo login:", error);
     } finally {
-      setIsProcessingLogin(false);
+      // The main useEffect will set this to false after profile sync
     }
   };
 
@@ -171,17 +188,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      // The useEffect listening to onAuthStateChanged will handle syncing/creating the user data.
+      // The useEffect listening to firebaseUser will handle the rest.
     } catch (error: any) {
         if (error.code === 'auth/popup-closed-by-user') {
-            // The user closed the popup, so we can just reload or do nothing.
             window.location.reload();
             return;
         }
       console.error("Google Sign-in Error:", error);
-      setIsProcessingLogin(false); // Ensure loading state is turned off on error
+      setIsProcessingLogin(false);
     }
-    // isProcessingLogin will be set to false by the main useEffect upon successful login.
   };
   
   const logout = () => {
@@ -191,14 +206,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAppUser(null);
   };
 
+  // The overall auth loading state is true if Firebase is loading OR we are processing the login/profile fetch.
+  const isAuthLoading = isFirebaseUserLoading || isProcessingLogin;
+
   const contextValue = useMemo(() => ({
-    isAuthenticated: !!appUser,
+    isAuthenticated: !!appUser && !isAuthLoading, // isAuthenticated is only true when loading is fully complete
     user: appUser,
-    isAuthLoading: isUserLoading || isProcessingLogin,
+    isAuthLoading,
     login,
     signInWithGoogle,
     logout,
-  }), [appUser, isUserLoading, isProcessingLogin, auth]);
+  }), [appUser, isAuthLoading, auth]);
 
   return (
     <AuthContext.Provider value={contextValue}>

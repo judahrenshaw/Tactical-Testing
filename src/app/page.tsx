@@ -36,6 +36,7 @@ export default function LoginPage() {
 
 
   useEffect(() => {
+    // Only redirect when loading is complete and user is authenticated.
     if (!isAuthLoading && isAuthenticated) {
       router.replace('/dashboard');
     }
@@ -55,6 +56,16 @@ export default function LoginPage() {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
             <p>Loading...</p>
+        </div>
+    )
+  }
+
+  // If loading is done and we are authenticated, this component might still be
+  // visible for a fraction of a second before redirect. Show loading to prevent flash.
+  if (isAuthenticated) {
+    return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
+            <p>Redirecting...</p>
         </div>
     )
   }

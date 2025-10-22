@@ -20,11 +20,14 @@ export default function DashboardLayout({
   const router = useRouter();
 
   useEffect(() => {
+    // Only redirect when loading is complete and user is not authenticated.
     if (!isAuthLoading && !isAuthenticated) {
       router.replace('/');
     }
   }, [isAuthenticated, isAuthLoading, router]);
 
+  // While auth is loading, or if the user is not authenticated (and about to be redirected),
+  // show a loading skeleton. This prevents a flash of the dashboard.
   if (isAuthLoading || !isAuthenticated) {
     return (
       <div className="flex h-screen w-full items-center justify-center">
