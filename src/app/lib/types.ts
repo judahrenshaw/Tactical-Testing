@@ -1,0 +1,64 @@
+export type UserRole = 'Super Admin' | 'Admin' | 'Educator' | 'Student';
+
+export interface BaseUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  avatar: string;
+}
+
+export interface Student extends BaseUser {
+  role: 'Student';
+  accommodations: {
+    timeMultiplier: number;
+    optionalScience: boolean;
+    optionalWriting: boolean;
+  };
+}
+
+export interface Educator extends BaseUser {
+  role: 'Educator';
+  assignedStudentIds: string[];
+}
+
+export interface Admin extends BaseUser {
+  role: 'Admin' | 'Super Admin';
+}
+
+export type User = Student | Educator | Admin;
+
+export interface Test {
+  id: string;
+  bookId: string;
+  testNumber: number;
+  version: string;
+  title: string;
+  sections: string[];
+  importedBy: string;
+  importedAt: string;
+}
+
+export interface ScoreProgressData {
+  studentId: string;
+  sectionsProgress: {
+    section: 'English' | 'Math' | 'Reading' | 'Science' | 'Composite';
+    trend: {
+      attemptId: string;
+      at: string;
+      scaled: number;
+    }[];
+  }[];
+}
+
+export interface TimePerQuestionData {
+  section: string;
+  attemptId: string;
+  idealSec: number;
+  avgSec: number;
+}
+
+export interface StudentAnalytics {
+    studentId: string;
+    timePerQuestion: TimePerQuestionData[];
+}
