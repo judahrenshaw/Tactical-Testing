@@ -408,7 +408,7 @@
       "schema": {
         "$ref": "#/entities/User"
       },
-      "description": "Stores user profiles. Users can create their own profile upon sign-up and can read/update their own data. The `role` field is critical for access control."
+      "description": "Stores user profiles. A user can create their own profile upon sign-up and can read/update their own data. The `role` field is critical for access control."
     },
     "/users/{userId}/attempts/{attemptId}": {
       "schema": {
