@@ -1,9 +1,6 @@
 'use client';
 
 import { PageHeader } from '@/components/page-header';
-import {
-  mockUsers as defaultMockUsers,
-} from '@/app/lib/mock-data';
 import { User, Student, Educator, Admin, UserRole } from '@/app/lib/types';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,7 +36,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/auth-context';
 import ClientOnly from '@/components/client-only';
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -69,6 +66,8 @@ import {
   } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { MultiSelect, OptionType } from '@/components/ui/multi-select';
+import { useUsers } from '@/hooks/use-users';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const DEFAULT_STUDENT_ACCOMMODATIONS = {
   timeMultiplier: 1,
@@ -85,13 +84,13 @@ function AddUserDialog({
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onAddUser: (user: User) => void;
+    onAddUser: (user: Partial<User>) => void;
     userType: UserRole;
   }) {
     const { toast } = useToast();
     const [newUser, setNewUser] = useState<Partial<User>>({});
   
-    useEffect(() => {
+    React.useEffect(() => {
         if(open) {
             const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { role: userType };
             if (userType === 'Student') {
@@ -107,11 +106,10 @@ function AddUserDialog({
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      const finalNewUser: User = {
-        id: `new_${Date.now()}`,
+      const finalNewUser: Partial<User> = {
         avatar: `https://picsum.photos/seed/${Date.now()}/100/100`,
         ...newUser,
-      } as User;
+      };
 
       onAddUser(finalNewUser);
       toast({
@@ -303,7 +301,7 @@ function EditUserDialog({
     const { toast } = useToast();
     const [editedUser, setEditedUser] = useState<User | null>(null);
   
-    useEffect(() => {
+    React.useEffect(() => {
         if (user) {
           setEditedUser(JSON.parse(JSON.stringify(user)));
         }
@@ -493,6 +491,7 @@ function DeleteUserDialog({
 function UserTable({
   users,
   userType,
+  isLoading,
   onViewDetails,
   onEdit,
   onDelete,
@@ -500,11 +499,30 @@ function UserTable({
 }: {
   users: User[];
   userType: string;
+  isLoading: boolean;
   onViewDetails: (user: User) => void;
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
   onAdd: () => void;
 }) {
+
+    if (isLoading) {
+        return (
+            <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                    <Skeleton className="h-10 w-64" />
+                    <Skeleton className="h-10 w-32" />
+                </div>
+                <div className="space-y-2">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                </div>
+            </div>
+        )
+    }
+
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
@@ -584,13 +602,14 @@ export default function UsersPage() {
 
 function UsersPageContent() {
   const { user: authUser } = useAuth();
-  const [mockUsers, setMockUsers] = useState<User[]>(defaultMockUsers);
+  const { users, isLoading, addUser, updateUser, deleteUser } = useUsers();
+
 
   const TABS_CONFIG = useMemo(() => [
-    { role: ['Super Admin', 'Admin', 'Educator'], value: 'students', title: 'Students', data: mockUsers.filter(u => u.role === 'Student') },
-    { role: ['Super Admin', 'Admin'], value: 'educators', title: 'Educators', data: mockUsers.filter(u => u.role === 'Educator') },
-    { role: ['Super Admin'], value: 'admins', title: 'Administrators', data: mockUsers.filter(u => u.role === 'Admin' || u.role === 'Super Admin') },
-  ], [mockUsers]);
+    { role: ['Super Admin', 'Admin', 'Educator'], value: 'students', title: 'Students', data: users.filter(u => u.role === 'Student') },
+    { role: ['Super Admin', 'Admin'], value: 'educators', title: 'Educators', data: users.filter(u => u.role === 'Educator') },
+    { role: ['Super Admin'], value: 'admins', title: 'Administrators', data: users.filter(u => u.role === 'Admin' || u.role === 'Super Admin') },
+  ], [users]);
 
 
   const availableTabs = TABS_CONFIG.filter(tab => authUser && tab.role.includes(authUser.role));
@@ -620,16 +639,16 @@ function UsersPageContent() {
     setIsAddOpen(true);
   }
 
-  const handleAddUser = (user: User) => {
-    setMockUsers(prev => [...prev, user]);
+  const handleAddUser = (user: Partial<User>) => {
+    addUser(user);
   }
 
   const handleUpdateUser = (updatedUser: User) => {
-    setMockUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u));
+    updateUser(updatedUser);
   }
 
   const handleDeleteUser = (userId: string) => {
-    setMockUsers(prev => prev.filter(u => u.id !== userId));
+    deleteUser(userId);
   }
 
   const userTypeForAddDialog = (): UserRole => {
@@ -661,6 +680,7 @@ function UsersPageContent() {
                     <UserTable
                         users={tab.data}
                         userType={tab.title}
+                        isLoading={isLoading}
                         onViewDetails={handleViewDetails}
                         onEdit={handleEdit}
                         onDelete={handleDelete}
@@ -674,7 +694,7 @@ function UsersPageContent() {
       </div>
 
       <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
-      <EditUserDialog user={selectedUser} allUsers={mockUsers} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
+      <EditUserDialog user={selectedUser} allUsers={users} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} onDeleteUser={handleDeleteUser} />
       <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} onAddUser={handleAddUser} />
     </div>
