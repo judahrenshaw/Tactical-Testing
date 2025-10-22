@@ -26,67 +26,58 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
   };
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
-  const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
-  const [localAnswer, setLocalAnswer] = useState<AnswerAttempt>(answer);
-
-  useEffect(() => {
-    // Reset local state when question changes
-    setLocalAnswer(answer);
-    setFeedback(null);
-  }, [questionNumber, answer]);
-  
-  const isInstaGrade = !!correctAnswer;
+  // Key change: We derive feedback and answered status directly from props on each render.
+  // This avoids stale state and race conditions.
+  const isAnswered = !!answer.selectedAnswer;
+  const feedback = isAnswered
+    ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
+    : null;
 
   const handleStateChange = (newState: Partial<AnswerAttempt>) => {
-    const updatedAnswer = { ...localAnswer, ...newState };
-    setLocalAnswer(updatedAnswer);
-    onAnswerChange(questionNumber, newState);
+    // Always call the parent's handler with the full new state.
+    onAnswerChange(questionNumber, { ...answer, ...newState });
   }
 
   const handleAnswerSelect = (choice: string) => {
-    if (feedback !== null) return;
+    if (isAnswered) return; // Lock answer after first selection
 
-    const newSelectedAnswer = choice;
-    handleStateChange({ selectedAnswer: newSelectedAnswer });
+    const isCorrect = choice === correctAnswer;
+    handleStateChange({ selectedAnswer: choice });
     
-    if(isInstaGrade) {
-        if(newSelectedAnswer === correctAnswer) {
-            setFeedback('correct');
-            if (onCorrectAnswer) {
-                onCorrectAnswer();
-            }
-        } else {
-            setFeedback('incorrect');
-        }
+    if (isInstaGrade && isCorrect && onCorrectAnswer) {
+      onCorrectAnswer();
     }
   };
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (feedback !== null) return;
+    if (isAnswered) return;
 
-    const newCrossedOut = localAnswer.crossedOutAnswers.includes(choiceToCross)
-      ? localAnswer.crossedOutAnswers.filter((a) => a !== choiceToCross)
-      : [...localAnswer.crossedOutAnswers, choiceToCross];
+    const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
+      ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
+      : [...answer.crossedOutAnswers, choiceToCross];
     handleStateChange({ crossedOutAnswers: newCrossedOut });
   };
 
   const toggleDit = () => {
-    handleStateChange({ isDit: !localAnswer.isDit, isDash: false });
+    if (isAnswered) return;
+    handleStateChange({ isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    handleStateChange({ isDash: !localAnswer.isDash, isDit: false });
+    if (isAnswered) return;
+    handleStateChange({ isDash: !answer.isDash, isDit: false });
   };
-
+  
+  const isInstaGrade = !!correctAnswer;
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
     if (feedback === null) {
-        return localAnswer.selectedAnswer === choice ? 'secondary' : 'outline';
+        return answer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
     if (choice === correctAnswer) return 'success';
-    if (choice === localAnswer.selectedAnswer) return 'destructive';
+    if (choice === answer.selectedAnswer) return 'destructive';
     
     return 'outline';
   }
@@ -95,23 +86,23 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     <div className="space-y-4">
       <div className="flex justify-center gap-2">
         <Button
-            variant={localAnswer.isDit ? 'default' : 'outline'}
+            variant={answer.isDit ? 'default' : 'outline'}
             size="lg"
             onClick={toggleDit}
-            aria-pressed={localAnswer.isDit}
+            aria-pressed={answer.isDit}
             className="w-24"
-            disabled={feedback !== null}
+            disabled={isAnswered}
         >
-            <Circle className={cn("h-5 w-5 mr-2", localAnswer.isDit ? "fill-current" : "")} />
+            <Circle className={cn("h-5 w-5 mr-2", answer.isDit ? "fill-current" : "")} />
             DIT
         </Button>
         <Button
-            variant={localAnswer.isDash ? 'default' : 'outline'}
+            variant={answer.isDash ? 'default' : 'outline'}
             size="lg"
             onClick={toggleDash}
-            aria-pressed={localAnswer.isDash}
+            aria-pressed={answer.isDash}
             className="w-24"
-            disabled={feedback !== null}
+            disabled={isAnswered}
         >
             <Minus className="h-5 w-5 mr-2" />
             DASH
@@ -124,14 +115,14 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
-              localAnswer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
+              answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={feedback !== null}
+            disabled={isAnswered}
           >
             {choice}
-            {localAnswer.crossedOutAnswers.includes(choice) && (
+            {answer.crossedOutAnswers.includes(choice) && (
               <span className="absolute block w-full h-1 bg-foreground rotate-[-20deg] scale-125" />
             )}
           </Button>
