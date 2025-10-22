@@ -105,8 +105,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 
     const addUser = (newUser: Partial<User>) => {
-        if (!firestore || !newUser.id) {
-            console.error("Firestore not available or user ID is missing");
+        if (!firestore || !authUser || !newUser.id) {
+            console.error("Firestore not available, user not authenticated, or user ID is missing");
             return;
         }
         
@@ -122,8 +122,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     };
 
     const updateUser = (updatedUser: User) => {
-        if (!firestore) {
-          console.error("Firestore not available");
+        if (!firestore || !authUser) {
+          console.error("Firestore not available or user not authenticated");
           return;
         }
         const userRef = doc(firestore, 'users', updatedUser.id);
@@ -138,8 +138,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
       };
     
       const deleteUser = (userId: string) => {
-        if (!firestore) {
-          console.error("Firestore not available");
+        if (!firestore || !authUser) {
+          console.error("Firestore not available or user not authenticated");
           return;
         }
         const userRef = doc(firestore, 'users', userId);
@@ -159,7 +159,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         addUser,
         updateUser,
         deleteUser,
-    }), [users, isLoading, error]);
+    }), [users, isLoading, error, addUser, updateUser, deleteUser]);
 
     return (
         <UsersContext.Provider value={contextValue}>
