@@ -119,14 +119,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const syncUser = async () => {
-      if (isFirebaseUserLoading || !firestore) {
+      if (isFirebaseUserLoading || !firestore || !auth) {
         return;
       }
       
       if (firebaseUser) {
         try {
-            const userProfile = await getOrCreateUser(firestore, firebaseUser);
+            const role = sessionStorage.getItem('demoRole') as UserRole | null;
+            const userProfile = await getOrCreateUser(firestore, firebaseUser, role || undefined);
             setAppUser(userProfile);
+            if (role) {
+                sessionStorage.removeItem('demoRole');
+            }
         } catch (error) {
             console.error("Error syncing user profile:", error);
             toast({
@@ -159,23 +163,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const password = 'password';
 
     try {
-      if (auth.currentUser && auth.currentUser.email !== email) {
+      // Sign out any active user to ensure a clean login, preventing role conflicts.
+      if (auth.currentUser) {
         await auth.signOut();
       }
 
-      let userCredential;
+      // Store the intended role to be picked up by the useEffect hook after login.
+      sessionStorage.setItem('demoRole', role);
+
       try {
-        userCredential = await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, email, password);
       } catch (error: any) {
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
-          userCredential = await createUserWithEmailAndPassword(auth, email, password);
+          await createUserWithEmailAndPassword(auth, email, password);
         } else {
           throw error;
         }
       }
-      
-      // The useEffect will handle syncing the user profile, no need to do it here.
-
     } catch (error: any) {
       console.error("Error during demo login:", error);
       toast({
@@ -183,6 +187,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         title: "Login Failed",
         description: error.message || "An unknown error occurred.",
       });
+       // Clean up session storage on failure
+       sessionStorage.removeItem('demoRole');
     }
   };
 
@@ -215,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAppUser(null);
   };
 
-  const isAuthLoading = isFirebaseUserLoading;
+  const isAuthLoading = isFirebaseUserLoading || (!!firebaseUser && !appUser);
 
   const contextValue = useMemo(() => ({
     isAuthenticated: !!appUser,
