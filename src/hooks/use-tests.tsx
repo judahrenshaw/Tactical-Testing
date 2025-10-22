@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
@@ -7,37 +7,51 @@ import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
 export function useTests() {
   const firestore = useFirestore();
   const [tests, setTests] = useState<Test[]>([]);
-  const [isSectionsLoading, setIsSectionsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+
+  const [isTestsLoading, setIsTestsLoading] = useState(true);
+  const [isSectionsLoading, setIsSectionsLoading] = useState(true);
 
   const testsCollectionRef = useMemoFirebase(() => {
     if (!firestore) return null;
     return collection(firestore, 'tests');
   }, [firestore]);
 
-  const { data: rawTests, isLoading: isTestsLoading, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
+  const { data: rawTests, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
+
+  useEffect(() => {
+    if (testsError) {
+      setError(testsError);
+      setIsTestsLoading(false);
+      setIsSectionsLoading(false);
+    }
+  }, [testsError]);
+
+  useEffect(() => {
+    // This effect handles the initial loading of the main test documents.
+    if (rawTests !== null) {
+      setIsTestsLoading(false);
+    }
+  }, [rawTests]);
 
   useEffect(() => {
     let isMounted = true;
-
-    const fetchSectionsForTests = async () => {
-      if (!rawTests || !firestore) {
-        // If rawTests is null or undefined, there's nothing to do yet.
-        // If it's an empty array, we'll handle that below.
-        if (!isTestsLoading) {
-           setTests([]); // Ensure tests is empty if rawTests is null/empty and not loading
+    const fetchSections = async () => {
+      if (!firestore || rawTests === null) {
+        setIsSectionsLoading(false);
+        if (rawTests === null && !isTestsLoading) { // Handle case where useCollection is done but returned null
+            setTests([]);
         }
         return;
       }
-      
+
       if (rawTests.length === 0) {
         setTests([]);
         setIsSectionsLoading(false);
         return;
       }
-
+      
       setIsSectionsLoading(true);
-
       try {
         const testsWithSectionsPromises = rawTests.map(async (test) => {
           const sectionsCollectionRef = collection(firestore, 'tests', test.id, 'sections');
@@ -56,7 +70,7 @@ export function useTests() {
         console.error("Failed to fetch sections:", e);
         if (isMounted) {
           setError(e);
-          setTests(rawTests.map(t => ({ ...t, sections: [] }))); // Fallback
+          setTests(rawTests.map(t => ({ ...t, sections: [] }))); // Fallback with empty sections
         }
       } finally {
         if (isMounted) {
@@ -65,18 +79,12 @@ export function useTests() {
       }
     };
 
-    fetchSectionsForTests();
+    fetchSections();
 
     return () => {
       isMounted = false;
     };
-  }, [rawTests, firestore, isTestsLoading]); // Depend on rawTests to trigger section fetching
-
-  useEffect(() => {
-    if (testsError) {
-      setError(testsError);
-    }
-  }, [testsError]);
+  }, [rawTests, firestore, isTestsLoading]);
 
   const addOrUpdateTests = (testsToProcess: { test: Omit<Test, 'sections'>, sections: TestSection[] }[]) => {
     if (!firestore) {
@@ -90,16 +98,9 @@ export function useTests() {
     testsToProcess.forEach(({ test, sections }) => {
       const testRef = doc(firestore, 'tests', test.id);
       
-      // Firestore doesn't store 'sections' in the parent doc.
-      const testDataForFirestore = {
-        id: test.id,
-        bookId: test.bookId,
-        testNumber: test.testNumber,
-        version: test.version,
-        title: test.title,
-        importedBy: test.importedBy,
-        importedAt: test.importedAt,
-      };
+      // IMPORTANT: Create a clean test object for Firestore that does NOT include the 'sections' array.
+      // The 'sections' are handled in the sub-collection below.
+      const { sections: _, ...testDataForFirestore } = test as Test;
 
       batch.set(testRef, testDataForFirestore, { merge: true });
 
