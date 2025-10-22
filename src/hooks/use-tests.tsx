@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
-import { collection, doc, setDoc, getDocs, writeBatch, query } from 'firebase/firestore';
+import { collection, doc, setDoc, getDocs, writeBatch } from 'firebase/firestore';
 
 export function useTests() {
   const firestore = useFirestore();
@@ -18,29 +18,42 @@ export function useTests() {
   const { data: rawTests, isLoading: isTestsLoading, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
 
   useEffect(() => {
-    // If the initial test list is still loading, we are loading.
+    // If the top-level test collection is loading, we are definitely loading.
     if (isTestsLoading) {
       setIsLoading(true);
       return;
     }
 
-    // If there was an error fetching the tests, set error and stop loading.
+    // If there was an error fetching the main test documents, we stop.
     if (testsError) {
       setError(testsError);
       setIsLoading(false);
+      setTests([]);
+      return;
+    }
+    
+    // If loading is done and there are no raw tests or no firestore, we are done.
+    if (!rawTests || !firestore) {
+      setIsLoading(false);
+      setTests([]);
       return;
     }
 
-    // If loading is finished and there are no tests or no firestore, we're done.
-    if (!rawTests || !firestore) {
-      setTests([]);
-      setIsLoading(false);
-      return;
+    // If there are no tests, we're not loading anymore.
+    if (rawTests.length === 0) {
+        setIsLoading(false);
+        setTests([]);
+        return;
     }
+
+    let isMounted = true;
 
     const fetchAllSections = async () => {
-      // Set loading to true while we fetch subcollections
-      setIsLoading(true);
+      // Set loading to true here as we begin the secondary fetch for subcollections.
+      if (isMounted) {
+        setIsLoading(true);
+      }
+      
       try {
         const testsWithSections: Test[] = await Promise.all(
           rawTests.map(async (test) => {
@@ -50,19 +63,30 @@ export function useTests() {
             return { ...test, sections };
           })
         );
-        setTests(testsWithSections);
-        setError(null);
+        if (isMounted) {
+          setTests(testsWithSections);
+          setError(null);
+        }
       } catch (e) {
         console.error("Failed to fetch sections for tests:", e);
-        setError(e as Error);
-        setTests(rawTests.map(t => ({ ...t, sections: [] }))); // Fallback to tests without sections
+        if (isMounted) {
+          setError(e as Error);
+          // Fallback to tests without sections in case of subcollection fetch failure
+          setTests(rawTests.map(t => ({ ...t, sections: [] })));
+        }
       } finally {
-        // This is the crucial part: ensure loading is set to false after everything.
-        setIsLoading(false);
+        if (isMounted) {
+          // This is the crucial part: ensure loading is set to false after all async operations complete.
+          setIsLoading(false);
+        }
       }
     };
 
     fetchAllSections();
+    
+    return () => {
+      isMounted = false;
+    }
   }, [rawTests, isTestsLoading, firestore, testsError]);
 
 
@@ -78,8 +102,7 @@ export function useTests() {
     testsToProcess.forEach(({ test, sections }) => {
       const testRef = doc(firestore, 'tests', test.id);
       
-      // We must not include the 'sections' array in the main test document
-      const { sections: _, ...testData } = test as Test;
+      const { sections: _, ...testData } = test as any;
       
       batch.set(testRef, testData, { merge: true });
 
