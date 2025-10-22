@@ -1,6 +1,5 @@
 'use client';
 import {
-  useCallback,
   useEffect,
   useMemo,
 } from 'react';
@@ -42,8 +41,7 @@ export const useAddMultipleAttempts = () => {
     const { user: authUser } = useUser();
     const firestore = useFirestore();
 
-    return useCallback(
-      (newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => {
+    return (newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => {
         if (!authUser || !firestore) return;
   
         newAttemptsData.forEach((data, i) => {
@@ -62,16 +60,14 @@ export const useAddMultipleAttempts = () => {
             errorEmitter.emit('permission-error', permissionError);
           });
         });
-      },
-      [authUser, firestore]
-    );
+      };
 };
 
 export const useDeleteAttempt = () => {
     const { user: authUser } = useUser();
     const firestore = useFirestore();
 
-    return useCallback((attemptId: string) => {
+    return (attemptId: string) => {
         if (!authUser || !firestore) return;
         const attemptRef = doc(firestore, 'users', authUser.uid, 'attempts', attemptId);
         
@@ -83,7 +79,7 @@ export const useDeleteAttempt = () => {
             errorEmitter.emit('permission-error', permissionError);
         });
     
-      }, [authUser, firestore]);
+      };
 };
 
 // Convenience hook for adding a single attempt

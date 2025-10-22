@@ -20,12 +20,10 @@ const UsersContext = createContext<UsersContextType | null>(null);
 
 
 export function UsersProvider({ children }: { children: ReactNode }) {
-    console.log("[UsersProvider] Initializing...");
     const firestore = useFirestore();
 
     const usersCollection = useMemoFirebase(() => {
         if (!firestore) return null;
-        console.log("[UsersProvider] Creating collection query for 'users'.");
         return collection(firestore, 'users');
     }, [firestore]);
 

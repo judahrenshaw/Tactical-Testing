@@ -76,9 +76,6 @@ export function useCollection<T = any>(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         : (memoizedTargetRefOrQuery as any)._query.path.canonicalString()
 
-    console.log(`[useCollection] Subscribing to path: ${path}`);
-
-
     setIsLoading(true);
     setError(null);
 

@@ -55,8 +55,6 @@ export function useDoc<T = any>(
       return;
     }
 
-    console.log(`[useDoc] Subscribing to path: ${memoizedDocRef.path}`);
-
     setIsLoading(true);
     setError(null);
 

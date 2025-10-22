@@ -1,23 +1,22 @@
 'use client';
 import { useEffect, useState, useMemo } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
-import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError, useUser } from '@/firebase';
 import { collection, doc, getDocs, writeBatch, deleteDoc } from 'firebase/firestore';
 
 export function useTests() {
   const firestore = useFirestore();
+  const { user } = useUser();
   const [tests, setTests] = useState<Test[]>([]);
   const [error, setError] = useState<Error | null>(null);
 
   const [isTestsLoading, setIsTestsLoading] = useState(true);
   const [isSectionsLoading, setIsSectionsLoading] = useState(true);
   
-  console.log('[useTests] Hook initialized.');
-
   const testsCollectionRef = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return collection(firestore, 'tests');
-  }, [firestore]);
+  }, [firestore, user]);
 
   const { data: rawTests, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
 
