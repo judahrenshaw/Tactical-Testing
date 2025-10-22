@@ -41,13 +41,205 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/auth-context';
 import ClientOnly from '@/components/client-only';
+import { useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
+
+function UserDetailsDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: User | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!user) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>User Details</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="flex items-center gap-4">
+            <Avatar className="h-16 w-16">
+              <AvatarImage src={user.avatar} alt={user.name} />
+              <AvatarFallback>
+                {user.name.charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <p className="font-bold text-lg">{user.name}</p>
+              <p className="text-sm text-muted-foreground">{user.email}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="text-sm font-medium">Role</p>
+              <p>{user.role}</p>
+            </div>
+            {'accommodations' in user && (
+              <>
+                <div>
+                  <p className="text-sm font-medium">Time Multiplier</p>
+                  <p>{user.accommodations.timeMultiplier}x</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Optional Science</p>
+                  <p>{user.accommodations.optionalScience ? 'Yes' : 'No'}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Optional Writing</p>
+                  <p>{user.accommodations.optionalWriting ? 'Yes' : 'No'}</p>
+                </div>
+              </>
+            )}
+            {'assignedStudentIds' in user && (
+              <div>
+                <p className="text-sm font-medium">Assigned Students</p>
+                <p>{user.assignedStudentIds.length}</p>
+              </div>
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button onClick={() => onOpenChange(false)}>Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditUserDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: User | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { toast } = useToast();
+  if (!user) return null;
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    // Here you would typically handle form submission, e.g., API call
+    toast({
+      title: 'User Updated',
+      description: `${user.name}'s information has been updated.`,
+    });
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit {user.name}</DialogTitle>
+          <DialogDescription>
+            Update the user's information below.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="name">Name</Label>
+              <Input id="name" defaultValue={user.name} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" type="email" defaultValue={user.email} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save Changes</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteUserDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: User | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+    const { toast } = useToast();
+
+    const handleDelete = () => {
+        if (!user) return;
+        // Here you would typically handle the delete action, e.g., API call
+        toast({
+            variant: "destructive",
+            title: 'User Deleted',
+            description: `${user.name} has been removed from the system.`,
+        });
+        onOpenChange(false);
+    }
+
+  if (!user) return null;
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete the user account for <span className="font-semibold">{user.name}</span>.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDelete}>
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 function UserTable({
   users,
   userType,
+  onViewDetails,
+  onEdit,
+  onDelete
 }: {
   users: User[];
   userType: string;
+  onViewDetails: (user: User) => void;
+  onEdit: (user: User) => void;
+  onDelete: (user: User) => void;
 }) {
   return (
     <div className="space-y-4">
@@ -101,9 +293,9 @@ function UserTable({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem>Edit</DropdownMenuItem>
-                    <DropdownMenuItem>View Details</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10">Delete</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onEdit(user)}>Edit</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onViewDetails(user)}>View Details</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onDelete(user)} className="text-destructive focus:text-destructive focus:bg-destructive/10">Delete</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </TableCell>
@@ -133,6 +325,25 @@ export default function UsersPage() {
 function UsersPageContent() {
   const { user } = useAuth();
   const availableTabs = TABS_CONFIG.filter(tab => user && tab.role.includes(user.role));
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [isViewOpen, setIsViewOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+  const handleViewDetails = (user: User) => {
+    setSelectedUser(user);
+    setIsViewOpen(true);
+  };
+
+  const handleEdit = (user: User) => {
+    setSelectedUser(user);
+    setIsEditOpen(true);
+  };
+
+  const handleDelete = (user: User) => {
+    setSelectedUser(user);
+    setIsDeleteOpen(true);
+  };
   
   return (
     <div className="flex-1 space-y-4">
@@ -151,13 +362,23 @@ function UsersPageContent() {
               </TabsList>
               {availableTabs.map(tab => (
                  <TabsContent key={tab.value} value={tab.value} className="pt-4">
-                    <UserTable users={tab.data} userType={tab.title} />
+                    <UserTable
+                        users={tab.data}
+                        userType={tab.title}
+                        onViewDetails={handleViewDetails}
+                        onEdit={handleEdit}
+                        onDelete={handleDelete}
+                    />
                  </TabsContent>
               ))}
             </Tabs>
           </CardContent>
         </Card>
       </div>
+
+      <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
+      <EditUserDialog user={selectedUser} open={isEditOpen} onOpenChange={setIsEditOpen} />
+      <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} />
     </div>
   );
 }
