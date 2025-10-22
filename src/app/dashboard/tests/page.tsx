@@ -59,7 +59,7 @@ function ImportTestDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onImport: (tests: { test: Omit<Test, 'id'> }[]) => void;
+  onImport: (tests: Omit<Test, 'id'>[]) => void;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -73,7 +73,7 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): { test: Omit<Test, 'id'> }[] => {
+  const parseCSV = (csvText: string): Omit<Test, 'id'>[] => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return [];
   
@@ -152,7 +152,7 @@ function ImportTestDialog({
       testsDataMap[mapKey].importedAt = new Date().toISOString();
     }
   
-    return Object.values(testsDataMap).map(test => ({test}));
+    return Object.values(testsDataMap);
   };
   
 

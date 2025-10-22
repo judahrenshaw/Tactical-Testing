@@ -15,7 +15,7 @@ export function useTests() {
 
   const { data: tests, isLoading, error } = useCollection<Test>(testsCollectionRef);
 
-  const addOrUpdateTests = (testsToProcess: { test: Omit<Test, 'id'> }[]) => {
+  const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
     if (!firestore) {
       console.error("Firestore not available");
       return;
@@ -23,7 +23,7 @@ export function useTests() {
     
     const batch = writeBatch(firestore);
 
-    testsToProcess.forEach(({ test }) => {
+    testsToProcess.forEach((test) => {
       const testWithId = {
         ...test,
         id: `test_${test.bookId}_${test.testNumber}`,
@@ -36,7 +36,7 @@ export function useTests() {
         const contextualError = new FirestorePermissionError({
             path: 'batch operation on /tests',
             operation: 'write',
-            requestResourceData: { tests: testsToProcess.map(t => t.test.bookId) }
+            requestResourceData: { tests: testsToProcess.map(t => t.bookId) }
         });
         errorEmitter.emit('permission-error', contextualError);
     });
