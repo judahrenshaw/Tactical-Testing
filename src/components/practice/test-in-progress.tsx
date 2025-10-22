@@ -119,7 +119,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     if (isInstaGrade && section && currentQuestion < section.questionCount) {
       advanceTimerRef.current = setTimeout(() => {
         handleNext();
-      }, 3000);
+      }, 1000);
     }
   }, [isInstaGrade, section, currentQuestion, handleNext]);
 
