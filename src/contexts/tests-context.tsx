@@ -18,22 +18,22 @@ const TestsContext = createContext<TestsContextType | null>(null);
 
 export function TestsProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
-    const { user } = useAuth();
+    const { user, isAuthLoading } = useAuth();
     
     const testsCollectionRef = useMemoFirebase(() => {
       if (!firestore) return null;
       return collection(firestore, 'tests');
     }, [firestore]);
   
-    const { data, isLoading, error } = useCollection<Test>(testsCollectionRef);
+    const { data, isLoading: isTestsLoading, error } = useCollection<Test>(testsCollectionRef);
 
     const tests = useMemo(() => data || [], [data]);
   
     const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
+      if (!firestore) console.error("Firestore service not available.");
+      if (!user) console.error("User object is not available at the time of import.");
       if (!firestore || !user) {
-        if (!firestore) console.error("Firestore service not available.");
-        if (!user) console.error("User object is not available at the time of import.");
-        return;
+          return;
       }
       
       const batch = writeBatch(firestore);
@@ -79,11 +79,11 @@ export function TestsProvider({ children }: { children: ReactNode }) {
 
     const contextValue = useMemo(() => ({
         tests,
-        isLoading: user ? isLoading : false,
+        isLoading: isAuthLoading || isTestsLoading,
         error,
         addOrUpdateTests,
         deleteTest
-    }), [tests, isLoading, error, user]);
+    }), [tests, isAuthLoading, isTestsLoading, error]);
   
     return (
         <TestsContext.Provider value={contextValue}>
