@@ -20,8 +20,6 @@ import { useState } from 'react';
 import { mockTests } from '@/app/lib/mock-data';
 import type { Test } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 
 export default function PracticePage() {
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);

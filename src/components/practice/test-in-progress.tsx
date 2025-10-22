@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
+import AnswerGrid from './answer-sheet';
 
 interface TestInProgressProps {
   test: Test;
