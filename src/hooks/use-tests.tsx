@@ -18,18 +18,26 @@ export function useTests() {
   const { data: rawTests, isLoading: isTestsLoading, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
 
   useEffect(() => {
-    if (isTestsLoading) {
-        setIsLoading(true);
-        return;
-    }
-
     if (testsError) {
         setError(testsError);
         setIsLoading(false);
         return;
     }
 
-    if (!rawTests || !firestore) {
+    if (isTestsLoading) {
+      setIsLoading(true);
+      return;
+    }
+
+    if (!rawTests) {
+      // This can happen if the collection is empty or not yet loaded.
+      setTests([]);
+      setIsLoading(false);
+      return;
+    }
+    
+    // If rawTests is an empty array, we are done.
+    if (rawTests.length === 0) {
         setTests([]);
         setIsLoading(false);
         return;
@@ -38,40 +46,43 @@ export function useTests() {
     let isMounted = true;
 
     const fetchSectionsForAllTests = async () => {
-        setIsLoading(true);
-        try {
-            const testsWithSections = await Promise.all(
-                rawTests.map(async (test) => {
-                    const sectionsCollectionRef = collection(firestore, 'tests', test.id, 'sections');
-                    const sectionsSnapshot = await getDocs(sectionsCollectionRef);
-                    const sections = sectionsSnapshot.docs.map(doc => doc.data() as TestSection);
-                    return { ...test, sections };
-                })
-            );
+      // Set loading to true at the start of the async operation
+      if (isMounted) setIsLoading(true);
 
-            if (isMounted) {
-                setTests(testsWithSections);
-            }
-        } catch (e) {
-            console.error("Failed to fetch sections:", e);
-            if (isMounted) {
-                setError(e as Error);
-                // Set tests without sections on error
-                setTests(rawTests.map(t => ({ ...t, sections: [] })));
-            }
-        } finally {
-            if (isMounted) {
-                setIsLoading(false);
-            }
+      try {
+        const testsWithSections = await Promise.all(
+          rawTests.map(async (test) => {
+            const sectionsCollectionRef = collection(firestore, 'tests', test.id, 'sections');
+            const sectionsSnapshot = await getDocs(sectionsCollectionRef);
+            const sections = sectionsSnapshot.docs.map(doc => doc.data() as TestSection);
+            return { ...test, sections };
+          })
+        );
+        
+        if (isMounted) {
+          setTests(testsWithSections);
+          setError(null);
         }
+      } catch (e) {
+        console.error("Failed to fetch sections:", e);
+        if (isMounted) {
+          setError(e as Error);
+          // Fallback to tests without sections on error
+          setTests(rawTests.map(t => ({ ...t, sections: [] })));
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
     };
 
     fetchSectionsForAllTests();
 
     return () => {
-        isMounted = false;
+      isMounted = false;
     };
-}, [rawTests, isTestsLoading, testsError, firestore]);
+  }, [rawTests, isTestsLoading, testsError, firestore]);
 
 
   const addOrUpdateTests = (testsToProcess: { test: Omit<Test, 'sections'>, sections: TestSection[] }[]) => {
