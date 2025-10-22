@@ -16,14 +16,11 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 interface TestAttemptsContextType {
   useStudentAttempts: (studentId?: string) => { attempts: TestSummaryData[], isLoading: boolean };
-  addAttempt: (newAttempt: Omit<TestSummaryData, 'id' | 'completedAt'>) => void;
   addMultipleAttempts: (newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => void;
   deleteAttempt: (attemptId: string) => void;
 }
 
 const TestAttemptsContext = createContext<TestAttemptsContextType | null>(null);
-
-const LOCAL_STORAGE_KEY_PREFIX = 'testAttempts_';
 
 export function TestAttemptsProvider({ children }: { children: ReactNode }) {
   const { user: authUser, isUserLoading } = useUser();
@@ -121,12 +118,9 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     [authUser, firestore]
   );
   
-  const addAttempt = useCallback(
-    (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
+  const addAttempt = (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
       addMultipleAttempts([newAttemptData]);
-    },
-    [addMultipleAttempts]
-  );
+  };
 
   const deleteAttempt = useCallback((attemptId: string) => {
     if (!authUser || !firestore) return;
@@ -144,10 +138,9 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
 
   const contextValue = useMemo(() => ({
     useStudentAttempts,
-    addAttempt,
     addMultipleAttempts,
     deleteAttempt,
-  }), [useStudentAttempts, addAttempt, addMultipleAttempts, deleteAttempt]);
+  }), [useStudentAttempts, addMultipleAttempts, deleteAttempt]);
 
   return (
     <TestAttemptsContext.Provider value={contextValue}>
@@ -155,6 +148,8 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     </TestAttemptsContext.Provider>
   );
 }
+
+const LOCAL_STORAGE_KEY_PREFIX = 'testAttempts_';
 
 // This hook is now for fetching any student's attempts
 export const useTestAttempts = (studentId?: string) => {
@@ -174,8 +169,12 @@ export const useTestAttemptsMutations = () => {
         'useTestAttemptsMutations must be used within a TestAttemptsProvider'
         );
     }
+    // Manually adding addAttempt back in because of the circular dependency issue
+    const addAttempt = (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
+        context.addMultipleAttempts([newAttemptData]);
+    };
     return { 
-        addAttempt: context.addAttempt,
+        addAttempt,
         addMultipleAttempts: context.addMultipleAttempts,
         deleteAttempt: context.deleteAttempt,
     };
