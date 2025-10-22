@@ -19,8 +19,6 @@ export function useUsers() {
       console.error("Firestore not available");
       return;
     }
-    // This is a simplified user creation for the demo.
-    // In a real app, this would involve Firebase Auth.
     const id = `user_${Date.now()}`;
     const userWithId = { ...newUser, id } as User;
     
@@ -35,8 +33,8 @@ export function useUsers() {
     });
 
     if (newUser.role === 'Admin' || newUser.role === 'Super Admin') {
-        const roleCollection = newUser.role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
-        const roleDocRef = doc(firestore, roleCollection, id);
+        const roleCollectionName = newUser.role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
+        const roleDocRef = doc(firestore, roleCollectionName, id);
         setDoc(roleDocRef, { createdAt: new Date().toISOString() }).catch(e => {
             const contextualError = new FirestorePermissionError({
                 path: roleDocRef.path,

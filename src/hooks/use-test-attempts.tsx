@@ -10,8 +10,9 @@ import {
 } from 'react';
 import type { TestSummaryData } from '@/app/lib/types';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { addDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { collection, doc } from 'firebase/firestore';
+import { addDoc, collection, doc, deleteDoc } from 'firebase/firestore';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 interface TestAttemptsContextType {
   useStudentAttempts: (studentId?: string) => { attempts: TestSummaryData[], isLoading: boolean };
@@ -94,19 +95,9 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  const addAttempt = useCallback(
-    (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
-      addMultipleAttempts([newAttemptData]);
-    },
-    []
-  );
-
   const addMultipleAttempts = useCallback(
     (newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => {
       if (!authUser || !firestore) return;
-
-      const key = getLocalStorageKey(authUser.uid);
-      if (!key) return;
 
       const newAttempts: TestSummaryData[] = newAttemptsData.map((data, i) => ({
         ...data,
@@ -114,48 +105,40 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
         completedAt: new Date().toISOString(),
       }));
 
-      // 1. Optimistic UI update
-      setLocalAttempts(prev => {
-        const updated = [...prev, ...newAttempts];
-        // 2. Persist to localStorage
-        try {
-          localStorage.setItem(key, JSON.stringify(updated));
-        } catch (error) {
-          console.error('Failed to save multiple test attempts to local storage:', error);
-        }
-        return updated;
-      });
-      
-      // 3. Save to Firestore
-      const attemptsCollection = collection(firestore, 'users', authUser.uid, 'attempts');
+      // Non-blocking writes to firestore for each attempt
       newAttempts.forEach(attempt => {
-        addDocumentNonBlocking(attemptsCollection, attempt);
+        const attemptsCollection = collection(firestore, 'users', authUser.uid, 'attempts');
+        addDoc(attemptsCollection, attempt).catch(serverError => {
+          const permissionError = new FirestorePermissionError({
+            path: attemptsCollection.path,
+            operation: 'create',
+            requestResourceData: attempt,
+          });
+          errorEmitter.emit('permission-error', permissionError);
+        });
       });
     },
     [authUser, firestore]
   );
+  
+  const addAttempt = useCallback(
+    (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
+      addMultipleAttempts([newAttemptData]);
+    },
+    [addMultipleAttempts]
+  );
 
   const deleteAttempt = useCallback((attemptId: string) => {
     if (!authUser || !firestore) return;
-
-    const key = getLocalStorageKey(authUser.uid);
-    if (!key) return;
-
-    // 1. Optimistic UI update
-    setLocalAttempts(prev => {
-        const updated = prev.filter(a => a.id !== attemptId);
-        // 2. Persist to localStorage
-        try {
-            localStorage.setItem(key, JSON.stringify(updated));
-        } catch (error) {
-            console.error('Failed to save deleted test attempt to local storage:', error);
-        }
-        return updated;
-    });
-
-    // 3. Delete from Firestore
     const attemptRef = doc(firestore, 'users', authUser.uid, 'attempts', attemptId);
-    deleteDocumentNonBlocking(attemptRef);
+    
+    deleteDoc(attemptRef).catch(serverError => {
+        const permissionError = new FirestorePermissionError({
+            path: attemptRef.path,
+            operation: 'delete',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+    });
 
   }, [authUser, firestore]);
 
@@ -164,7 +147,7 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     addAttempt,
     addMultipleAttempts,
     deleteAttempt,
-  }), [addAttempt, addMultipleAttempts, deleteAttempt]);
+  }), [useStudentAttempts, addAttempt, addMultipleAttempts, deleteAttempt]);
 
   return (
     <TestAttemptsContext.Provider value={contextValue}>

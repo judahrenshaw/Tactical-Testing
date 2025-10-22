@@ -2,7 +2,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
-import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, writeBatch, deleteDoc } from 'firebase/firestore';
 
 export function useTests() {
   const firestore = useFirestore();
@@ -66,9 +66,13 @@ export function useTests() {
           setError(null);
         }
       } catch (e: any) {
-        console.error("Failed to fetch sections:", e);
         if (isMounted) {
-          setError(e);
+          const contextualError = new FirestorePermissionError({
+            operation: 'list',
+            path: `tests/.../sections`,
+          });
+          setError(contextualError);
+          errorEmitter.emit('permission-error', contextualError);
           setTests(rawTests.map(t => ({ ...t, sections: [] }))); // Fallback with empty sections
         }
       } finally {
@@ -97,9 +101,7 @@ export function useTests() {
 
     testsToProcess.forEach(({ test, sections }) => {
       const testRef = doc(firestore, 'tests', test.id);
-      
       const { sections: _, ...testDataForFirestore } = test as Test;
-
       batch.set(testRef, testDataForFirestore, { merge: true });
 
       sections.forEach(section => {
@@ -109,11 +111,10 @@ export function useTests() {
     });
 
     batch.commit().catch(e => {
-        console.error("Batch write failed:", e);
         const contextualError = new FirestorePermissionError({
-            path: 'batch operation on /tests',
+            path: 'batch operation on /tests and /tests/.../sections',
             operation: 'write',
-            requestResourceData: testsToProcess.map(t => t.test.id)
+            requestResourceData: { tests: testsToProcess.map(t => t.test.id) }
         });
         setError(contextualError);
         errorEmitter.emit('permission-error', contextualError);
@@ -139,18 +140,11 @@ export function useTests() {
 
         batch.delete(testRef);
 
-        batch.commit().catch(e => {
-            const contextualError = new FirestorePermissionError({
-                path: testRef.path,
-                operation: 'delete',
-            });
-            setError(contextualError);
-            errorEmitter.emit('permission-error', contextualError);
-        });
+        await batch.commit();
     } catch(e) {
         const contextualError = new FirestorePermissionError({
-            path: sectionsRef.path,
-            operation: 'list',
+            path: testRef.path,
+            operation: 'delete',
         });
         setError(contextualError);
         errorEmitter.emit('permission-error', contextualError);
