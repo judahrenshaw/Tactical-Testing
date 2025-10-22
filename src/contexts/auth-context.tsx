@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const syncUser = async () => {
       // This is the critical guard: only proceed if we have a definite Firebase user and a Firestore instance.
-      if (firebaseUser && firestore && !isUserLoading) {
+      if (firebaseUser && firestore && !isUserLoading && !isProcessingLogin) {
         setIsProcessingLogin(true);
         try {
             const userProfile = await getOrCreateUser(firestore, firebaseUser);
@@ -115,13 +115,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } finally {
             setIsProcessingLogin(false);
         }
-      } else if (!isUserLoading) { // Only clear the app user if Firebase has confirmed there's no user
+      } else if (!isUserLoading && !firebaseUser) { // Only clear the app user if Firebase has confirmed there's no user
         setAppUser(null);
       }
     };
 
     syncUser();
-  }, [firebaseUser, isUserLoading, firestore]);
+  }, [firebaseUser, isUserLoading, firestore, isProcessingLogin]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
@@ -172,7 +172,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signInWithPopup(auth, provider);
       // The useEffect listening to onAuthStateChanged will handle syncing/creating the user data.
-    } catch (error) {
+    } catch (error: any) {
+        if (error.code === 'auth/popup-closed-by-user') {
+            // The user closed the popup, so we can just reload or do nothing.
+            window.location.reload();
+            return;
+        }
       console.error("Google Sign-in Error:", error);
       setIsProcessingLogin(false); // Ensure loading state is turned off on error
     }
