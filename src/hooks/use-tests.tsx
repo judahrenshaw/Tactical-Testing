@@ -18,76 +18,60 @@ export function useTests() {
   const { data: rawTests, isLoading: isTestsLoading, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
 
   useEffect(() => {
-    // If the top-level test collection is loading, we are definitely loading.
     if (isTestsLoading) {
-      setIsLoading(true);
-      return;
+        setIsLoading(true);
+        return;
     }
 
-    // If there was an error fetching the main test documents, we stop.
     if (testsError) {
-      setError(testsError);
-      setIsLoading(false);
-      setTests([]);
-      return;
-    }
-    
-    // If loading is done and there are no raw tests or no firestore, we are done.
-    if (!rawTests || !firestore) {
-      setIsLoading(false);
-      setTests([]);
-      return;
+        setError(testsError);
+        setIsLoading(false);
+        return;
     }
 
-    // If there are no tests, we're not loading anymore.
-    if (rawTests.length === 0) {
-        setIsLoading(false);
+    if (!rawTests || !firestore) {
         setTests([]);
+        setIsLoading(false);
         return;
     }
 
     let isMounted = true;
 
-    const fetchAllSections = async () => {
-      // Set loading to true here as we begin the secondary fetch for subcollections.
-      if (isMounted) {
+    const fetchSectionsForAllTests = async () => {
         setIsLoading(true);
-      }
-      
-      try {
-        const testsWithSections: Test[] = await Promise.all(
-          rawTests.map(async (test) => {
-            const sectionsCollectionRef = collection(firestore, 'tests', test.id, 'sections');
-            const sectionsSnapshot = await getDocs(sectionsCollectionRef);
-            const sections = sectionsSnapshot.docs.map(doc => doc.data() as TestSection);
-            return { ...test, sections };
-          })
-        );
-        if (isMounted) {
-          setTests(testsWithSections);
-          setError(null);
+        try {
+            const testsWithSections = await Promise.all(
+                rawTests.map(async (test) => {
+                    const sectionsCollectionRef = collection(firestore, 'tests', test.id, 'sections');
+                    const sectionsSnapshot = await getDocs(sectionsCollectionRef);
+                    const sections = sectionsSnapshot.docs.map(doc => doc.data() as TestSection);
+                    return { ...test, sections };
+                })
+            );
+
+            if (isMounted) {
+                setTests(testsWithSections);
+            }
+        } catch (e) {
+            console.error("Failed to fetch sections:", e);
+            if (isMounted) {
+                setError(e as Error);
+                // Set tests without sections on error
+                setTests(rawTests.map(t => ({ ...t, sections: [] })));
+            }
+        } finally {
+            if (isMounted) {
+                setIsLoading(false);
+            }
         }
-      } catch (e) {
-        console.error("Failed to fetch sections for tests:", e);
-        if (isMounted) {
-          setError(e as Error);
-          // Fallback to tests without sections in case of subcollection fetch failure
-          setTests(rawTests.map(t => ({ ...t, sections: [] })));
-        }
-      } finally {
-        if (isMounted) {
-          // This is the crucial part: ensure loading is set to false after all async operations complete.
-          setIsLoading(false);
-        }
-      }
     };
 
-    fetchAllSections();
-    
+    fetchSectionsForAllTests();
+
     return () => {
-      isMounted = false;
-    }
-  }, [rawTests, isTestsLoading, firestore, testsError]);
+        isMounted = false;
+    };
+}, [rawTests, isTestsLoading, testsError, firestore]);
 
 
   const addOrUpdateTests = (testsToProcess: { test: Omit<Test, 'sections'>, sections: TestSection[] }[]) => {
