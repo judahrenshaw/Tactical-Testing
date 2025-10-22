@@ -12,11 +12,12 @@ import { ScoreProgressChart } from '@/components/charts/score-progress-chart';
 import { TimePerQuestionChart } from '@/components/charts/time-per-question-chart';
 import { BookOpenCheck } from 'lucide-react';
 import { useTestAttempts } from '@/hooks/use-test-attempts';
-import type { ScoreProgressData, TimePerQuestionData, TestSummaryData, Student } from '@/app/lib/types';
+import type { ScoreProgressData, TimePerQuestionData, TestSummaryData, Student, SectionProgress } from '@/app/lib/types';
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
 import { mockUsers } from '@/app/lib/mock-data';
+import Link from 'next/link';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
     English: 42.0,
@@ -26,20 +27,15 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
 };
 
 function generateChartData(attempts: TestSummaryData[], userId: string) {
-    const scoreProgress: ScoreProgressData = {
-        studentId: userId,
-        sectionsProgress: [],
-    };
+    const sections: Record<string, { trend: { testId: string, at: string, scaled: number }[] }> = {};
     const timePerQuestion: TimePerQuestionData[] = [];
     
-    const sections: Record<string, { trend: { attemptId: string, at: string, scaled: number }[] }> = {};
-
     attempts.forEach(attempt => {
         if (!sections[attempt.sectionName]) {
             sections[attempt.sectionName] = { trend: [] };
         }
         sections[attempt.sectionName].trend.push({
-            attemptId: attempt.id,
+            testId: attempt.test.id, // Add testId for grouping
             at: attempt.completedAt,
             scaled: attempt.scaledScore,
         });
@@ -56,15 +52,18 @@ function generateChartData(attempts: TestSummaryData[], userId: string) {
         }
     });
 
-    for (const [sectionName, data] of Object.entries(sections)) {
-        scoreProgress.sectionsProgress.push({
+    const scoreProgress: ScoreProgressData = {
+        studentId: userId,
+        sectionsProgress: Object.entries(sections).map(([sectionName, data]): SectionProgress => ({
             section: sectionName as any,
             trend: data.trend.sort((a,b) => new Date(a.at).getTime() - new Date(b.at).getTime()),
-        });
-    }
+        })),
+    };
 
     const latestTimePerQuestion = Object.values(timePerQuestion.reduce((acc, cur) => {
-        if (!acc[cur.section] || new Date(cur.attemptId) > new Date(acc[cur.section].attemptId)) {
+        // Group by section and keep the latest one
+        const existing = acc[cur.section];
+        if (!existing || new Date(cur.attemptId) > new Date(existing.attemptId)) {
             acc[cur.section] = cur;
         }
         return acc;
@@ -82,23 +81,22 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
     if (studentId) {
         return mockUsers.find(u => u.id === studentId) as Student | undefined;
     }
-    return authUser;
+    return authUser as Student | null;
   }, [studentId, authUser]);
 
   const { scoreProgress, timePerQuestion } = useMemo(() => {
-    if (!user || attempts.length === 0) return { scoreProgress: null, timePerQuestion: [] };
+    if (!user || !attempts || attempts.length === 0) return { scoreProgress: null, timePerQuestion: [] };
     return generateChartData(attempts, user.id);
   }, [attempts, user]);
   
   const isOwnDashboard = !studentId || authUser?.id === studentId;
 
-  if (isLoading) {
+  if (isLoading || !user) {
     return (
         <div className="flex flex-col">
             <PageHeader
-                title={isOwnDashboard ? "Your Dashboard" : `${user?.name}'s Dashboard`}
+                title={isOwnDashboard ? "Your Dashboard" : "Student Dashboard"}
                 description="Ready for your next session? Let's get started."
-                actions={ isOwnDashboard ? <Button><BookOpenCheck /> Start Practice Test</Button> : undefined }
             />
              <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 xl:grid-cols-2">
                 <Card><CardHeader><Skeleton className="h-6 w-1/2"/><Skeleton className="h-4 w-1/3"/></CardHeader><CardContent><Skeleton className="h-56 w-full"/></CardContent></Card>
@@ -115,9 +113,8 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
         description={isOwnDashboard ? "Ready for your next session? Let's get started." : `Viewing analytics for ${user?.name}.`}
         actions={
           isOwnDashboard ? (
-          <Button>
-            <BookOpenCheck />
-            Start Practice Test
+          <Button asChild>
+            <Link href="/dashboard/practice"><BookOpenCheck />Start Practice Test</Link>
           </Button>
           ) : undefined
         }
@@ -128,7 +125,7 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
                 <CardHeader>
                     <CardTitle className="font-headline">Score Progress</CardTitle>
                     <CardDescription>
-                    Scaled scores from recent test attempts.
+                    Scaled scores from your test attempts. (1 = lowest, 36 = highest)
                     </CardDescription>
                 </CardHeader>
                 <CardContent>

@@ -40,13 +40,13 @@ export interface Test {
 }
 
 export interface ScoreTrend {
-  attemptId: string;
+  testId: string;
   at: string;
   scaled: number;
 }
 
 export interface SectionProgress {
-  section: 'English' | 'Math' | 'Reading' | 'Science' | 'Composite';
+  section: 'English' | 'Math' | 'Reading' | 'Science' | 'Composite' | 'Writing';
   trend: ScoreTrend[];
 }
 

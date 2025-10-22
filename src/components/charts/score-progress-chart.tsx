@@ -16,7 +16,7 @@ import {
   ChartLegendContent
 } from '@/components/ui/chart';
 import { Checkbox } from '@/components/ui/checkbox';
-import type { ScoreProgressData } from '@/app/lib/types';
+import type { ScoreProgressData, SectionProgress } from '@/app/lib/types';
 import { useMemo, useState } from 'react';
 
 const chartConfig = {
@@ -36,26 +36,56 @@ const chartConfig = {
     label: 'Science',
     color: 'hsl(var(--chart-4))',
   },
+  Writing: {
+    label: 'Writing',
+    color: 'hsl(var(--chart-5))',
+  },
 };
 
 type SectionKey = keyof typeof chartConfig;
 
 export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
-  const [activeSections, setActiveSections] = useState<SectionKey[]>(['English', 'Math', 'Reading', 'Science']);
+  const [activeSections, setActiveSections] = useState<SectionKey[]>(['English', 'Math', 'Reading', 'Science', 'Writing']);
 
   const chartData = useMemo(() => {
-    const allAttempts = data.sectionsProgress.flatMap(section => 
-        section.trend.map(t => ({...t, section: section.section}))
-    );
-    const attemptMap = new Map<string, any>();
-    allAttempts.forEach(attempt => {
-        const date = new Date(attempt.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        const entry = attemptMap.get(attempt.attemptId) || { name: date, attemptId: attempt.attemptId };
-        entry[attempt.section] = attempt.scaled;
-        attemptMap.set(attempt.attemptId, entry);
+    // 1. Group attempts by testId to identify unique test sessions
+    const attemptsByTestId: Record<string, SectionProgress[]> = {};
+    data.sectionsProgress.forEach(sectionProgress => {
+      sectionProgress.trend.forEach(trend => {
+        if (!attemptsByTestId[trend.testId]) {
+          attemptsByTestId[trend.testId] = [];
+        }
+        // Ensure we don't add duplicate section data if it somehow exists
+        if (!attemptsByTestId[trend.testId].some(sp => sp.section === sectionProgress.section)) {
+          attemptsByTestId[trend.testId].push(sectionProgress);
+        }
+      });
     });
 
-    return Array.from(attemptMap.values()).sort((a,b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    // 2. Sort these unique test sessions by date to establish an order (1st, 2nd, 3rd)
+    const sortedTestIds = Object.keys(attemptsByTestId).sort((a, b) => {
+      const dateA = new Date(attemptsByTestId[a][0].trend[0].at).getTime();
+      const dateB = new Date(attemptsByTestId[b][0].trend[0].at).getTime();
+      return dateA - dateB;
+    });
+
+    // 3. Create the chart data points (one for each attempt number)
+    const formattedData: any[] = [];
+    sortedTestIds.forEach((testId, index) => {
+      const attemptNumber = index + 1;
+      const point: any = { name: `Attempt ${attemptNumber}` };
+      
+      const sectionsInThisTest = attemptsByTestId[testId];
+      sectionsInThisTest.forEach(sectionProgress => {
+        const trendForTest = sectionProgress.trend.find(t => t.testId === testId);
+        if (trendForTest) {
+          point[sectionProgress.section] = trendForTest.scaled;
+        }
+      });
+      formattedData.push(point);
+    });
+
+    return formattedData;
   }, [data]);
 
   const handleLegendChange = (section: SectionKey) => {
@@ -76,10 +106,11 @@ export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
             tickLine={false}
             axisLine={false}
             tickMargin={8}
-            tickFormatter={(value) => value}
+            tickFormatter={(value) => value.replace("Attempt ","")}
             />
             <YAxis
-                domain={[10, 36]}
+                domain={[1, 36]}
+                allowDecimals={false}
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
@@ -90,14 +121,15 @@ export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
                     key={section}
                     dataKey={section}
                     type="monotone"
-                    stroke={chartConfig[section].color}
+                    stroke={chartConfig[section as SectionKey]?.color || '#000'}
                     strokeWidth={2}
                     dot={{
-                        fill: chartConfig[section].color,
+                        fill: chartConfig[section as SectionKey]?.color || '#000',
                     }}
                     activeDot={{
                         r: 6,
                     }}
+                    connectNulls // This will connect points even if an attempt is missing a section
                 />
             ))}
         </LineChart>
