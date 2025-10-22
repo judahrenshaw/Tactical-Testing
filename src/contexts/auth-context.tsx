@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsLoggingIn(true);
         
         // --- Special Super Admin Promotion Logic ---
-        if (firebaseUser.email === 'judawrenshawoup@gmail.com') {
+        if (firebaseUser.email === 'judahrenshawoup@gmail.com') {
           const userDocRef = doc(firestore, 'users', firebaseUser.uid);
           const userDoc = await getDoc(userDocRef);
           if (userDoc.exists() && userDoc.data().role !== 'Super Admin') {
@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAppUser(userDoc.data() as User);
         } else if (auth.currentUser) {
             // This case handles a new Google Sign-in where the user doc doesn't exist yet.
-            const role = firebaseUser.email === 'judawrenshawoup@gmail.com' ? 'Super Admin' : 'Student';
+            const role = firebaseUser.email === 'judahrenshawoup@gmail.com' ? 'Super Admin' : 'Student';
             const newUser: User = {
                 id: firebaseUser.uid,
                 name: firebaseUser.displayName || 'New User',
