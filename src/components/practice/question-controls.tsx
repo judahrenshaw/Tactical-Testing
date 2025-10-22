@@ -44,7 +44,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   }
 
   const handleAnswerSelect = (choice: string) => {
-    if (isInstaGrade && feedback !== null) return;
+    if (feedback !== null) return;
 
     const newSelectedAnswer = localAnswer.selectedAnswer === choice ? undefined : choice;
     
@@ -66,7 +66,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (isInstaGrade && feedback !== null) return;
+    if (feedback !== null) return;
 
     const newCrossedOut = localAnswer.crossedOutAnswers.includes(choiceToCross)
       ? localAnswer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -129,7 +129,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isInstaGrade && feedback !== null}
+            disabled={feedback !== null}
           >
             {choice}
             {localAnswer.crossedOutAnswers.includes(choice) && (
