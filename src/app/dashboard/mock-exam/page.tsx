@@ -23,6 +23,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
 import { useTests } from '@/hooks/use-tests';
 
+const SECTION_ORDER = ['English', 'Math', 'Reading', 'Science', 'Writing'];
+
 export default function MockExamPage() {
   const { user } = useAuth();
   const { tests, isLoading } = useTests();
@@ -50,7 +52,8 @@ export default function MockExamPage() {
 
   if (isExamStarted && selectedTest) {
     const studentAccommodations = 'accommodations' in user ? user.accommodations : undefined;
-    const sections = selectedTest.sections.filter(section => {
+    
+    const filteredSections = selectedTest.sections.filter(section => {
         if (section === 'Science' && studentAccommodations?.optionalScience) {
             return false;
         }
@@ -60,15 +63,19 @@ export default function MockExamPage() {
         return true;
     });
 
+    const sortedSections = filteredSections.sort((a, b) => {
+        return SECTION_ORDER.indexOf(a) - SECTION_ORDER.indexOf(b);
+    });
+
     return (
       <TestInProgress
         test={selectedTest}
         // We pass the first section, the component will handle the full composite
-        sectionName={sections[0]}
+        sectionName={sortedSections[0]}
         onFinishTest={handleFinishExam}
         isInstaGrade={false}
         isMockExam={true}
-        examSections={sections}
+        examSections={sortedSections}
       />
     );
   }
