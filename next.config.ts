@@ -2,6 +2,13 @@ import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
   /* config options here */
+  experimental: {
+    // This is required for some environments where the default file watching system
+    // is not picking up file changes correctly.
+    fileWatching: {
+      hardPolling: true,
+    }
+  },
   typescript: {
     ignoreBuildErrors: true,
   },
