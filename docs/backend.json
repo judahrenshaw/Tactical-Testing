@@ -110,7 +110,313 @@
       "type": "object",
       "description": "Represents a practice test.",
       "properties": {
-        "id": a user to create, update, or delete their own profile data. This is because user management (role changes, etc.) is handled by Admins.
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the test."
+        },
+        "version": {
+          "type": "string",
+          "description": "Version of the test."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the test."
+        },
+        "sectionIds": {
+          "type": "array",
+          "description": "References to Sections. (Relationship: Test 1:N Section)",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "title"
+      ]
+    },
+    "Section": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Section",
+      "type": "object",
+      "description": "Represents a section of a test.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the section."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the section (e.g., English, Math)."
+        },
+        "questionCount": {
+          "type": "integer",
+          "description": "Number of questions in the section."
+        },
+        "timeInMinutes": {
+          "type": "integer",
+          "description": "Time limit for the section in minutes."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "questionCount",
+        "timeInMinutes"
+      ]
+    },
+    "AnswerKey": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AnswerKey",
+      "type": "object",
+      "description": "Represents the answer key for a test section.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the answer key."
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Reference to Section. (Relationship: Section 1:1 AnswerKey)"
+        },
+        "answers": {
+          "type": "array",
+          "description": "List of correct answers.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "sectionId",
+        "answers"
+      ]
+    },
+    "ScaleChart": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ScaleChart",
+      "type": "object",
+      "description": "Represents the scoring scale for a test section.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the scale chart."
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Reference to Section. (Relationship: Section 1:1 ScaleChart)"
+        },
+        "scale": {
+          "type": "array",
+          "description": "List of raw score to scaled score mappings.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "raw": {
+                "type": "integer"
+              },
+              "scaled": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "sectionId",
+        "scale"
+      ]
+    },
+    "StudentAttempt": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudentAttempt",
+      "type": "object",
+      "description": "Represents a student's attempt at a test section.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the attempt."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:N StudentAttempt)"
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Reference to Section. (Relationship: Section 1:N StudentAttempt)"
+        },
+        "answers": {
+          "type": "array",
+          "description": "Student's answers.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeSpent": {
+          "type": "integer",
+          "description": "Time spent on the attempt in seconds."
+        },
+        "rawScore": {
+          "type": "integer",
+          "description": "Raw score for the attempt."
+        },
+        "scaledScore": {
+          "type": "integer",
+          "description": "Scaled score for the attempt."
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "sectionId",
+        "answers",
+        "timeSpent"
+      ]
+    },
+    "StudentProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudentProgress",
+      "type": "object",
+      "description": "Represents the progress of a student.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student progress record."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:1 StudentProgress)"
+        },
+        "progressData": {
+          "type": "string",
+          "description": "JSON string representing the student's progress."
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "progressData"
+      ]
+    },
+    "EducatorProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "EducatorProgress",
+      "type": "object",
+      "description": "Represents the progress of students assigned to an educator.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the educator progress record."
+        },
+        "educatorId": {
+          "type": "string",
+          "description": "Reference to Educator. (Relationship: Educator 1:1 EducatorProgress)"
+        },
+        "progressData": {
+          "type": "string",
+          "description": "JSON string representing the progress of assigned students."
+        }
+      },
+      "required": [
+        "id",
+        "educatorId",
+        "progressData"
+      ]
+    },
+    "StudentAnalytics": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudentAnalytics",
+      "type": "object",
+      "description": "Represents analytics for a student.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student analytics record."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:1 StudentAnalytics)"
+        },
+        "analyticsData": {
+          "type": "string",
+          "description": "JSON string representing student analytics."
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "analyticsData"
+      ]
+    },
+    "EducatorAnalytics": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "EducatorAnalytics",
+      "type": "object",
+      "description": "Represents analytics for an educator.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the educator analytics record."
+        },
+        "educatorId": {
+          "type": "string",
+          "description": "Reference to Educator. (Relationship: Educator 1:1 EducatorAnalytics)"
+        },
+        "analyticsData": {
+          "type": "string",
+          "description": "JSON string representing educator analytics."
+        }
+      },
+      "required": [
+        "id",
+        "educatorId",
+        "analyticsData"
+      ]
+    },
+    "RegradeLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RegradeLog",
+      "type": "object",
+      "description": "Represents a log of regrading events.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the regrade log entry."
+        },
+        "regradeData": {
+          "type": "string",
+          "description": "JSON string representing the regrade event details."
+        }
+      },
+      "required": [
+        "id",
+        "regradeData"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "google",
+      "email"
+    ]
+  },
+  "firestore": {
+    "collections": [
+      {
+        "path": "users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. The `role` field is critical for access control throughout the app. Path-based ownership ensures a user can always read their own profile. Writes are disallowed to prevent users from changing their own role.",
+          "security": {
+            "read": "request.auth.uid == userId",
+            "write": "false"
+          },
           "params": [
             {
               "name": "userId",
@@ -174,9 +480,9 @@
           "schema": {
             "$ref": "#/backend/entities/Test"
           },
-          "description": "Stores test definitions. Accessible to Super Admins and Admins for management.",
+          "description": "Stores test definitions. Accessible to all authenticated users for reading, but only Admins and Super Admins can write.",
           "security": {
-            "read": "isAuth()",
+            "read": "request.auth.uid != null",
             "write": "get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['Admin', 'Super Admin']"
           },
           "params": [
@@ -291,5 +597,3 @@
     "reasoning": "The Firestore structure is designed to ensure security, scalability, and ease of debugging, adhering to the core principles of Authorization Independence, Clarity of Intent, DBAC (Database-Based Access Control), and QAPs (Rules are not Filters). Authorization Independence is achieved through denormalization, where relevant authorization data (e.g., user roles, membership) is duplicated across documents to avoid `get()` calls in security rules. Structural Segregation separates data with different access requirements into distinct collections. Access Modeling uses consistent patterns like Path-Based ownership (`/users/{userId}/...`) and Membership Maps (`members: {uid: role}`) for collaborative data. \n\nSpecifically, the design addresses offline access and role-based permissions. User roles are stored in the `users` collection, and access to student-related data (attempts, progress, analytics) is controlled through path-based ownership under the `users/{userId}` path. Super Admin and Admin roles are handled via dedicated collections (`roles_super_admin`, `roles_admin`). The 'assignedStudentIds' field in the Educator document is not directly used for security rules to avoid complex queries; instead, access is managed through path-based ownership of student data.\n\nTo support QAPs, data is segregated based on access requirements. For example, student attempts are stored under `/users/{userId}/attempts/{attemptId}`, ensuring only the student (or authorized roles) can list and access their attempts. Data that could have different access requirements has been split out, for example, all StudentAttempts are private to the user.\n\nThis structure is also suited to offline access. The offline nature of the application means data will be cached locally as JSON objects and synced to Firestore when available. The Firebase SDK handles much of the complexity, with consideration of the updated_at field for conflict resolution. All lists can be constrained via security rules and indices can be used to order the data."
   }
 }
-
-    
