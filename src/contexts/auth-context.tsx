@@ -73,13 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           
           // Check if the user should be a super admin but isn't.
           if (isSuperAdminEmail && userData.role !== 'Super Admin') {
-            userData.role = 'Super Admin';
+            const updatedUserData = { ...userData, role: 'Super Admin' as const };
             await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
             
             const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
             await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
             
-            setAppUser(userData);
+            setAppUser(updatedUserData);
           } else {
             setAppUser(userData);
           }
