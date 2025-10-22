@@ -26,24 +26,26 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
   };
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
-  // Key change: We derive feedback and answered status directly from props on each render.
-  // This avoids stale state and race conditions.
-  const isAnswered = !!answer.selectedAnswer;
-  const feedback = isAnswered
-    ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
-    : null;
+  const isInstaGrade = !!correctAnswer;
 
   const handleStateChange = (newState: Partial<AnswerAttempt>) => {
-    // Always call the parent's handler with the full new state.
     onAnswerChange(questionNumber, { ...answer, ...newState });
   }
 
   const handleAnswerSelect = (choice: string) => {
-    if (isAnswered) return; // Lock answer after first selection
+    if (answer.selectedAnswer) return; // Lock answer after first selection
 
     const isCorrect = choice === correctAnswer;
-    handleStateChange({ selectedAnswer: choice });
     
+    // Create the new answer state
+    const newAnswerState: Partial<AnswerAttempt> = {
+      selectedAnswer: choice
+    };
+    
+    // Call the parent handler
+    onAnswerChange(questionNumber, newAnswerState);
+    
+    // If insta-grading, call the callback to advance
     if (isInstaGrade && isCorrect && onCorrectAnswer) {
       onCorrectAnswer();
     }
@@ -51,7 +53,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (isAnswered) return;
+    if (answer.selectedAnswer) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -60,17 +62,22 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (isAnswered) return;
+    if (answer.selectedAnswer) return;
     handleStateChange({ isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (isAnswered) return;
+    if (answer.selectedAnswer) return;
     handleStateChange({ isDash: !answer.isDash, isDit: false });
   };
   
-  const isInstaGrade = !!correctAnswer;
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
+
+  // Deriving feedback and answered status directly from props
+  const isAnswered = !!answer.selectedAnswer;
+  const feedback = isAnswered
+    ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
+    : null;
 
   const getButtonVariant = (choice: string) => {
     if (feedback === null) {
@@ -115,6 +122,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
+              !isAnswered && 'hover:bg-muted hover:text-foreground',
               answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
