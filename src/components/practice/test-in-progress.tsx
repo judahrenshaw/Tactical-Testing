@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
+import { useAuth } from '@/contexts/auth-context';
 
 interface TestInProgressProps {
   test: Test;
@@ -15,6 +16,7 @@ interface TestInProgressProps {
 }
 
 export default function TestInProgress({ test, sectionName, onFinishTest }: TestInProgressProps) {
+  const { user } = useAuth();
   const [section, setSection] = useState<TestSection | null>(null);
   const [answers, setAnswers] = useState<AnswerAttempt[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState(1);
@@ -29,6 +31,9 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     const key = mockAnswerKeys[`${test.id}_${sectionName}`] || [];
     setSection(sectionData);
     setAnswerKey(key);
+
+    const timeMultiplier = (user && 'accommodations' in user) ? user.accommodations.timeMultiplier : 1;
+
     setAnswers(
       Array.from({ length: sectionData.questionCount }, (_, i) => ({
         questionNumber: i + 1,
@@ -40,7 +45,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     );
     setStartTime(Date.now());
     setQuestionStartTime(Date.now());
-  }, [sectionName, test.id]);
+  }, [sectionName, test.id, user]);
 
   const recordTime = useCallback(() => {
     if (!section) return;
@@ -117,10 +122,9 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
   }
 
   const currentAnswer = answers[currentQuestion - 1];
-  const isCurrentAnswered = !!currentAnswer?.selectedAnswer;
-
+  
   return (
-    <div className="flex flex-col h-screen items-center justify-center bg-gray-50">
+    <div className="flex flex-col items-center min-h-screen bg-background py-8">
        <div className="w-full max-w-md p-8 space-y-8">
             <header className="text-center">
                 <h1 className="text-xl font-bold font-headline">{test.title}</h1>
@@ -137,7 +141,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
                     <p className="text-sm text-muted-foreground">Question</p>
                     <p className="text-4xl font-bold">{currentQuestion}</p>
                 </div>
-                <Button variant="outline" onClick={handleNext} disabled={currentQuestion === section.questionCount || !isCurrentAnswered}>
+                <Button variant="outline" onClick={handleNext} disabled={currentQuestion === section.questionCount}>
                     Next <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
             </div>
@@ -150,7 +154,8 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
                     onAnswerChange={handleAnswerChange}
                     correctAnswer={answerKey[currentQuestion - 1]}
                     onCorrectAnswer={() => {
-                        setTimeout(() => handleNext(), 500);
+                        // The user answered correctly, but we don't automatically move to the next question.
+                        // We just show feedback. The user can click "Next".
                     }}
                  />
             )}

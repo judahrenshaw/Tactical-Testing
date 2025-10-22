@@ -24,27 +24,36 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
   };
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
-  const { answerChoices } = section;
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
 
   useEffect(() => {
-    // Reset feedback when question changes
-    setFeedback(null);
+    // Reset feedback when question changes, but only if an answer hasn't been submitted for it yet.
+    // If an answer was already given, we should show the feedback immediately.
+    if (answer.selectedAnswer && correctAnswer) {
+        if(answer.selectedAnswer === correctAnswer){
+            setFeedback('correct');
+        } else {
+            setFeedback('incorrect');
+        }
+    } else {
+        setFeedback(null);
+    }
     setSelectedChoice(answer.selectedAnswer || null);
-  }, [questionNumber, answer.selectedAnswer]);
+  }, [questionNumber, answer.selectedAnswer, correctAnswer]);
 
 
   const handleAnswerSelect = (choice: string) => {
-    if (feedback === 'correct') return;
+    if (feedback !== null) return; // Don't allow changing answer after feedback is given
 
+    const newSelectedChoice = choice;
     onAnswerChange(questionNumber, {
-        selectedAnswer: choice,
+        selectedAnswer: newSelectedChoice,
       });
-    setSelectedChoice(choice);
+    setSelectedChoice(newSelectedChoice);
     
     if(correctAnswer) {
-        if(choice === correctAnswer) {
+        if(newSelectedChoice === correctAnswer) {
             setFeedback('correct');
             if (onCorrectAnswer) {
                 onCorrectAnswer();
@@ -57,6 +66,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); // Prevent context menu
+    if (feedback !== null) return;
+
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
       : [...answer.crossedOutAnswers, choiceToCross];
@@ -71,7 +82,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     onAnswerChange(questionNumber, { isDash: !answer.isDash });
   };
 
-  const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, answerChoices.length);
+  const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
     if (feedback === 'incorrect') {
@@ -120,7 +131,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={feedback === 'incorrect'}
+            disabled={feedback !== null}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
@@ -133,6 +144,11 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
        {feedback === 'incorrect' && (
          <div className="text-center text-sm text-destructive font-semibold">
            Incorrect. The correct answer is highlighted in green.
+         </div>
+       )}
+       {feedback === 'correct' && (
+         <div className="text-center text-sm text-green-600 font-semibold">
+           Correct!
          </div>
        )}
     </div>
