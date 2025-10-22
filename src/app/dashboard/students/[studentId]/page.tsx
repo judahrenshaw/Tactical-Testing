@@ -2,30 +2,42 @@
 
 import StudentDashboard from '@/components/dashboards/student-dashboard';
 import { useAuth } from '@/contexts/auth-context';
-import { mockUsers } from '@/app/lib/mock-data';
-import type { Student, Educator } from '@/app/lib/types';
+import type { Student, Educator, User } from '@/app/lib/types';
 import { useMemo } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { notFound } from 'next/navigation';
+import { useUsers } from '@/hooks/use-users';
 
 export default function StudentDetailPage({ params }: { params: { studentId: string } }) {
   const { user: authUser } = useAuth();
+  const { users, isLoading } = useUsers();
 
   const student = useMemo(() => {
-    return mockUsers.find(u => u.id === params.studentId) as Student | undefined;
-  }, [params.studentId]);
+    return users.find(u => u.id === params.studentId) as Student | undefined;
+  }, [params.studentId, users]);
 
   const hasAccess = useMemo(() => {
     if (!authUser || !student) return false;
     if (authUser.role === 'Super Admin' || authUser.role === 'Admin') return true;
     if (authUser.role === 'Educator') {
-      const educator = mockUsers.find(u => u.id === authUser.id) as Educator | undefined;
-      return educator?.assignedStudentIds.includes(student.id) ?? false;
+      const educator = authUser as Educator;
+      return educator.assignedStudentIds?.includes(student.id) ?? false;
     }
     return false;
   }, [authUser, student]);
 
+
+  if (isLoading) {
+    return (
+        <div className="flex-1 space-y-4">
+            <PageHeader
+                title="Loading Student..."
+                description="Please wait while we fetch the student's records."
+            />
+        </div>
+    )
+  }
 
   if (!student) {
     notFound();

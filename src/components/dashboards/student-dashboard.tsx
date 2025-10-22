@@ -16,7 +16,7 @@ import type { ScoreProgressData, TimePerQuestionData, TestSummaryData, Student, 
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
-import { mockUsers } from '@/app/lib/mock-data';
+import { useUsers } from '@/hooks/use-users';
 import Link from 'next/link';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
@@ -74,15 +74,16 @@ function generateChartData(attempts: TestSummaryData[], userId: string) {
 
 
 export default function StudentDashboard({ studentId }: { studentId?: string }) {
-  const { attempts, isLoading } = useTestAttempts(studentId);
+  const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
   const { user: authUser } = useAuth();
+  const { users, isLoading: isUsersLoading } = useUsers();
   
   const user = useMemo(() => {
     if (studentId) {
-        return mockUsers.find(u => u.id === studentId) as Student | undefined;
+        return users.find(u => u.id === studentId) as Student | undefined;
     }
     return authUser as Student | null;
-  }, [studentId, authUser]);
+  }, [studentId, authUser, users]);
 
   const { scoreProgress, timePerQuestion } = useMemo(() => {
     if (!user || !attempts || attempts.length === 0) return { scoreProgress: null, timePerQuestion: [] };
@@ -90,6 +91,7 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
   }, [attempts, user]);
   
   const isOwnDashboard = !studentId || authUser?.id === studentId;
+  const isLoading = isAttemptsLoading || isUsersLoading;
 
   if (isLoading || !user) {
     return (

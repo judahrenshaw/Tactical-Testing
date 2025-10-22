@@ -27,23 +27,38 @@ import {
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/auth-context';
 import ClientOnly from '@/components/client-only';
-import { mockUsers } from '@/app/lib/mock-data';
 import type { Student, Educator } from '@/app/lib/types';
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useUsers } from '@/hooks/use-users';
+import { Skeleton } from '@/components/ui/skeleton';
 
 function MyStudentsPageContent() {
   const { user } = useAuth();
+  const { users, isLoading } = useUsers();
   const router = useRouter();
 
   const assignedStudents = useMemo(() => {
     if (!user || user.role !== 'Educator') return [];
     
-    const educator = mockUsers.find(u => u.id === user.id) as Educator | undefined;
-    if (!educator) return [];
+    const educator = user as Educator;
+    if (!educator.assignedStudentIds) return [];
 
-    return mockUsers.filter(u => u.role === 'Student' && educator.assignedStudentIds.includes(u.id)) as Student[];
-  }, [user]);
+    return users.filter(u => u.role === 'Student' && educator.assignedStudentIds.includes(u.id)) as Student[];
+  }, [user, users]);
+
+  if (isLoading) {
+    return (
+        <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+            <Card>
+                <CardHeader><CardTitle>Loading Students...</CardTitle></CardHeader>
+                <CardContent>
+                    <Skeleton className="h-48 w-full" />
+                </CardContent>
+            </Card>
+        </div>
+    );
+  }
 
   if (!user || user.role !== 'Educator') {
     return (
