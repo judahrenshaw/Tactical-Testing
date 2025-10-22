@@ -140,10 +140,12 @@ function UserDetailsDialog({
 
 function EditUserDialog({
     user,
+    authUser,
     open,
     onOpenChange,
   }: {
     user: User | null;
+    authUser: User | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
   }) {
@@ -205,7 +207,11 @@ function EditUserDialog({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="role">Role</Label>
-                <Select value={editedUser.role} onValueChange={(value: UserRole) => handleValueChange('role', value)}>
+                <Select
+                  value={editedUser.role}
+                  onValueChange={(value: UserRole) => handleValueChange('role', value)}
+                  disabled={authUser?.role !== 'Super Admin'}
+                >
                   <SelectTrigger id="role">
                     <SelectValue placeholder="Select a role" />
                   </SelectTrigger>
@@ -216,6 +222,9 @@ function EditUserDialog({
                     <SelectItem value="Super Admin">Super Admin</SelectItem>
                   </SelectContent>
                 </Select>
+                {authUser?.role !== 'Super Admin' && (
+                    <p className="text-xs text-muted-foreground">Only Super Admins can change user roles.</p>
+                )}
               </div>
   
               {editedUser.role === 'Student' && 'accommodations' in editedUser && (
@@ -403,8 +412,8 @@ export default function UsersPage() {
 }
 
 function UsersPageContent() {
-  const { user } = useAuth();
-  const availableTabs = TABS_CONFIG.filter(tab => user && tab.role.includes(user.role));
+  const { user: authUser } = useAuth();
+  const availableTabs = TABS_CONFIG.filter(tab => authUser && tab.role.includes(authUser.role));
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -457,7 +466,7 @@ function UsersPageContent() {
       </div>
 
       <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
-      <EditUserDialog user={selectedUser} open={isEditOpen} onOpenChange={setIsEditOpen} />
+      <EditUserDialog user={selectedUser} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} />
     </div>
   );
