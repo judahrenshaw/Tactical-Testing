@@ -4,12 +4,15 @@ import { cn } from '@/lib/utils';
 import type { AnswerAttempt, TestSection } from '@/app/lib/types';
 import { Button } from '@/components/ui/button';
 import { Minus, Circle } from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 interface QuestionControlsProps {
   section: TestSection;
   answer: AnswerAttempt;
   onAnswerChange: (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => void;
   questionNumber: number;
+  correctAnswer?: string;
+  onCorrectAnswer?: () => void;
 }
 
 const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount: number): string[] => {
@@ -20,13 +23,36 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
     return isOdd ? ['A', 'B', 'C', 'D'] : ['F', 'G', 'H', 'J'];
   };
 
-export default function QuestionControls({ section, answer, onAnswerChange, questionNumber }: QuestionControlsProps) {
+export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
   const { answerChoices } = section;
+  const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
 
-  const handleAnswerSelect = (selectedChoice: string) => {
+  useEffect(() => {
+    // Reset feedback when question changes
+    setFeedback(null);
+    setSelectedChoice(answer.selectedAnswer || null);
+  }, [questionNumber, answer.selectedAnswer]);
+
+
+  const handleAnswerSelect = (choice: string) => {
+    if (feedback === 'correct') return;
+
     onAnswerChange(questionNumber, {
-      selectedAnswer: answer.selectedAnswer === selectedChoice ? undefined : selectedChoice,
-    });
+        selectedAnswer: choice,
+      });
+    setSelectedChoice(choice);
+    
+    if(correctAnswer) {
+        if(choice === correctAnswer) {
+            setFeedback('correct');
+            if (onCorrectAnswer) {
+                onCorrectAnswer();
+            }
+        } else {
+            setFeedback('incorrect');
+        }
+    }
   };
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
@@ -46,6 +72,18 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, answerChoices.length);
+
+  const getButtonVariant = (choice: string) => {
+    if (feedback === 'incorrect') {
+      if (choice === correctAnswer) return 'success';
+      if (choice === selectedChoice) return 'destructive';
+    }
+    if (feedback === 'correct' && choice === correctAnswer) {
+      return 'success';
+    }
+    if (answer.selectedAnswer === choice) return 'secondary';
+    return 'outline';
+  }
 
   return (
     <div className="space-y-4">
@@ -75,13 +113,14 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         {choicesForQuestion.map((choice) => (
           <Button
             key={choice}
-            variant={answer.selectedAnswer === choice ? 'secondary' : 'outline'}
+            variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
               answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
+            disabled={feedback === 'incorrect'}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
@@ -91,6 +130,11 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         ))}
       </div>
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
+       {feedback === 'incorrect' && (
+         <div className="text-center text-sm text-destructive font-semibold">
+           Incorrect. The correct answer is highlighted in green.
+         </div>
+       )}
     </div>
   );
 }

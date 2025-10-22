@@ -1,3 +1,4 @@
+
 import type {
   Admin,
   Educator,
@@ -207,4 +208,11 @@ const MOCK_TEST_SECTIONS: Record<string, TestSection> = {
 
 export const getMockTestSection = (sectionName: string): TestSection => {
   return MOCK_TEST_SECTIONS[sectionName] || MOCK_TEST_SECTIONS['English'];
+};
+
+export const mockAnswerKeys: Record<string, string[]> = {
+    'test_1_English': Array.from({ length: 75 }, (_, i) => ['A', 'B', 'C', 'D'][i % 4]),
+    'test_1_Math': Array.from({ length: 60 }, (_, i) => ['A', 'B', 'C', 'D', 'E'][i % 5]),
+    'test_1_Reading': Array.from({ length: 40 }, (_, i) => ['A', 'B', 'C', 'D'][i % 4]),
+    'test_1_Science': Array.from({ length: 40 }, (_, i) => ['A', 'B', 'C', 'D'][i % 4]),
 };
