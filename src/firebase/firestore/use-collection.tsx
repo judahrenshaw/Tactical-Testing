@@ -68,6 +68,16 @@ export function useCollection<T = any>(
       setError(null);
       return;
     }
+    
+    // This logic extracts the path from either a ref or a query
+    const path: string =
+        memoizedTargetRefOrQuery.type === 'collection'
+        ? (memoizedTargetRefOrQuery as CollectionReference).path
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        : (memoizedTargetRefOrQuery as any)._query.path.canonicalString()
+
+    console.log(`[useCollection] Subscribing to path: ${path}`);
+
 
     setIsLoading(true);
     setError(null);
@@ -85,13 +95,6 @@ export function useCollection<T = any>(
         setIsLoading(false);
       },
       (error: FirestoreError) => {
-        // This logic extracts the path from either a ref or a query
-        const path: string =
-          memoizedTargetRefOrQuery.type === 'collection'
-            ? (memoizedTargetRefOrQuery as CollectionReference).path
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            : (memoizedTargetRefOrQuery as any)._query.path.canonicalString()
-
         const contextualError = new FirestorePermissionError({
           operation: 'list',
           path,
