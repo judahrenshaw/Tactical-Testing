@@ -511,26 +511,6 @@
         }
       },
       {
-        "path": "tests/{testId}/sections/{sectionId}",
-        "definition": {
-          "entityName": "TestSection",
-          "schema": {
-            "$ref": "#/backend/entities/TestSection"
-          },
-          "description": "Stores section definitions for each test. Accessible to Super Admins and Admins for management.",
-          "params": [
-            {
-              "name": "testId",
-              "description": "The unique identifier of the test."
-            },
-            {
-              "name": "sectionId",
-              "description": "The unique identifier of the section (e.g. 'English')."
-            }
-          ]
-        }
-      },
-      {
         "path": "users/{userId}/attempts/{studentAttemptId}",
         "definition": {
           "entityName": "StudentAttempt",
@@ -626,38 +606,6 @@
             {
               "name": "regradeLogId",
               "description": "The unique identifier of the regrade log entry."
-            }
-          ]
-        }
-      },
-      {
-        "path": "roles_super_admin/{userId}",
-        "definition": {
-          "entityName": "roles_super_admin",
-          "schema": {
-            "$ref": "#/backend/entities/User"
-          },
-          "description": "Documents in this collection indicate super admin privileges. Existence of the document is checked in security rules.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
-      },
-      {
-        "path": "roles_admin/{userId}",
-        "definition": {
-          "entityName": "roles_admin",
-          "schema": {
-            "$ref": "#/backend/entities/User"
-          },
-          "description": "Documents in this collection indicate admin privileges. Existence of the document is checked in security rules.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
             }
           ]
         }

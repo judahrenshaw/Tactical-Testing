@@ -4,8 +4,6 @@ import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { User as AppUser, UserRole } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
   signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
@@ -82,28 +80,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     if (needsWrite) {
         await setDoc(userDocRef, appUser, { merge: true });
     }
-
-    // Role management: Ensure correct role docs exist or are removed.
-    const isSuperAdmin = appUser.role === 'Super Admin';
-    const isAdmin = appUser.role === 'Admin';
     
-    const superAdminRoleRef = doc(firestore, 'roles_super_admin', appUser.id);
-    const adminRoleRef = doc(firestore, 'roles_admin', appUser.id);
-
-    // This logic ensures the role documents are consistent with the user's role property.
-    if (isSuperAdmin) {
-        await setDoc(superAdminRoleRef, { uid: appUser.id }, { merge: true });
-        await deleteDoc(adminRoleRef); // Not an admin if super admin
-    } else if (isAdmin) {
-        await setDoc(adminRoleRef, { uid: appUser.id }, { merge: true });
-        await deleteDoc(superAdminRoleRef); // Not a super admin if admin
-    } else {
-        // If neither, ensure both are deleted for this user
-        await deleteDoc(superAdminRoleRef);
-        await deleteDoc(adminRoleRef);
-    }
-
-
     return appUser;
 };
 
