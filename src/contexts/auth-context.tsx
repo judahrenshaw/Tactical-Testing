@@ -2,9 +2,10 @@
 import type { ReactNode } from 'react';
 import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { Student } from '@/app/lib/types';
-import { useUser } from '@/firebase'; // Using the real useUser hook
+import { useUser, useFirestore } from '@/firebase'; 
 import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
 import { useAuth as useFirebaseAuth } from '@/firebase';
+import { setDoc, doc } from 'firebase/firestore';
 
 export type UserRole = 'Super Admin' | 'Admin' | 'Educator' | 'Student';
 
@@ -52,14 +53,14 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<User, 'id' | 'email'>> = {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { user: firebaseUser, isUserLoading } = useUser();
   const auth = useFirebaseAuth();
+  const firestore = useFirestore();
   const [appUser, setAppUser] = useState<User | null>(null);
 
   useEffect(() => {
-    if (firebaseUser) {
+    if (firebaseUser && firestore) {
       const emailName = firebaseUser.email?.split('@')[0] || '';
       let role: UserRole = 'Student'; // Default role
 
-      // This logic maps the email prefix back to a valid UserRole
       const roleKeys = Object.keys(MOCK_USER_PROFILES) as UserRole[];
       const foundRole = roleKeys.find(r => r.replace(/\s/g, '').toLowerCase() === emailName.toLowerCase());
       
@@ -69,18 +70,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       const profile = MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student'];
 
-      setAppUser({
+      const userToSet: User = {
         ...profile,
         id: firebaseUser.uid,
         email: firebaseUser.email!,
-      });
+      };
+
+      setAppUser(userToSet);
+
+      // Ensure role document exists in Firestore for admins
+      if (role === 'Admin' || role === 'Super Admin') {
+        const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
+        const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
+        // Non-blocking write to create/confirm role document
+        setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+      }
+
     } else {
       setAppUser(null);
     }
-  }, [firebaseUser]);
+  }, [firebaseUser, firestore]);
   
   const login = (role: UserRole) => {
-    // We'll use a mock email to simulate different users
     const mockEmail = `${role.replace(/\s/g, '')}@example.com`;
     initiateEmailSignIn(auth, mockEmail, 'password');
   };
