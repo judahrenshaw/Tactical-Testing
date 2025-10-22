@@ -36,7 +36,7 @@ export default function RootLayout({
           'min-h-screen bg-background font-body antialiased'
         )}
       >
-        <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6" strategy="afterInteractive" />
+        <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="afterInteractive" />
         <FirebaseClientProvider>
           <AuthProvider>
             <TestAttemptsProvider>
