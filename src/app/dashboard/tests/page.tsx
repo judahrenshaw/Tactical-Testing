@@ -111,7 +111,7 @@ function ImportTestDialog({
         onImport(newTests);
         toast({
           title: 'Import Successful',
-          description: `${newTests.length} test(s) have been imported.`,
+          description: `${newTests.length} test row(s) have been processed.`,
         });
         onOpenChange(false);
         setFile(null);
@@ -173,7 +173,33 @@ export default function TestsPage() {
   const [mockTests, setMockTests] = useState<Test[]>(defaultMockTests);
 
   const handleImportTests = (newTests: Test[]) => {
-    setMockTests((prevTests) => [...prevTests, ...newTests]);
+    setMockTests(prevTests => {
+      const updatedTests = [...prevTests];
+      
+      newTests.forEach(newTest => {
+        const existingTestIndex = updatedTests.findIndex(
+          (t) => t.title === newTest.title
+        );
+
+        if (existingTestIndex > -1) {
+          // Merge sections into the existing test
+          const existingTest = updatedTests[existingTestIndex];
+          const combinedSections = new Set([...existingTest.sections, ...newTest.sections]);
+          updatedTests[existingTestIndex] = {
+            ...existingTest,
+            sections: Array.from(combinedSections),
+            // Optionally update other fields like version or importedAt
+            version: newTest.version,
+            importedAt: new Date().toISOString(),
+          };
+        } else {
+          // Add as a new test if title doesn't exist
+          updatedTests.push(newTest);
+        }
+      });
+
+      return updatedTests;
+    });
   };
 
   return (
