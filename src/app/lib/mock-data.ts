@@ -5,7 +5,8 @@ import type {
   Test,
   User,
   ScoreProgressData,
-  StudentAnalytics
+  StudentAnalytics,
+  TestSection,
 } from './types';
 
 export const mockStudents: Student[] = [
@@ -174,4 +175,36 @@ export const studentAnalyticsData: StudentAnalytics = {
         { "section": "Reading", "attemptId": "ATT_R004", "idealSec": 52.5, "avgSec": 55.0 },
         { "section": "Science", "attemptId": "ATT_S004", "idealSec": 52.5, "avgSec": 62.0 }
     ]
+};
+
+const MOCK_TEST_SECTIONS: Record<string, TestSection> = {
+  English: {
+    name: 'English',
+    questionCount: 75,
+    answerChoices: ['A', 'B', 'C', 'D'],
+  },
+  Math: {
+    name: 'Math',
+    questionCount: 60,
+    answerChoices: ['A', 'B', 'C', 'D', 'E'],
+  },
+  Reading: {
+    name: 'Reading',
+    questionCount: 40,
+    answerChoices: ['A', 'B', 'C', 'D'],
+  },
+  Science: {
+    name: 'Science',
+    questionCount: 40,
+    answerChoices: ['A', 'B', 'C', 'D'],
+  },
+  Writing: {
+    name: 'Writing',
+    questionCount: 1, // Essay
+    answerChoices: [],
+  },
+};
+
+export const getMockTestSection = (sectionName: string): TestSection => {
+  return MOCK_TEST_SECTIONS[sectionName] || MOCK_TEST_SECTIONS['English'];
 };

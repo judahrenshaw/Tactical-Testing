@@ -62,3 +62,26 @@ export interface StudentAnalytics {
     studentId: string;
     timePerQuestion: TimePerQuestionData[];
 }
+
+
+export interface TestSection {
+    name: string;
+    questionCount: number;
+    answerChoices: string[];
+}
+
+export interface AnswerAttempt {
+    questionNumber: number;
+    selectedAnswer?: string;
+    crossedOutAnswers: string[];
+    isDit: boolean; // Flag for review
+    isDash: boolean; // Guessed
+    timeSpent: number; // in seconds
+}
+
+export interface TestSummaryData {
+    test: Test;
+    sectionName: string;
+    answers: AnswerAttempt[];
+    totalTime: number;
+}
