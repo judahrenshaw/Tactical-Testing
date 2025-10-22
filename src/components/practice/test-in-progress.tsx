@@ -197,7 +197,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
                     <p className="text-sm text-muted-foreground">Question</p>
                     <p className="text-4xl font-bold">{currentQuestion}</p>
                 </div>
-                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion}>
+                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion || !currentAnswer?.selectedAnswer}>
                     Next <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
             </div>
