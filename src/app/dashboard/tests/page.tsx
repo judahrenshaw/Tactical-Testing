@@ -26,7 +26,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
-import { mockTests as defaultMockTests } from '@/app/lib/mock-data';
+import { mockTests as defaultMockTests, mockAnswerKeys } from '@/app/lib/mock-data';
 import type { Test } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -62,49 +62,90 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): Omit<Test, 'id'>[] => {
-    const result: Omit<Test, 'id'>[] = [];
+  const parseCSV = (csvText: string): Test[] => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return [];
 
-    // Remove BOM and trim whitespace, then map headers case-insensitively
-    const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim().toLowerCase());
+    const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
     const headerMap = {
-        title: headers.indexOf('title'),
-        testNumber: headers.indexOf('testnumber'),
-        bookId: headers.indexOf('bookid'),
+        bookId: headers.indexOf('book_id'),
+        testNumber: headers.indexOf('test_number'),
         version: headers.indexOf('version'),
-        sections: headers.indexOf('sections'),
+        section: headers.indexOf('section'),
+        rowType: headers.indexOf('row_type'),
+        label: headers.indexOf('label'),
     };
-
-    if (headerMap.bookId === -1) {
-      console.error("CSV must contain a 'bookId' header.");
-      return [];
-    }
     
+    if (headerMap.bookId === -1 || headerMap.testNumber === -1 || headerMap.section === -1) {
+        toast({
+            variant: 'destructive',
+            title: 'Import Failed',
+            description: "CSV must contain 'book_id', 'test_number', and 'section' headers.",
+        });
+        return [];
+    }
+
+    const testDataMap: Record<string, { test: Omit<Test, 'id' | 'title'>, answers: Record<string, string[]> }> = {};
+
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
         const data = line.split(',').map(d => d.trim());
         
         const bookId = data[headerMap.bookId];
-        if (!bookId) continue;
+        const testNumberStr = data[headerMap.testNumber];
+        const sectionName = data[headerMap.section];
+        
+        if (!bookId || !testNumberStr || !sectionName) continue;
 
-        const parsedTestNumber = parseInt(data[headerMap.testNumber], 10);
-        const sectionsRaw = data[headerMap.sections] || '';
+        const testNumber = parseInt(testNumberStr, 10);
+        const version = data[headerMap.version] || '0.0.1';
+        const rowType = data[headerMap.rowType];
+        
+        const mapKey = `${bookId}_${testNumber}`;
 
-        const newTest: Omit<Test, 'id'> = {
-            title: data[headerMap.title] || '',
-            testNumber: isNaN(parsedTestNumber) ? 0 : parsedTestNumber,
-            bookId: bookId,
-            version: data[headerMap.version] || '0.0.0',
-            sections: sectionsRaw ? sectionsRaw.split(';').map((s: string) => s.trim()) : [],
-            importedBy: user?.id || 'unknown',
-            importedAt: new Date().toISOString(),
-        };
-        result.push(newTest);
+        if (!testDataMap[mapKey]) {
+            testDataMap[mapKey] = {
+                test: {
+                    bookId,
+                    testNumber,
+                    version,
+                    sections: [],
+                    importedBy: user?.id || 'unknown',
+                    importedAt: new Date().toISOString(),
+                },
+                answers: {}
+            };
+        }
+
+        if (!testDataMap[mapKey].test.sections.includes(sectionName)) {
+            testDataMap[mapKey].test.sections.push(sectionName);
+        }
+        
+        if (rowType === 'ANSWER') {
+            const answerLabel = data[headerMap.label];
+            const answerKeyForSection = `${bookId}_${testNumber}_${sectionName}`;
+            if (!testDataMap[mapKey].answers[answerKeyForSection]) {
+                testDataMap[mapKey].answers[answerKeyForSection] = [];
+            }
+            testDataMap[mapKey].answers[answerKeyForSection].push(answerLabel);
+        }
     }
-    return result;
+
+    Object.values(testDataMap).forEach(data => {
+        Object.entries(data.answers).forEach(([key, value]) => {
+            const compositeKey = key.replace(`${data.test.bookId}_${data.test.testNumber}_`, `test_${data.test.testNumber}_`);
+            // This is a mock update. In a real scenario, you'd send this to a backend.
+            console.log(`Updating answer key for ${compositeKey} with`, value);
+            // mockAnswerKeys[compositeKey] = value;
+        });
+    });
+
+    return Object.values(testDataMap).map(data => ({
+        ...data.test,
+        id: `test_${data.test.bookId}_${data.test.testNumber}`,
+        title: `Imported - ${data.test.bookId}`,
+    }));
   };
 
   const handleImport = () => {
@@ -123,20 +164,24 @@ function ImportTestDialog({
       try {
         const text = e.target?.result as string;
         const newTestsData = parseCSV(text);
+
         if (newTestsData.length > 0) {
-            onImport(newTestsData.map(testData => ({ ...testData, id: `test_${Date.now()}_${Math.random()}` })));
+            onImport(newTestsData);
             toast({
               title: 'Import Successful',
-              description: `${newTestsData.length} test row(s) have been processed.`,
+              description: `${newTestsData.length} test book(s) have been processed.`,
             });
             onOpenChange(false);
             setFile(null);
         } else {
-            toast({
-                variant: 'destructive',
-                title: 'Import Failed',
-                description: 'No valid test data could be parsed from the file. Please ensure the CSV has a `bookId` header and at least one data row.',
-              });
+             // parseCSV will show its own error toast if headers are missing
+             if (!toast.toasts.some(t => t.variant === 'destructive')) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Import Failed',
+                    description: 'No valid test data could be parsed from the file.',
+                });
+            }
         }
       } catch (error) {
         console.error('Failed to parse CSV:', error);
@@ -166,9 +211,7 @@ function ImportTestDialog({
         <DialogHeader>
           <DialogTitle>Import New Test</DialogTitle>
           <DialogDescription>
-            Upload a CSV file to add new tests to the platform. The CSV must
-            contain headers: title, testNumber, bookId, version, sections (use
-            semicolons to separate multiple sections).
+            Upload a CSV file to add or update test sections, answer keys, and scoring scales.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
@@ -195,36 +238,35 @@ export default function TestsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [mockTests, setMockTests] = useState<Test[]>(defaultMockTests);
 
-  const handleImportTests = (newTests: Test[]) => {
+  const handleImportTests = (newOrUpdatedTests: Test[]) => {
     setMockTests(prevTests => {
-      const updatedTests = [...prevTests];
-      
-      newTests.forEach(newTest => {
-        const existingTestIndex = updatedTests.findIndex(
-          (t) => t.bookId === newTest.bookId
-        );
-
-        if (existingTestIndex > -1) {
-          // Merge sections and update details of the existing test
-          const existingTest = updatedTests[existingTestIndex];
-          const combinedSections = new Set([...existingTest.sections, ...newTest.sections]);
-          
-          updatedTests[existingTestIndex] = {
-            ...existingTest,
-            title: newTest.title || existingTest.title,
-            testNumber: newTest.testNumber || existingTest.testNumber,
-            version: newTest.version || existingTest.version,
-            sections: Array.from(combinedSections),
-            importedBy: newTest.importedBy,
-            importedAt: newTest.importedAt,
-          };
-        } else {
-          // Add as a new test if bookId doesn't exist
-          updatedTests.push(newTest);
-        }
-      });
-
-      return updatedTests;
+        const updatedTests = [...prevTests];
+        
+        newOrUpdatedTests.forEach(newTest => {
+            const existingTestIndex = updatedTests.findIndex(
+              (t) => t.bookId === newTest.bookId && t.testNumber === newTest.testNumber
+            );
+    
+            if (existingTestIndex > -1) {
+              // Merge sections and update details of the existing test
+              const existingTest = updatedTests[existingTestIndex];
+              const combinedSections = new Set([...existingTest.sections, ...newTest.sections]);
+              
+              updatedTests[existingTestIndex] = {
+                ...existingTest,
+                title: newTest.title || existingTest.title,
+                version: newTest.version || existingTest.version,
+                sections: Array.from(combinedSections),
+                importedBy: newTest.importedBy,
+                importedAt: newTest.importedAt,
+              };
+            } else {
+              // Add as a new test if it doesn't exist
+              updatedTests.push(newTest);
+            }
+        });
+  
+        return updatedTests;
     });
   };
 
