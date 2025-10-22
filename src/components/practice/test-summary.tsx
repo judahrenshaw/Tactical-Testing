@@ -10,7 +10,7 @@ import {
   CardFooter,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Check, Clock, Edit, Flag, Minus, X } from 'lucide-react';
+import { Check, Clock, Edit, Circle, Minus, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { ScrollArea } from '../ui/scroll-area';
 
@@ -56,7 +56,7 @@ export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) 
                 <h3 className="text-sm font-medium text-muted-foreground">Flagged</h3>
                 <div className="flex items-center justify-center gap-4 mt-1">
                     <div className="flex items-center gap-1">
-                        <Flag className="h-4 w-4" />
+                        <Circle className="h-4 w-4" />
                         <span className="font-bold text-lg">{totalDit}</span>
                     </div>
                      <div className="flex items-center gap-1">
@@ -77,8 +77,8 @@ export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) 
                                 <div className="flex items-center gap-2">
                                    <span className="font-bold">Q{ans.questionNumber}</span>
                                    <div className="flex items-center gap-2 text-muted-foreground">
-                                    {ans.isDit && <Flag className="h-4 w-4" title="Flagged for review"/>}
-                                    {ans.isDash && <Minus className="h-4 w-4" title="Marked as guess"/>}
+                                    {ans.isDit && <Circle className="h-4 w-4" title="DIT - Flagged for review"/>}
+                                    {ans.isDash && <Minus className="h-4 w-4" title="DASH - Marked as guess"/>}
                                    </div>
                                 </div>
                                 <div className="flex items-center gap-4">

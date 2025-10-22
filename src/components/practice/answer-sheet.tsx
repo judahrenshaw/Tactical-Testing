@@ -39,7 +39,7 @@ export default function AnswerGrid({
             >
                 <div className="flex flex-col items-center">
                     <span className="font-bold">{qNum}</span>
-                    <div className="flex items-center gap-1 text-xs">
+                    <div className="flex items-center gap-1 text-xs h-3">
                         {answer.isDit && <Circle className="h-2 w-2 fill-current" />}
                         {answer.isDash && <Minus className="h-2 w-2" />}
                     </div>
