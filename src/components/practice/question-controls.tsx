@@ -46,11 +46,10 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const handleAnswerSelect = (choice: string) => {
     if (feedback !== null) return;
 
-    const newSelectedAnswer = localAnswer.selectedAnswer === choice ? undefined : choice;
-    
+    const newSelectedAnswer = choice;
     handleStateChange({ selectedAnswer: newSelectedAnswer });
     
-    if(isInstaGrade && newSelectedAnswer) {
+    if(isInstaGrade) {
         if(newSelectedAnswer === correctAnswer) {
             setFeedback('correct');
             if (onCorrectAnswer) {
@@ -59,8 +58,6 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         } else {
             setFeedback('incorrect');
         }
-    } else {
-        setFeedback(null);
     }
   };
 
@@ -85,7 +82,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    if (!isInstaGrade || feedback === null) {
+    if (feedback === null) {
         return localAnswer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
     if (choice === correctAnswer) return 'success';
@@ -103,6 +100,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDit}
             aria-pressed={localAnswer.isDit}
             className="w-24"
+            disabled={feedback !== null}
         >
             <Circle className={cn("h-5 w-5 mr-2", localAnswer.isDit ? "fill-current" : "")} />
             DIT
@@ -113,6 +111,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDash}
             aria-pressed={localAnswer.isDash}
             className="w-24"
+            disabled={feedback !== null}
         >
             <Minus className="h-5 w-5 mr-2" />
             DASH
