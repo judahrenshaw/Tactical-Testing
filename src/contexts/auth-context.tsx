@@ -61,37 +61,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [appUser, setAppUser] = useState<User | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const promoteToSuperAdmin = useCallback(async (userToPromote: FirebaseUser, db: Firestore) => {
-    const userDocRef = doc(db, 'users', userToPromote.uid);
-    const roleDocRef = doc(db, 'roles_super_admin', userToPromote.uid);
-
-    await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
-    await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-
-    // Re-fetch the document to get the updated data
-    const updatedUserDoc = await getDoc(userDocRef);
-    if (updatedUserDoc.exists()) {
-        setAppUser(updatedUserDoc.data() as User);
-    }
-  }, []);
 
   useEffect(() => {
     const syncUser = async () => {
       if (firebaseUser && firestore) {
         setIsLoggingIn(true);
-        
-        // --- Special Super Admin Promotion Logic ---
-        if (firebaseUser.email === 'judahrenshawoup@gmail.com') {
-          const userDocRef = doc(firestore, 'users', firebaseUser.uid);
-          const userDoc = await getDoc(userDocRef);
-          if (userDoc.exists() && userDoc.data().role !== 'Super Admin') {
-            await promoteToSuperAdmin(firebaseUser, firestore);
-            setIsLoggingIn(false);
-            return; // Stop further execution, promotion logic has set the user
-          }
-        }
-        // --- End Special Logic ---
-
         const userDocRef = doc(firestore, 'users', firebaseUser.uid);
         const userDoc = await getDoc(userDocRef);
 
@@ -99,22 +73,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAppUser(userDoc.data() as User);
         } else if (auth.currentUser) {
             // This case handles a new Google Sign-in where the user doc doesn't exist yet.
-            const role = firebaseUser.email === 'judahrenshawoup@gmail.com' ? 'Super Admin' : 'Student';
             const newUser: User = {
                 id: firebaseUser.uid,
                 name: firebaseUser.displayName || 'New User',
                 email: firebaseUser.email!,
-                role: role,
+                role: 'Student', // Default new users to Student role
                 avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+                accommodations: { timeMultiplier: 1.0, optionalScience: false, optionalWriting: false },
             };
-            if (role === 'Student') {
-                newUser.accommodations = { timeMultiplier: 1.0, optionalScience: false, optionalWriting: false };
-            }
             await setDoc(userDocRef, newUser);
-            if (role === 'Super Admin') {
-                const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
-                await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-            }
             setAppUser(newUser);
         }
         setIsLoggingIn(false);
@@ -124,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     syncUser();
-  }, [firebaseUser, firestore, auth, promoteToSuperAdmin]);
+  }, [firebaseUser, firestore, auth]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
