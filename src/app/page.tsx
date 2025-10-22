@@ -45,7 +45,7 @@ export default function LoginPage() {
     router.push('/dashboard');
   };
 
-  if (isAuthLoading) {
+  if (isAuthLoading && !isAuthenticated) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
             <p>Loading...</p>

@@ -27,19 +27,27 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<Error | null>(null);
 
+    const isMockUser = authUser?.id === 'mock-user';
+
     const usersCollectionRef = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !authUser || isMockUser) return null;
         // Admins and Super Admins fetch everyone
         if (authUser?.role === 'Admin' || authUser?.role === 'Super Admin') {
             return collection(firestore, 'users');
         }
         // Educators do not fetch everyone here.
         return null; 
-    }, [firestore, authUser?.role]);
+    }, [firestore, authUser, isMockUser]);
 
     const { data: allUsers, isLoading: isAdminLoading, error: adminError } = useCollection<User>(usersCollectionRef);
 
     useEffect(() => {
+        if (isMockUser) {
+            setUsers(authUser ? [authUser] : []);
+            setIsLoading(false);
+            return;
+        }
+
         const fetchEducatorData = async () => {
             if (!firestore || !authUser || authUser.role !== 'Educator') {
                 return;
@@ -101,12 +109,12 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             setIsLoading(false);
         }
 
-    }, [authUser, allUsers, isAdminLoading, adminError, isAuthLoading, firestore]);
+    }, [authUser, allUsers, isAdminLoading, adminError, isAuthLoading, firestore, isMockUser]);
 
 
     const addUser = (newUser: Partial<User>) => {
-        if (!firestore || !authUser || !newUser.id) {
-            console.error("Firestore not available, user not authenticated, or user ID is missing");
+        if (!firestore || !authUser || isMockUser || !newUser.id) {
+            console.error("Firestore not available, user not authenticated, is a mock user, or user ID is missing");
             return;
         }
         
@@ -122,8 +130,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     };
 
     const updateUser = (updatedUser: User) => {
-        if (!firestore || !authUser) {
-          console.error("Firestore not available or user not authenticated");
+        if (!firestore || !authUser || isMockUser) {
+          console.error("Firestore not available, user not authenticated, or is a mock user");
           return;
         }
         const userRef = doc(firestore, 'users', updatedUser.id);
@@ -138,8 +146,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
       };
     
       const deleteUser = (userId: string) => {
-        if (!firestore || !authUser) {
-          console.error("Firestore not available or user not authenticated");
+        if (!firestore || !authUser || isMockUser) {
+          console.error("Firestore not available, user not authenticated, or is a mock user");
           return;
         }
         const userRef = doc(firestore, 'users', userId);
@@ -159,7 +167,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         addUser,
         updateUser,
         deleteUser,
-    }), [users, isLoading, error, addUser, updateUser, deleteUser]);
+    }), [users, isLoading, error]);
 
     return (
         <UsersContext.Provider value={contextValue}>

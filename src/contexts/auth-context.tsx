@@ -134,6 +134,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isProcessingLogin, setIsProcessingLogin] = useState(false);
 
   useEffect(() => {
+    // Do not sync if the current app user is a mock user
+    if (appUser?.id === 'mock-user') return;
+
     const syncUser = async () => {
       // If firebase auth is still loading, or we don't have our services, wait.
       if (isFirebaseUserLoading || !firestore || !auth) {
@@ -141,8 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       
       if (firebaseUser) {
-        // If we already have an appUser and the UID matches, no need to re-sync unless it's a mock user
-        if(appUser && appUser.id === firebaseUser.uid && appUser.id !== 'mock-user') return;
+        // If we already have an appUser and the UID matches, no need to re-sync
+        if(appUser && appUser.id === firebaseUser.uid) return;
         
         setIsProcessingLogin(true);
         try {
@@ -213,14 +216,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   
   const logout = () => {
-    // If the user is a mock user, just clear the state.
-    if(appUser?.id === 'mock-user'){
-      setAppUser(null);
-      return;
-    }
-
-    // Otherwise, sign out from firebase
-    if (auth) {
+    // If the user is a mock user or a real user, just clear the state.
+    // The underlying Firebase user will be signed out if they were logged in.
+    if (auth.currentUser) {
         auth.signOut();
     }
     setAppUser(null);
