@@ -18,17 +18,20 @@ interface QuestionControlsProps {
 const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount: number): string[] => {
     const isOdd = questionNumber % 2 !== 0;
     if (sectionChoicesCount === 5) {
+      // For Math section
       return isOdd ? ['A', 'B', 'C', 'D', 'E'] : ['F', 'G', 'H', 'J', 'K'];
     }
+    // For English, Reading, Science sections
     return isOdd ? ['A', 'B', 'C', 'D'] : ['F', 'G', 'H', 'J'];
   };
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
-  const [selectedChoice, setSelectedChoice] = useState<string | undefined>(answer.selectedAnswer);
+  const [selectedChoice, setSelectedChoice] = useState<string | undefined>(undefined);
 
   const isInstaGrade = !!correctAnswer;
 
+  // This effect resets the state ONLY when the question number changes.
   useEffect(() => {
     setFeedback(null);
     setSelectedChoice(answer.selectedAnswer);
@@ -36,17 +39,18 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
 
   const handleAnswerSelect = (choice: string) => {
+    // Don't allow changes if the correct answer has already been selected and acknowledged.
     if (isInstaGrade && feedback === 'correct') return;
 
     const newSelectedAnswer = selectedChoice === choice ? undefined : choice;
+    setSelectedChoice(newSelectedAnswer); // Update local state immediately for responsiveness.
     
-    // Update the parent component's state
+    // Update the parent component's state.
     onAnswerChange(questionNumber, {
         selectedAnswer: newSelectedAnswer,
     });
-    // Update the local state to show the selection immediately
-    setSelectedChoice(newSelectedAnswer);
     
+    // Provide instant feedback if in Insta-Grade mode.
     if(isInstaGrade && newSelectedAnswer) {
         if(newSelectedAnswer === correctAnswer) {
             setFeedback('correct');
@@ -57,6 +61,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             setFeedback('incorrect');
         }
     } else {
+        // If the answer is deselected, clear feedback.
         setFeedback(null);
     }
   };
@@ -86,14 +91,9 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         return selectedChoice === choice ? 'secondary' : 'outline';
     }
 
-    if (feedback === 'correct') {
-        return choice === correctAnswer ? 'success' : 'outline';
-    }
-
-    if (feedback === 'incorrect') {
-      if (choice === correctAnswer) return 'success';
-      if (choice === selectedChoice) return 'destructive';
-    }
+    // When feedback is active
+    if (choice === correctAnswer) return 'success';
+    if (choice === selectedChoice) return 'destructive';
     
     return 'outline';
   }
@@ -143,15 +143,13 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         ))}
       </div>
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
-       {feedback === 'incorrect' && (
-         <div className="text-center text-sm font-semibold text-destructive h-5">
-         </div>
-       )}
        {feedback === 'correct' && (
          <div className="text-center text-sm text-green-600 font-semibold h-5">
            Correct!
          </div>
        )}
+       {/* Empty div to prevent layout shift when no feedback is shown */}
+       {!feedback && <div className="h-5" />}
     </div>
   );
 }
