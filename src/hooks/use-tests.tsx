@@ -32,8 +32,8 @@ export function useTests() {
             operation: 'write', // 'create' or 'update'
             requestResourceData: test
         });
+        // Emit the contextual error to be caught by the global error listener.
         errorEmitter.emit('permission-error', contextualError);
-        console.error("Error writing test to Firestore, context emitted:", e);
       });
     });
   };
