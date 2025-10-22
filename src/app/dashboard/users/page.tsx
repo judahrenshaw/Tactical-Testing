@@ -69,6 +69,7 @@ import { MultiSelect, OptionType } from '@/components/ui/multi-select';
 import { useUsers, UsersProvider } from '@/hooks/use-users';
 import { Skeleton } from '@/components/ui/skeleton';
 import React from 'react';
+import { cn } from '@/lib/utils';
 
 const DEFAULT_STUDENT_ACCOMMODATIONS = {
   timeMultiplier: 1,
@@ -93,7 +94,10 @@ function AddUserDialog({
   
     React.useEffect(() => {
         if(open) {
-            const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { role: userType };
+            const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { 
+                role: userType,
+                status: 'pre-registered', // Set status on creation
+            };
             if (userType === 'Student') {
                 initialUserState.accommodations = { ...DEFAULT_STUDENT_ACCOMMODATIONS };
             }
@@ -253,6 +257,10 @@ function UserDetailsDialog({
               <p className="text-sm font-medium">Role</p>
               <p>{user.role}</p>
             </div>
+             <div>
+              <p className="text-sm font-medium">Status</p>
+              <p className="capitalize">{user.status}</p>
+            </div>
             {'accommodations' in user && user.accommodations && (
               <>
                 <div>
@@ -317,6 +325,7 @@ function EditUserDialog({
   
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      if (!editedUser) return;
       onUpdateUser(editedUser);
       toast({
         title: 'User Updated',
@@ -549,44 +558,58 @@ function UserTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {users.map((user) => (
-            <TableRow key={user.id} onClick={() => onViewDetails(user)} className="cursor-pointer">
-              <TableCell>
-                <div className="flex items-center gap-3">
-                  <Avatar>
-                    <AvatarImage src={user.avatar} alt={user.name} />
-                    <AvatarFallback>
-                      {user.name.charAt(0).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="font-medium">{user.name}</span>
-                </div>
-              </TableCell>
-              <TableCell>
-                <Badge variant={user.role === 'Super Admin' ? 'default' : 'secondary'}>
-                    {user.role}
-                </Badge>
-              </TableCell>
-              <TableCell>
-                {user.email}
-              </TableCell>
-              <TableCell onClick={(e) => e.stopPropagation()}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button aria-haspopup="true" size="icon" variant="ghost">
-                      <MoreHorizontal className="h-4 w-4" />
-                      <span className="sr-only">Toggle menu</span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => onEdit(user)}>Edit</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onViewDetails(user)}>View Details</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onDelete(user)} className="text-destructive focus:text-destructive focus:bg-destructive/10">Delete</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </TableCell>
-            </TableRow>
-          ))}
+          {users.map((user) => {
+            const isPending = user.status === 'pre-registered';
+            return (
+                <TableRow 
+                    key={user.id} 
+                    onClick={() => onViewDetails(user)} 
+                    className={cn(
+                        "cursor-pointer",
+                        isPending && "text-muted-foreground opacity-70"
+                    )}
+                >
+                <TableCell>
+                    <div className="flex items-center gap-3">
+                    <Avatar>
+                        {user.avatar && <AvatarImage src={user.avatar} alt={user.name} />}
+                        <AvatarFallback>
+                        {user.name ? user.name.charAt(0).toUpperCase() : '?'}
+                        </AvatarFallback>
+                    </Avatar>
+                    <span className="font-medium">{user.name}</span>
+                    </div>
+                </TableCell>
+                <TableCell>
+                    {isPending ? (
+                        <Badge variant="outline">Pending</Badge>
+                    ) : (
+                        <Badge variant={user.role === 'Super Admin' ? 'default' : 'secondary'}>
+                            {user.role}
+                        </Badge>
+                    )}
+                </TableCell>
+                <TableCell>
+                    {user.email}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button aria-haspopup="true" size="icon" variant="ghost">
+                        <MoreHorizontal className="h-4 w-4" />
+                        <span className="sr-only">Toggle menu</span>
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onEdit(user)}>Edit</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onViewDetails(user)}>View Details</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onDelete(user)} className="text-destructive focus:text-destructive focus:bg-destructive/10">Delete</DropdownMenuItem>
+                    </DropdownMenuContent>
+                    </DropdownMenu>
+                </TableCell>
+                </TableRow>
+            )
+          })}
         </TableBody>
       </Table>
     </div>
@@ -634,14 +657,17 @@ function UsersPageContent() {
   }
 
   const handleAddUser = (user: Partial<User>) => {
+    if(!authUser) return;
     addUser(user);
   }
 
   const handleUpdateUser = (updatedUser: User) => {
+    if(!authUser) return;
     updateUser(updatedUser);
   }
 
   const handleDeleteUser = (userId: string) => {
+    if(!authUser) return;
     deleteUser(userId);
   }
 

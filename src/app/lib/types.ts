@@ -6,6 +6,7 @@ export interface BaseUser {
   email: string;
   role: UserRole;
   avatar: string;
+  status: 'pre-registered' | 'active';
 }
 
 export interface Student extends BaseUser {
