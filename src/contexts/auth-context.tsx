@@ -1,13 +1,13 @@
 'use client';
 import type { ReactNode } from 'react';
 import { createContext, useContext, useState, useMemo, useEffect } from 'react';
-import type { Student } from '@/app/lib/types';
-import { useUser, useFirestore } from '@/firebase'; 
-import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
-import { useAuth as useFirebaseAuth } from '@/firebase';
+import type { User as AppUserType, UserRole } from '@/app/lib/types';
+import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+} from 'firebase/auth';
 import { setDoc, doc } from 'firebase/firestore';
-
-export type UserRole = 'Super Admin' | 'Admin' | 'Educator' | 'Student';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
 export type User = {
@@ -27,7 +27,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   user: User | null;
   isAuthLoading: boolean;
-  login: (role: UserRole) => void;
+  login: (role: UserRole) => Promise<void>;
   logout: () => void;
 }
 
@@ -51,10 +51,11 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<User, 'id' | 'email'>> = {
 
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { user: firebaseUser, isUserLoading } = useUser();
+  const { user: firebaseUser, isUserLoading } = useFirebaseUser();
   const auth = useFirebaseAuth();
   const firestore = useFirestore();
   const [appUser, setAppUser] = useState<User | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false); // New state to manage login process
 
   useEffect(() => {
     if (firebaseUser && firestore) {
@@ -78,36 +79,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAppUser(userToSet);
 
-      // Ensure role document exists in Firestore for admins
-      if (role === 'Admin' || role === 'Super Admin') {
-        const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
-        const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
-        // Non-blocking write to create/confirm role document
-        setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-      }
-
     } else {
       setAppUser(null);
     }
   }, [firebaseUser, firestore]);
   
-  const login = (role: UserRole) => {
-    const mockEmail = `${role.replace(/\s/g, '')}@example.com`;
-    initiateEmailSignIn(auth, mockEmail, 'password');
+  const login = async (role: UserRole) => {
+    if (!auth || !firestore) return;
+    setIsLoggingIn(true);
+
+    const email = `${role.replace(/\s/g, '')}@example.com`;
+    const password = 'password';
+
+    try {
+        const userCredential = await signInWithEmailAndPassword(auth, email, password);
+        
+        // After successful sign-in, ensure the role document exists
+        if (role === 'Admin' || role === 'Super Admin') {
+            const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
+            const roleDocRef = doc(firestore, roleCollection, userCredential.user.uid);
+            await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+        }
+    } catch (error: any) {
+        if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                
+                // After successful sign-up, ensure the role document exists
+                if (role === 'Admin' || role === 'Super Admin') {
+                    const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
+                    const roleDocRef = doc(firestore, roleCollection, userCredential.user.uid);
+                    await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+                }
+            } catch (creationError) {
+                console.error("Failed to create user for demo login:", creationError);
+            }
+        } else {
+            console.error("Sign-in error:", error);
+        }
+    } finally {
+        setIsLoggingIn(false);
+    }
   };
   
   const logout = () => {
-    auth.signOut();
+    if (auth) {
+        auth.signOut();
+    }
     setAppUser(null);
   };
 
   const contextValue = useMemo(() => ({
     isAuthenticated: !!appUser,
     user: appUser,
-    isAuthLoading: isUserLoading,
+    isAuthLoading: isUserLoading || isLoggingIn,
     login,
     logout,
-  }), [appUser, isUserLoading, auth]);
+  }), [appUser, isUserLoading, isLoggingIn, auth]);
 
   return (
     <AuthContext.Provider value={contextValue}>
