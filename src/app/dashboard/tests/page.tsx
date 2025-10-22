@@ -68,26 +68,31 @@ function ImportTestDialog({
     const tests: Test[] = [];
 
     for (let i = 1; i < lines.length; i++) {
-      if (!lines[i]) continue; // Skip empty lines
-      const data = lines[i].split(',').map(d => d.trim());
-      const testData: any = {};
-      headers.forEach((header, index) => {
-        testData[header] = data[index];
-      });
+        const line = lines[i].trim();
+        if (!line) continue; // Skip empty or whitespace-only lines
 
-      const parsedTestNumber = parseInt(testData.testNumber, 10);
+        const data = line.split(',').map(d => d.trim());
+        const testData: any = {};
+        headers.forEach((header, index) => {
+            testData[header] = data[index];
+        });
 
-      const newTest: Test = {
-        id: `test_${Date.now()}_${i}`,
-        title: testData.title,
-        testNumber: isNaN(parsedTestNumber) ? 0 : parsedTestNumber,
-        bookId: testData.bookId,
-        version: testData.version,
-        sections: testData.sections ? testData.sections.split(';').map((s: string) => s.trim()) : [],
-        importedBy: user?.id || 'unknown',
-        importedAt: new Date().toISOString(),
-      };
-      tests.push(newTest);
+        // Skip row if essential data like bookId is missing
+        if (!testData.bookId) continue;
+
+        const parsedTestNumber = parseInt(testData.testNumber, 10);
+
+        const newTest: Test = {
+            id: `test_${Date.now()}_${i}`,
+            title: testData.title || '',
+            testNumber: isNaN(parsedTestNumber) ? 0 : parsedTestNumber,
+            bookId: testData.bookId,
+            version: testData.version || '0.0.0',
+            sections: testData.sections ? testData.sections.split(';').map((s: string) => s.trim()) : [],
+            importedBy: user?.id || 'unknown',
+            importedAt: new Date().toISOString(),
+        };
+        tests.push(newTest);
     }
     return tests;
   };
@@ -108,13 +113,21 @@ function ImportTestDialog({
       try {
         const text = e.target?.result as string;
         const newTests = parseCSV(text);
-        onImport(newTests);
-        toast({
-          title: 'Import Successful',
-          description: `${newTests.length} test row(s) have been processed.`,
-        });
-        onOpenChange(false);
-        setFile(null);
+        if (newTests.length > 0) {
+            onImport(newTests);
+            toast({
+              title: 'Import Successful',
+              description: `${newTests.length} test row(s) have been processed.`,
+            });
+            onOpenChange(false);
+            setFile(null);
+        } else {
+            toast({
+                variant: 'destructive',
+                title: 'Import Failed',
+                description: 'No valid test data could be parsed from the file.',
+              });
+        }
       } catch (error) {
         console.error('Failed to parse CSV:', error);
         toast({
