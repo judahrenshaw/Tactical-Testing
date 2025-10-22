@@ -404,196 +404,73 @@
     ]
   },
   "firestore": {
-    "collections": [
-      {
-        "path": "users/{userId}",
-        "definition": {
-          "entityName": "User",
-          "schema": {
-            "$ref": "#/backend/entities/User"
-          },
-          "description": "Stores user profiles. The `role` field is critical for access control throughout the app. Path-based ownership ensures a user can always read their own profile. Writes are disallowed to prevent users from changing their own role.",
-          "security": {
-            "read": "request.auth.uid == userId",
-            "write": "false"
-          },
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
       },
-      {
-        "path": "users/{userId}/student",
-        "definition": {
-          "entityName": "Student",
-          "schema": {
-            "$ref": "#/backend/entities/Student"
-          },
-          "description": "Stores student-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+      "description": "Stores user profiles. The `role` field is critical for access control throughout the app. Path-based ownership ensures a user can always read their own profile. Writes are disallowed to prevent users from changing their own role, except for Admins."
+    },
+    "/users/{userId}/student/{studentId}": {
+      "schema": {
+        "$ref": "#/entities/Student"
       },
-      {
-        "path": "users/{userId}/educator",
-        "definition": {
-          "entityName": "Educator",
-          "schema": {
-            "$ref": "#/backend/entities/Educator"
-          },
-          "description": "Stores educator-specific data, linked 1:1 to User.  Path-based ownership ensures only the user (or authorized roles) can access.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+      "description": "Stores student-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access."
+    },
+    "/users/{userId}/educator/{educatorId}": {
+      "schema": {
+        "$ref": "#/entities/Educator"
       },
-      {
-        "path": "users/{userId}/admin",
-        "definition": {
-          "entityName": "Admin",
-          "schema": {
-            "$ref": "#/backend/entities/Admin"
-          },
-          "description": "Stores admin-specific data, linked 1:1 to User.  Path-based ownership ensures only the user (or authorized roles) can access.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+      "description": "Stores educator-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access."
+    },
+    "/users/{userId}/admin/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/Admin"
       },
-      {
-        "path": "tests/{testId}",
-        "definition": {
-          "entityName": "Test",
-          "schema": {
-            "$ref": "#/backend/entities/Test"
-          },
-          "description": "Stores test definitions. Accessible to all authenticated users for reading, but only Admins and Super Admins can write.",
-          "security": {
-            "read": "request.auth.uid != null",
-            "write": "get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['Admin', 'Super Admin']"
-          },
-          "params": [
-            {
-              "name": "testId",
-              "description": "The unique identifier of the test."
-            }
-          ]
-        }
+      "description": "Stores admin-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access."
+    },
+    "/tests/{testId}": {
+      "schema": {
+        "$ref": "#/entities/Test"
       },
-      {
-        "path": "users/{userId}/attempts/{studentAttemptId}",
-        "definition": {
-          "entityName": "StudentAttempt",
-          "schema": {
-            "$ref": "#/backend/entities/StudentAttempt"
-          },
-          "description": "Stores student attempts. Path-based ownership ensures only the student (or authorized roles) can access.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            },
-            {
-              "name": "studentAttemptId",
-              "description": "The unique identifier of the student attempt."
-            }
-          ]
-        }
+      "description": "Stores test definitions. Accessible to all authenticated users for reading, but only Admins and Super Admins can write."
+    },
+    "/users/{userId}/attempts/{studentAttemptId}": {
+      "schema": {
+        "$ref": "#/entities/StudentAttempt"
       },
-      {
-        "path": "users/{userId}/progress",
-        "definition": {
-          "entityName": "StudentProgress",
-          "schema": {
-            "$ref": "#/backend/entities/StudentProgress"
-          },
-          "description": "Stores student progress data. Path-based ownership ensures only the student (or authorized roles) can access.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+      "description": "Stores student attempts. Path-based ownership ensures only the student (or authorized roles) can access."
+    },
+    "/users/{userId}/progress/{progressId}": {
+      "schema": {
+        "$ref": "#/entities/StudentProgress"
       },
-      {
-        "path": "educator_progress/{educatorId}",
-        "definition": {
-          "entityName": "EducatorProgress",
-          "schema": {
-            "$ref": "#/backend/entities/EducatorProgress"
-          },
-          "description": "Stores educator progress and student performance data. This is a top-level collection, as the educator might need to access this data when not logged in as that educator.",
-          "params": [
-            {
-              "name": "educatorId",
-              "description": "The unique identifier of the educator."
-            }
-          ]
-        }
+      "description": "Stores student progress data. Path-based ownership ensures only the student (or authorized roles) can access."
+    },
+    "/educator_progress/{educatorId}": {
+      "schema": {
+        "$ref": "#/entities/EducatorProgress"
       },
-      {
-        "path": "users/{userId}/analytics",
-        "definition": {
-          "entityName": "StudentAnalytics",
-          "schema": {
-            "$ref": "#/backend/entities/StudentAnalytics"
-          },
-          "description": "Stores student-specific analytics data. Path-based ownership ensures only the student (or authorized roles) can access.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+      "description": "Stores educator progress and student performance data. This is a top-level collection, as the educator might need to access this data when not logged in as that educator."
+    },
+    "/users/{userId}/analytics/{analyticsId}": {
+      "schema": {
+        "$ref": "#/entities/StudentAnalytics"
       },
-      {
-        "path": "educator_analytics/{educatorId}",
-        "definition": {
-          "entityName": "EducatorAnalytics",
-          "schema": {
-            "$ref": "#/backend/entities/EducatorAnalytics"
-          },
-          "description": "Stores educator-specific analytics data.  This is a top-level collection, as the educator might need to access this data when not logged in as that educator.",
-          "params": [
-            {
-              "name": "educatorId",
-              "description": "The unique identifier of the educator."
-            }
-          ]
-        }
+      "description": "Stores student-specific analytics data. Path-based ownership ensures only the student (or authorized roles) can access."
+    },
+    "/educator_analytics/{educatorId}": {
+      "schema": {
+        "$ref": "#/entities/EducatorAnalytics"
       },
-      {
-        "path": "regrade_logs/{regradeLogId}",
-        "definition": {
-          "entityName": "RegradeLog",
-          "schema": {
-            "$ref": "#/backend/entities/RegradeLog"
-          },
-          "description": "Stores logs of regrading events.  Accessible to Super Admins and Admins.",
-          "params": [
-            {
-              "name": "regradeLogId",
-              "description": "The unique identifier of the regrade log entry."
-            }
-          ]
-        }
-      }
-    ],
-    "reasoning": "The Firestore structure is designed to ensure security, scalability, and ease of debugging, adhering to the core principles of Authorization Independence, Clarity of Intent, DBAC (Database-Based Access Control), and QAPs (Rules are not Filters). Authorization Independence is achieved through denormalization, where relevant authorization data (e.g., user roles, membership) is duplicated across documents to avoid `get()` calls in security rules. Structural Segregation separates data with different access requirements into distinct collections. Access Modeling uses consistent patterns like Path-Based ownership (`/users/{userId}/...`) and Membership Maps (`members: {uid: role}`) for collaborative data. \n\nSpecifically, the design addresses offline access and role-based permissions. User roles are stored in the `users` collection, and access to student-related data (attempts, progress, analytics) is controlled through path-based ownership under the `users/{userId}` path. Super Admin and Admin roles are handled via dedicated collections (`roles_super_admin`, `roles_admin`). The 'assignedStudentIds' field in the Educator document is not directly used for security rules to avoid complex queries; instead, access is managed through path-based ownership of student data.\n\nTo support QAPs, data is segregated based on access requirements. For example, student attempts are stored under `/users/{userId}/attempts/{attemptId}`, ensuring only the student (or authorized roles) can list and access their attempts. Data that could have different access requirements has been split out, for example, all StudentAttempts are private to the user.\n\nThis structure is also suited to offline access. The offline nature of the application means data will be cached locally as JSON objects and synced to Firestore when available. The Firebase SDK handles much of the complexity, with consideration of the updated_at field for conflict resolution. All lists can be constrained via security rules and indices can be used to order the data."
+      "description": "Stores educator-specific analytics data. This is a top-level collection, as the educator might need to access this data when not logged in as that educator."
+    },
+    "/regrade_logs/{regradeLogId}": {
+      "schema": {
+        "$ref": "#/entities/RegradeLog"
+      },
+      "description": "Stores logs of regrading events. Accessible to Super Admins and Admins."
+    }
   }
 }
+
+    
