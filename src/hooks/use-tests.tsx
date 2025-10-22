@@ -1,23 +1,25 @@
 'use client';
 import { useMemo } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
-import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError, useUser } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError, useAuth } from '@/firebase';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
 
 export function useTests() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useAuth();
+  
+  const isMockUser = user?.id === 'mock-user';
 
   const testsCollectionRef = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
+    if (!firestore || !user || isMockUser) return null;
     return collection(firestore, 'tests');
-  }, [firestore, user]);
+  }, [firestore, user, isMockUser]);
 
   const { data: tests, isLoading, error } = useCollection<Test>(testsCollectionRef);
 
   const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
-    if (!firestore) {
-      console.error("Firestore not available");
+    if (!firestore || isMockUser) {
+      console.error("Firestore not available or using mock user");
       return;
     }
     
@@ -43,8 +45,8 @@ export function useTests() {
   };
 
   const deleteTest = async (testId: string) => {
-    if (!firestore) {
-        console.error("Firestore not available");
+    if (!firestore || isMockUser) {
+        console.error("Firestore not available or using mock user");
         return;
     }
     const testRef = doc(firestore, 'tests', testId);
@@ -61,7 +63,7 @@ export function useTests() {
 
   return {
     tests: tests ?? [],
-    isLoading: !user ? false : isLoading,
+    isLoading: user && !isMockUser ? isLoading : false,
     error,
     addOrUpdateTests,
     deleteTest,
