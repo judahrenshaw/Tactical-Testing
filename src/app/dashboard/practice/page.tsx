@@ -20,11 +20,14 @@ import { useState } from 'react';
 import { mockTests } from '@/app/lib/mock-data';
 import type { Test } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 
 export default function PracticePage() {
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [isTestStarted, setIsTestStarted] = useState(false);
+  const [isInstaGrade, setIsInstaGrade] = useState(true);
 
   const handleTestSelect = (testId: string) => {
     const test = mockTests.find((t) => t.id === testId) || null;
@@ -51,6 +54,7 @@ export default function PracticePage() {
         test={selectedTest}
         sectionName={selectedSection}
         onFinishTest={handleFinishTest}
+        isInstaGrade={isInstaGrade}
       />
     );
   }
@@ -116,6 +120,22 @@ export default function PracticePage() {
                 </Select>
               </div>
             )}
+            
+            <div className="flex items-center justify-between rounded-lg border p-4">
+                <div className="space-y-0.5">
+                    <Label htmlFor="insta-grade-mode" className="text-base">
+                    Insta-Grade Mode
+                    </Label>
+                    <p className="text-sm text-muted-foreground">
+                    Get immediate feedback on each answer.
+                    </p>
+                </div>
+                <Switch
+                    id="insta-grade-mode"
+                    checked={isInstaGrade}
+                    onCheckedChange={setIsInstaGrade}
+                />
+            </div>
 
             <Button
               onClick={handleStartTest}

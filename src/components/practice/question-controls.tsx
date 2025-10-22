@@ -27,29 +27,33 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
   const [selectedChoice, setSelectedChoice] = useState<string | undefined>(undefined);
 
+  const isInstaGrade = !!correctAnswer;
+
   useEffect(() => {
     setFeedback(null);
     setSelectedChoice(answer.selectedAnswer);
-    if(answer.selectedAnswer && correctAnswer) {
+    if(isInstaGrade && answer.selectedAnswer && correctAnswer) {
         if(answer.selectedAnswer === correctAnswer) {
             setFeedback('correct');
         } else {
             setFeedback('incorrect');
         }
     }
-  }, [questionNumber, answer.selectedAnswer, correctAnswer]);
+  }, [questionNumber, answer.selectedAnswer, correctAnswer, isInstaGrade]);
 
 
   const handleAnswerSelect = (choice: string) => {
-    if (feedback !== null) return; // Don't allow changing answer after feedback is given
+    if (isInstaGrade && feedback !== null) return; // Don't allow changing answer after feedback is given in insta-grade mode
+
+    const newSelectedAnswer = answer.selectedAnswer === choice ? undefined : choice;
 
     onAnswerChange(questionNumber, {
-        selectedAnswer: choice,
+        selectedAnswer: newSelectedAnswer,
       });
-    setSelectedChoice(choice);
+    setSelectedChoice(newSelectedAnswer);
     
-    if(correctAnswer) {
-        if(choice === correctAnswer) {
+    if(isInstaGrade && newSelectedAnswer) {
+        if(newSelectedAnswer === correctAnswer) {
             setFeedback('correct');
             if (onCorrectAnswer) {
                 onCorrectAnswer();
@@ -62,7 +66,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); // Prevent context menu
-    if (feedback !== null) return;
+    if (isInstaGrade && feedback !== null) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -81,11 +85,11 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    if (feedback === 'incorrect') {
+    if (isInstaGrade && feedback === 'incorrect') {
       if (choice === correctAnswer) return 'success';
       if (choice === selectedChoice) return 'destructive';
     }
-    if (feedback === 'correct' && choice === correctAnswer) {
+    if (isInstaGrade && feedback === 'correct' && choice === correctAnswer) {
       return 'success';
     }
     if (answer.selectedAnswer === choice) return 'secondary';
@@ -127,7 +131,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={feedback !== null}
+            disabled={isInstaGrade && feedback !== null}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
@@ -138,8 +142,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
       </div>
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
        {feedback === 'incorrect' && (
-         <div className="text-center text-sm font-semibold text-transparent">
-           Placeholder to prevent layout shift
+         <div className="text-center text-sm font-semibold text-destructive">
+           Incorrect. The correct answer is highlighted in green.
          </div>
        )}
        {feedback === 'correct' && (

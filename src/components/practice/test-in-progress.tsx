@@ -13,9 +13,10 @@ interface TestInProgressProps {
   test: Test;
   sectionName: string;
   onFinishTest: () => void;
+  isInstaGrade: boolean;
 }
 
-export default function TestInProgress({ test, sectionName, onFinishTest }: TestInProgressProps) {
+export default function TestInProgress({ test, sectionName, onFinishTest, isInstaGrade }: TestInProgressProps) {
   const { user } = useAuth();
   const [section, setSection] = useState<TestSection | null>(null);
   const [answers, setAnswers] = useState<AnswerAttempt[]>([]);
@@ -114,12 +115,12 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
   };
   
   const handleCorrectAnswer = useCallback(() => {
-    if (section && currentQuestion < section.questionCount) {
+    if (isInstaGrade && section && currentQuestion < section.questionCount) {
       advanceTimerRef.current = setTimeout(() => {
         handleNext();
       }, 3000);
     }
-  }, [section, currentQuestion, handleNext]);
+  }, [isInstaGrade, section, currentQuestion, handleNext]);
 
   const summaryData: TestSummaryData | null = useMemo(() => {
     if (!isFinished || !section) return null;
@@ -171,7 +172,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
                     section={section}
                     answer={currentAnswer}
                     onAnswerChange={handleAnswerChange}
-                    correctAnswer={answerKey[currentQuestion - 1]}
+                    correctAnswer={isInstaGrade ? answerKey[currentQuestion - 1] : undefined}
                     onCorrectAnswer={handleCorrectAnswer}
                  />
             )}
