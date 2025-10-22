@@ -40,8 +40,9 @@ export default function PracticePage() {
   
   const handleFinishTest = () => {
     setIsTestStarted(false);
-    setSelectedTest(null);
-    setSelectedSection(null);
+    // Keep selection for review, or clear them:
+    // setSelectedTest(null);
+    // setSelectedSection(null);
   };
 
   if (isTestStarted && selectedTest && selectedSection) {
@@ -55,13 +56,13 @@ export default function PracticePage() {
   }
 
   return (
-    <div className="flex-1 space-y-4">
+    <div className="flex flex-col h-screen">
       <PageHeader
         title="Practice Test"
         description="Choose a test and section to begin."
       />
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-        <Card className="mx-auto max-w-2xl">
+      <div className="flex-1 flex items-center justify-center p-4">
+        <Card className="w-full max-w-2xl">
           <CardHeader>
             <CardTitle className="font-headline">
               Start a New Practice Session
@@ -75,7 +76,7 @@ export default function PracticePage() {
               <label className="text-sm font-medium" htmlFor="test-select">
                 Test Book
               </label>
-              <Select onValueChange={handleTestSelect}>
+              <Select onValueChange={handleTestSelect} value={selectedTest?.id}>
                 <SelectTrigger id="test-select">
                   <SelectValue placeholder="Select a test..." />
                 </SelectTrigger>
@@ -100,6 +101,7 @@ export default function PracticePage() {
                 <Select
                   onValueChange={setSelectedSection}
                   disabled={!selectedTest}
+                  value={selectedSection || ''}
                 >
                   <SelectTrigger id="section-select">
                     <SelectValue placeholder="Select a section..." />
@@ -119,6 +121,7 @@ export default function PracticePage() {
               onClick={handleStartTest}
               disabled={!selectedTest || !selectedSection}
               className="w-full"
+              size="lg"
             >
               Start Section Practice
             </Button>

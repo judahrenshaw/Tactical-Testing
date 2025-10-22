@@ -5,8 +5,9 @@ import type { Test, TestSection, AnswerAttempt, TestSummaryData } from '@/app/li
 import { getMockTestSection } from '@/app/lib/mock-data';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import AnswerSheet from './answer-sheet';
 import TestSummary from './test-summary';
+import QuestionControls from './question-controls';
+import AnswerGrid from './answer-sheet';
 
 interface TestInProgressProps {
   test: Test;
@@ -73,8 +74,6 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     if (newQuestion >= 1 && newQuestion <= section.questionCount) {
         recordTime();
         setCurrentQuestion(newQuestion);
-        const element = document.getElementById(`question-${newQuestion}`);
-        element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [section, recordTime]);
 
@@ -115,8 +114,10 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     return <TestSummary data={summaryData} onStartNewTest={onFinishTest} />;
   }
 
+  const currentAnswer = answers[currentQuestion - 1];
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-screen">
       <header className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm border-b">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between h-16">
@@ -126,29 +127,47 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
                 Test {test.testNumber} - {section.name} Section
                 </p>
             </div>
-            <div className="flex items-center gap-2">
-                <Button variant="outline" onClick={handlePrev} disabled={currentQuestion === 1}>
-                    <ArrowLeft className="mr-2 h-4 w-4" /> Previous
-                </Button>
-                <Button variant="outline" onClick={handleNext} disabled={currentQuestion === section.questionCount}>
-                    Next <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-                 <Button onClick={handleFinish}>
-                    <Check className="mr-2 h-4 w-4" /> Finish Section
-                </Button>
-            </div>
+             <Button onClick={handleFinish} size="lg">
+                <Check className="mr-2 h-4 w-4" /> Finish Section
+            </Button>
             </div>
         </div>
       </header>
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <div className="max-w-7xl mx-auto">
-            <AnswerSheet
+      <main className="flex-1 grid md:grid-cols-3 gap-8 p-4 sm:p-6 lg:p-8">
+        <div className="md:col-span-2 flex flex-col items-center justify-center h-full">
+            <div className="w-full max-w-md space-y-8">
+                <div className="flex items-center justify-between">
+                    <Button variant="outline" onClick={handlePrev} disabled={currentQuestion === 1}>
+                        <ArrowLeft className="mr-2 h-4 w-4" /> Previous
+                    </Button>
+                    <div className="text-center">
+                        <p className="text-sm text-muted-foreground">Question</p>
+                        <p className="text-4xl font-bold">{currentQuestion}</p>
+                    </div>
+                    <Button variant="outline" onClick={handleNext} disabled={currentQuestion === section.questionCount}>
+                        Next <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                </div>
+
+                {currentAnswer && section && (
+                     <QuestionControls 
+                        questionNumber={currentQuestion}
+                        section={section}
+                        answer={currentAnswer}
+                        onAnswerChange={handleAnswerChange}
+                     />
+                )}
+            </div>
+        </div>
+        <aside className="hidden md:block border-l pl-8">
+            <h3 className="text-lg font-semibold mb-4">Answer Grid</h3>
+            <AnswerGrid
                 section={section}
                 answers={answers}
-                onAnswerChange={handleAnswerChange}
+                onQuestionSelect={navigate}
                 currentQuestion={currentQuestion}
             />
-        </div>
+        </aside>
       </main>
     </div>
   );
