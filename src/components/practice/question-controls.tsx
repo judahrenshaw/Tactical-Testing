@@ -30,27 +30,21 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const isInstaGrade = !!correctAnswer;
 
   useEffect(() => {
+    // Reset state completely when the question changes.
     setFeedback(null);
     setSelectedChoice(answer.selectedAnswer);
-    if(isInstaGrade && answer.selectedAnswer && correctAnswer) {
-        if(answer.selectedAnswer === correctAnswer) {
-            setFeedback('correct');
-        } else {
-            setFeedback('incorrect');
-        }
-    }
-  }, [questionNumber, answer.selectedAnswer, correctAnswer, isInstaGrade]);
+  }, [questionNumber, answer.selectedAnswer]);
 
 
   const handleAnswerSelect = (choice: string) => {
     if (isInstaGrade && feedback !== null) return; // Don't allow changing answer after feedback is given in insta-grade mode
 
     const newSelectedAnswer = answer.selectedAnswer === choice ? undefined : choice;
-
+    
+    setSelectedChoice(newSelectedAnswer);
     onAnswerChange(questionNumber, {
         selectedAnswer: newSelectedAnswer,
-      });
-    setSelectedChoice(newSelectedAnswer);
+    });
     
     if(isInstaGrade && newSelectedAnswer) {
         if(newSelectedAnswer === correctAnswer) {
@@ -61,6 +55,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         } else {
             setFeedback('incorrect');
         }
+    } else {
+        setFeedback(null);
     }
   };
 
@@ -85,14 +81,19 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    if (isInstaGrade && feedback === 'incorrect') {
+    if (!isInstaGrade || feedback === null) {
+        return selectedChoice === choice ? 'secondary' : 'outline';
+    }
+
+    if (feedback === 'correct') {
+        return choice === correctAnswer ? 'success' : 'outline';
+    }
+
+    if (feedback === 'incorrect') {
       if (choice === correctAnswer) return 'success';
       if (choice === selectedChoice) return 'destructive';
     }
-    if (isInstaGrade && feedback === 'correct' && choice === correctAnswer) {
-      return 'success';
-    }
-    if (answer.selectedAnswer === choice) return 'secondary';
+    
     return 'outline';
   }
 
@@ -131,7 +132,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isInstaGrade && feedback !== null}
+            disabled={isInstaGrade && feedback === 'correct'}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
