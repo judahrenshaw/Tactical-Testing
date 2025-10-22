@@ -21,9 +21,9 @@ export function TestsProvider({ children }: { children: ReactNode }) {
     const { user } = useAuth();
     
     const testsCollectionRef = useMemoFirebase(() => {
-      if (!firestore || !user) return null;
+      if (!firestore) return null;
       return collection(firestore, 'tests');
-    }, [firestore, user]);
+    }, [firestore]);
   
     const { data, isLoading, error } = useCollection<Test>(testsCollectionRef);
 
@@ -31,7 +31,8 @@ export function TestsProvider({ children }: { children: ReactNode }) {
   
     const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
       if (!firestore || !user) {
-        console.error("Firestore not available or user not authenticated");
+        if (!firestore) console.error("Firestore service not available.");
+        if (!user) console.error("User object is not available at the time of import.");
         return;
       }
       
