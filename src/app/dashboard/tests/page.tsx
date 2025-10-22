@@ -76,7 +76,7 @@ function ImportTestDialog({
   const parseCSV = (csvText: string): Omit<Test, 'id'>[] => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return [];
-  
+
     const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
     const headerMap = {
       bookId: headers.indexOf('book_id'),
@@ -86,7 +86,7 @@ function ImportTestDialog({
       questionCount: headers.indexOf('question_count'),
       timeInMinutes: headers.indexOf('time_in_minutes'),
     };
-  
+
     const requiredHeaders = ['book_id', 'test_number', 'section', 'question_count', 'time_in_minutes'];
     const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
 
@@ -98,29 +98,29 @@ function ImportTestDialog({
       });
       return [];
     }
-  
+
     const testsMap = new Map<string, Omit<Test, 'id'>>();
-  
+
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
       const data = line.split(',').map(d => d.trim());
-  
+
       const bookId = data[headerMap.bookId];
       const testNumberStr = data[headerMap.testNumber];
       const sectionName = data[headerMap.section];
       const questionCountStr = data[headerMap.questionCount];
       const timeInMinutesStr = data[headerMap.timeInMinutes];
-  
+
       if (!bookId || !testNumberStr || !sectionName || !questionCountStr || !timeInMinutesStr) continue;
-  
+
       const testNumber = parseInt(testNumberStr, 10);
       const questionCount = parseInt(questionCountStr, 10);
       const timeInMinutes = parseInt(timeInMinutesStr, 10);
       const version = data[headerMap.version] || '0.0.1';
-  
+
       const mapKey = `${bookId}_${testNumber}`;
-  
+
       const newSection: TestSection = {
         id: sectionName,
         name: sectionName,
@@ -146,13 +146,13 @@ function ImportTestDialog({
       if (!currentTest.sections.some(s => s.id === newSection.id)) {
         currentTest.sections.push(newSection);
       }
-  
+
       // Update version and import details if new data is present
       currentTest.version = version;
       currentTest.importedBy = user?.id || 'unknown';
       currentTest.importedAt = new Date().toISOString();
     }
-  
+
     return Array.from(testsMap.values());
   };
   
