@@ -26,7 +26,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
-import { mockTests as defaultMockTests, mockAnswerKeys } from '@/app/lib/mock-data';
 import type { Test } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -40,6 +39,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { useTests } from '@/hooks/use-tests';
+import { Skeleton } from '@/components/ui/skeleton';
 
 function ImportTestDialog({
   open,
@@ -100,7 +101,6 @@ function ImportTestDialog({
 
         const testNumber = parseInt(testNumberStr, 10);
         const version = data[headerMap.version] || '0.0.1';
-        const rowType = data[headerMap.rowType];
         
         const mapKey = `${bookId}_${testNumber}`;
 
@@ -121,25 +121,7 @@ function ImportTestDialog({
         if (!testDataMap[mapKey].test.sections.includes(sectionName)) {
             testDataMap[mapKey].test.sections.push(sectionName);
         }
-        
-        if (rowType === 'ANSWER') {
-            const answerLabel = data[headerMap.label];
-            const answerKeyForSection = `${bookId}_${testNumber}_${sectionName}`;
-            if (!testDataMap[mapKey].answers[answerKeyForSection]) {
-                testDataMap[mapKey].answers[answerKeyForSection] = [];
-            }
-            testDataMap[mapKey].answers[answerKeyForSection].push(answerLabel);
-        }
     }
-
-    Object.values(testDataMap).forEach(data => {
-        Object.entries(data.answers).forEach(([key, value]) => {
-            const compositeKey = key.replace(`${data.test.bookId}_${data.test.testNumber}_`, `test_${data.test.testNumber}_`);
-            // This is a mock update. In a real scenario, you'd send this to a backend.
-            console.log(`Updating answer key for ${compositeKey} with`, value);
-            // mockAnswerKeys[compositeKey] = value;
-        });
-    });
 
     return Object.values(testDataMap).map(data => ({
         ...data.test,
@@ -174,7 +156,6 @@ function ImportTestDialog({
             onOpenChange(false);
             setFile(null);
         } else {
-             // parseCSV will show its own error toast if headers are missing
              if (!toast.toasts.some(t => t.variant === 'destructive')) {
                 toast({
                     variant: 'destructive',
@@ -236,39 +217,7 @@ function ImportTestDialog({
 
 export default function TestsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const [mockTests, setMockTests] = useState<Test[]>(defaultMockTests);
-
-  const handleImportTests = (newOrUpdatedTests: Test[]) => {
-    setMockTests(prevTests => {
-        const updatedTests = [...prevTests];
-        
-        newOrUpdatedTests.forEach(newTest => {
-            const existingTestIndex = updatedTests.findIndex(
-              (t) => t.bookId === newTest.bookId && t.testNumber === newTest.testNumber
-            );
-    
-            if (existingTestIndex > -1) {
-              // Merge sections and update details of the existing test
-              const existingTest = updatedTests[existingTestIndex];
-              const combinedSections = new Set([...existingTest.sections, ...newTest.sections]);
-              
-              updatedTests[existingTestIndex] = {
-                ...existingTest,
-                title: newTest.title || existingTest.title,
-                version: newTest.version || existingTest.version,
-                sections: Array.from(combinedSections),
-                importedBy: newTest.importedBy,
-                importedAt: newTest.importedAt,
-              };
-            } else {
-              // Add as a new test if it doesn't exist
-              updatedTests.push(newTest);
-            }
-        });
-  
-        return updatedTests;
-    });
-  };
+  const { tests, isLoading, addOrUpdateTests } = useTests();
 
   return (
     <div className="flex-1 space-y-4">
@@ -276,7 +225,7 @@ export default function TestsPage() {
         title="Tests"
         description="Manage and import test data for the platform."
         actions={
-          <Button onClick={() => setIsImportOpen(true)}>
+          <Button onClick={() => setIsImportOpen(true)} disabled={isLoading}>
             <FileUp className="mr-2 h-4 w-4" /> Import New Test
           </Button>
         }
@@ -290,6 +239,13 @@ export default function TestsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {isLoading ? (
+                <div className="space-y-4">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                </div>
+            ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -304,7 +260,7 @@ export default function TestsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mockTests.map((test) => (
+                {tests.map((test) => (
                   <TableRow key={test.id}>
                     <TableCell className="font-medium">{test.title}</TableCell>
                     <TableCell>{test.testNumber}</TableCell>
@@ -346,13 +302,14 @@ export default function TestsPage() {
                 ))}
               </TableBody>
             </Table>
+            )}
           </CardContent>
         </Card>
       </div>
       <ImportTestDialog
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
-        onImport={handleImportTests}
+        onImport={addOrUpdateTests}
       />
     </div>
   );

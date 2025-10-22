@@ -17,19 +17,20 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import { mockTests } from '@/app/lib/mock-data';
 import type { Test } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
+import { useTests } from '@/hooks/use-tests';
 
 export default function MockExamPage() {
   const { user } = useAuth();
+  const { tests, isLoading } = useTests();
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [isExamStarted, setIsExamStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
-    const test = mockTests.find((t) => t.id === testId) || null;
+    const test = tests.find((t) => t.id === testId) || null;
     setSelectedTest(test);
   };
 
@@ -93,12 +94,12 @@ export default function MockExamPage() {
               <label className="text-sm font-medium" htmlFor="test-select">
                 Test Book
               </label>
-              <Select onValueChange={handleTestSelect} value={selectedTest?.id}>
+              <Select onValueChange={handleTestSelect} value={selectedTest?.id} disabled={isLoading}>
                 <SelectTrigger id="test-select">
-                  <SelectValue placeholder="Select a test..." />
+                  <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  {mockTests.map((test) => (
+                  {tests.map((test) => (
                     <SelectItem key={test.id} value={test.id}>
                       {test.title} - Test {test.testNumber}
                     </SelectItem>
@@ -109,7 +110,7 @@ export default function MockExamPage() {
 
             <Button
               onClick={handleStartExam}
-              disabled={!selectedTest}
+              disabled={!selectedTest || isLoading}
               className="w-full"
               size="lg"
             >

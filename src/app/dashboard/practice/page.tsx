@@ -17,17 +17,18 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import { mockTests } from '@/app/lib/mock-data';
 import type { Test } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
+import { useTests } from '@/hooks/use-tests';
 
 export default function PracticePage() {
+  const { tests, isLoading } = useTests();
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [isTestStarted, setIsTestStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
-    const test = mockTests.find((t) => t.id === testId) || null;
+    const test = tests.find((t) => t.id === testId) || null;
     setSelectedTest(test);
     setSelectedSection(null);
   };
@@ -40,9 +41,6 @@ export default function PracticePage() {
   
   const handleFinishTest = () => {
     setIsTestStarted(false);
-    // Keep selection for review, or clear them:
-    // setSelectedTest(null);
-    // setSelectedSection(null);
   };
 
   if (isTestStarted && selectedTest && selectedSection) {
@@ -77,12 +75,12 @@ export default function PracticePage() {
               <label className="text-sm font-medium" htmlFor="test-select">
                 Test Book
               </label>
-              <Select onValueChange={handleTestSelect} value={selectedTest?.id}>
+              <Select onValueChange={handleTestSelect} value={selectedTest?.id} disabled={isLoading}>
                 <SelectTrigger id="test-select">
-                  <SelectValue placeholder="Select a test..." />
+                  <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  {mockTests.map((test) => (
+                  {tests.map((test) => (
                     <SelectItem key={test.id} value={test.id}>
                       {test.title} - Test {test.testNumber}
                     </SelectItem>
@@ -120,7 +118,7 @@ export default function PracticePage() {
 
             <Button
               onClick={handleStartTest}
-              disabled={!selectedTest || !selectedSection}
+              disabled={!selectedTest || !selectedSection || isLoading}
               className="w-full"
               size="lg"
             >
