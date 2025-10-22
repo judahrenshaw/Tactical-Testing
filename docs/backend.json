@@ -1,0 +1,682 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user within the Adaptive Prep application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user."
+        },
+        "role": {
+          "type": "string",
+          "description": "The role of the user (Super Admin, Admin, Educator, Student)."
+        },
+        "contactInformation": {
+          "type": "string",
+          "description": "Contact information for the user."
+        },
+        "notificationPreferences": {
+          "type": "string",
+          "description": "User's notification preferences."
+        }
+      },
+      "required": [
+        "id",
+        "role"
+      ]
+    },
+    "Student": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Student",
+      "type": "object",
+      "description": "Represents a student user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:1 Student)"
+        },
+        "accommodations": {
+          "type": "string",
+          "description": "Student's accommodations (e.g., 1.5x time limit)."
+        },
+        "optionalScienceWriting": {
+          "type": "boolean",
+          "description": "Flag indicating if the student has optional science and writing portions."
+        }
+      },
+      "required": [
+        "id",
+        "userId"
+      ]
+    },
+    "Educator": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Educator",
+      "type": "object",
+      "description": "Represents an educator user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the educator."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:1 Educator)"
+        },
+        "assignedStudentIds": {
+          "type": "array",
+          "description": "References to Students. (Relationship: Educator 1:N Student)",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "userId"
+      ]
+    },
+    "Admin": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Admin",
+      "type": "object",
+      "description": "Represents an administrator user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the admin."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:1 Admin)"
+        }
+      },
+      "required": [
+        "id",
+        "userId"
+      ]
+    },
+    "Test": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Test",
+      "type": "object",
+      "description": "Represents a practice test.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the test."
+        },
+        "bookId": {
+          "type": "string",
+          "description": "Identifier for the book the test belongs to."
+        },
+        "testNumber": {
+          "type": "number",
+          "description": "The test number within the book."
+        },
+        "title": {
+          "type": "string",
+          "description": "The title of the test."
+        },
+        "sections": {
+          "type": "array",
+          "description": "List of sections in the test (e.g., English, Math, Reading, Science).",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "bookId",
+        "testNumber"
+      ]
+    },
+    "Section": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Section",
+      "type": "object",
+      "description": "Represents a section of a test.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the section."
+        },
+        "testId": {
+          "type": "string",
+          "description": "Reference to Test. (Relationship: Test 1:N Section)"
+        },
+        "section": {
+          "type": "string",
+          "description": "The name of the section (e.g., English, Math, Reading, Science)."
+        },
+        "sectionTime": {
+          "type": "number",
+          "description": "The time allotted for the section in minutes."
+        },
+        "questionCount": {
+          "type": "number",
+          "description": "The number of questions in the section."
+        }
+      },
+      "required": [
+        "id",
+        "testId",
+        "section"
+      ]
+    },
+    "StudentAttempt": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudentAttempt",
+      "type": "object",
+      "description": "Represents a student's attempt at a test section or full test.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student attempt."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:N StudentAttempt)"
+        },
+        "testId": {
+          "type": "string",
+          "description": "Reference to Test. (Relationship: Test 1:N StudentAttempt)"
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Reference to Section. (Relationship: Section 1:N StudentAttempt)"
+        },
+        "mode": {
+          "type": "string",
+          "description": "The mode of the attempt (section or mock_exam)."
+        },
+        "accommodationMultiplier": {
+          "type": "number",
+          "description": "Time multiplier applied due to accommodations."
+        },
+        "startedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the attempt started.",
+          "format": "date-time"
+        },
+        "submittedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the attempt was submitted.",
+          "format": "date-time"
+        },
+        "answers": {
+          "type": "array",
+          "description": "List of answers provided by the student for each question.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rawScore": {
+          "type": "number",
+          "description": "The student's raw score on the attempt."
+        },
+        "scaledScore": {
+          "type": "number",
+          "description": "The student's scaled score on the attempt."
+        },
+        "elapsedSeconds": {
+          "type": "number",
+          "description": "The number of seconds elapsed during the attempt."
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "testId",
+        "mode",
+        "startedAt",
+        "submittedAt"
+      ]
+    },
+    "StudentProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudentProgress",
+      "type": "object",
+      "description": "Represents a student's progress over time.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student progress."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:1 StudentProgress)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the progress was last updated.",
+          "format": "date-time"
+        },
+        "daysLoggedIn": {
+          "type": "number",
+          "description": "The number of days the student has logged into the application."
+        },
+        "sectionsProgress": {
+          "type": "array",
+          "description": "Progress data for each section.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "updatedAt"
+      ]
+    },
+    "EducatorProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "EducatorProgress",
+      "type": "object",
+      "description": "Represents an educator's progress and student performance.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the educator progress."
+        },
+        "educatorId": {
+          "type": "string",
+          "description": "Reference to Educator. (Relationship: Educator 1:1 EducatorProgress)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the progress was last updated.",
+          "format": "date-time"
+        },
+        "rosterSize": {
+          "type": "number",
+          "description": "The number of students in the educator's roster."
+        },
+        "sectionSummaries": {
+          "type": "array",
+          "description": "Summaries of performance for each section.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "educatorId",
+        "updatedAt"
+      ]
+    },
+    "StudentAnalytics": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudentAnalytics",
+      "type": "object",
+      "description": "Represents student-specific analytics data.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student analytics."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:1 StudentAnalytics)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the analytics were last updated.",
+          "format": "date-time"
+        },
+        "timePerQuestion": {
+          "type": "array",
+          "description": "Data on time spent per question.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "categoryAccuracy": {
+          "type": "array",
+          "description": "Accuracy data per question category.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "updatedAt"
+      ]
+    },
+    "EducatorAnalytics": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "EducatorAnalytics",
+      "type": "object",
+      "description": "Represents educator-specific analytics data.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the educator analytics."
+        },
+        "educatorId": {
+          "type": "string",
+          "description": "Reference to Educator. (Relationship: Educator 1:1 EducatorAnalytics)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the analytics were last updated.",
+          "format": "date-time"
+        },
+        "trendBySection": {
+          "type": "array",
+          "description": "Trend data by section.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mostMissedCategories": {
+          "type": "array",
+          "description": "Most missed question categories.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "educatorId",
+        "updatedAt"
+      ]
+    },
+    "RegradeLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RegradeLog",
+      "type": "object",
+      "description": "Represents a log of regrading events.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the regrade log entry."
+        },
+        "bookId": {
+          "type": "string",
+          "description": "Identifier for the book that was regraded."
+        },
+        "testNumber": {
+          "type": "number",
+          "description": "The test number that was regraded."
+        },
+        "section": {
+          "type": "string",
+          "description": "The section that was regraded."
+        },
+        "attemptsRegraded": {
+          "type": "number",
+          "description": "The number of attempts that were regraded."
+        },
+        "completedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the regrading was completed.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "bookId",
+        "testNumber",
+        "section",
+        "completedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Top-level collection allows easy querying of all users. Includes user roles and contact information.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/student",
+        "definition": {
+          "entityName": "Student",
+          "schema": {
+            "$ref": "#/backend/entities/Student"
+          },
+          "description": "Stores student-specific data, linked 1:1 to User. Path-based ownership ensures only the user (or authorized roles) can access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/educator",
+        "definition": {
+          "entityName": "Educator",
+          "schema": {
+            "$ref": "#/backend/entities/Educator"
+          },
+          "description": "Stores educator-specific data, linked 1:1 to User.  Path-based ownership ensures only the user (or authorized roles) can access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/admin",
+        "definition": {
+          "entityName": "Admin",
+          "schema": {
+            "$ref": "#/backend/entities/Admin"
+          },
+          "description": "Stores admin-specific data, linked 1:1 to User.  Path-based ownership ensures only the user (or authorized roles) can access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "tests/{testId}",
+        "definition": {
+          "entityName": "Test",
+          "schema": {
+            "$ref": "#/backend/entities/Test"
+          },
+          "description": "Stores test definitions. Accessible to Super Admins and Admins for management.",
+          "params": [
+            {
+              "name": "testId",
+              "description": "The unique identifier of the test."
+            }
+          ]
+        }
+      },
+      {
+        "path": "tests/{testId}/sections/{sectionId}",
+        "definition": {
+          "entityName": "Section",
+          "schema": {
+            "$ref": "#/backend/entities/Section"
+          },
+          "description": "Stores section definitions for each test. Accessible to Super Admins and Admins for management.",
+          "params": [
+            {
+              "name": "testId",
+              "description": "The unique identifier of the test."
+            },
+            {
+              "name": "sectionId",
+              "description": "The unique identifier of the section."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/attempts/{studentAttemptId}",
+        "definition": {
+          "entityName": "StudentAttempt",
+          "schema": {
+            "$ref": "#/backend/entities/StudentAttempt"
+          },
+          "description": "Stores student attempts. Path-based ownership ensures only the student (or authorized roles) can access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            },
+            {
+              "name": "studentAttemptId",
+              "description": "The unique identifier of the student attempt."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/progress",
+        "definition": {
+          "entityName": "StudentProgress",
+          "schema": {
+            "$ref": "#/backend/entities/StudentProgress"
+          },
+          "description": "Stores student progress data. Path-based ownership ensures only the student (or authorized roles) can access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "educator_progress/{educatorId}",
+        "definition": {
+          "entityName": "EducatorProgress",
+          "schema": {
+            "$ref": "#/backend/entities/EducatorProgress"
+          },
+          "description": "Stores educator progress and student performance data. This is a top-level collection, as the educator might need to access this data when not logged in as that educator.",
+          "params": [
+            {
+              "name": "educatorId",
+              "description": "The unique identifier of the educator."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/analytics",
+        "definition": {
+          "entityName": "StudentAnalytics",
+          "schema": {
+            "$ref": "#/backend/entities/StudentAnalytics"
+          },
+          "description": "Stores student-specific analytics data. Path-based ownership ensures only the student (or authorized roles) can access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "educator_analytics/{educatorId}",
+        "definition": {
+          "entityName": "EducatorAnalytics",
+          "schema": {
+            "$ref": "#/backend/entities/EducatorAnalytics"
+          },
+          "description": "Stores educator-specific analytics data.  This is a top-level collection, as the educator might need to access this data when not logged in as that educator.",
+          "params": [
+            {
+              "name": "educatorId",
+              "description": "The unique identifier of the educator."
+            }
+          ]
+        }
+      },
+      {
+        "path": "regrade_logs/{regradeLogId}",
+        "definition": {
+          "entityName": "RegradeLog",
+          "schema": {
+            "$ref": "#/backend/entities/RegradeLog"
+          },
+          "description": "Stores logs of regrading events.  Accessible to Super Admins and Admins.",
+          "params": [
+            {
+              "name": "regradeLogId",
+              "description": "The unique identifier of the regrade log entry."
+            }
+          ]
+        }
+      },
+      {
+        "path": "roles_super_admin/{userId}",
+        "definition": {
+          "entityName": "roles_super_admin",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Documents in this collection indicate super admin privileges. Existence of the document is checked in security rules.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "roles_admin/{userId}",
+        "definition": {
+          "entityName": "roles_admin",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Documents in this collection indicate admin privileges. Existence of the document is checked in security rules.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to ensure security, scalability, and ease of debugging, adhering to the core principles of Authorization Independence, Clarity of Intent, DBAC (Database-Based Access Control), and QAPs (Rules are not Filters). Authorization Independence is achieved through denormalization, where relevant authorization data (e.g., user roles, membership) is duplicated across documents to avoid `get()` calls in security rules. Structural Segregation separates data with different access requirements into distinct collections. Access Modeling uses consistent patterns like Path-Based ownership (`/users/{userId}/...`) and Membership Maps (`members: {uid: role}`) for collaborative data. \n\nSpecifically, the design addresses offline access and role-based permissions. User roles are stored in the `users` collection, and access to student-related data (attempts, progress, analytics) is controlled through path-based ownership under the `users/{userId}` path. Super Admin and Admin roles are handled via dedicated collections (`roles_super_admin`, `roles_admin`). The 'assignedStudentIds' field in the Educator document is not directly used for security rules to avoid complex queries; instead, access is managed through path-based ownership of student data.\n\nTo support QAPs, data is segregated based on access requirements. For example, student attempts are stored under `/users/{userId}/attempts/{attemptId}`, ensuring only the student (or authorized roles) can list and access their attempts. Data that could have different access requirements has been split out, for example, all StudentAttempts are private to the user.\n\nThis structure is also suited to offline access. The offline nature of the application means data will be cached locally as JSON objects and synced to Firestore when available. The Firebase SDK handles much of the complexity, with consideration of the updated_at field for conflict resolution. All lists can be constrained via security rules and indices can be used to order the data."
+  }
+}
