@@ -160,9 +160,13 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
                  />
             )}
 
-            <Button onClick={handleFinish} size="lg" className="w-full">
-                <Check className="mr-2 h-4 w-4" /> Finish Section
-            </Button>
+            {currentQuestion === section.questionCount ? (
+              <Button onClick={handleFinish} size="lg" className="w-full">
+                  <Check className="mr-2 h-4 w-4" /> Finish Section
+              </Button>
+            ) : (
+              <div className="h-11" /> // Placeholder to prevent layout shift
+            )}
         </div>
     </div>
   );
