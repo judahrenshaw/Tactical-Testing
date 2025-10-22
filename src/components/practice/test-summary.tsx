@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Circle, Clock, Edit, Minus } from 'lucide-react';
 import { useMemo, useEffect } from 'react';
 import { ScrollArea } from '../ui/scroll-area';
-import { useTestAttempts } from '@/hooks/use-test-attempts.tsx';
+import { useTestAttemptsMutations } from '@/hooks/use-test-attempts.tsx';
 
 interface TestSummaryProps {
   data: Omit<TestSummaryData, 'id' | 'completedAt'>; // Accept data without id and completedAt
@@ -22,7 +22,7 @@ interface TestSummaryProps {
 
 export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) {
   const { test, sectionName, answers, totalTime, rawScore, scaledScore } = data;
-  const { addAttempt } = useTestAttempts();
+  const { addAttempt } = useTestAttemptsMutations();
 
   useEffect(() => {
     // This effect runs once when the component mounts to add the attempt.

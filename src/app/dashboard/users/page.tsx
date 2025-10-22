@@ -68,6 +68,7 @@ import {
     SelectValue,
   } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { MultiSelect, OptionType } from '@/components/ui/multi-select';
 
 const DEFAULT_STUDENT_ACCOMMODATIONS = {
   timeMultiplier: 1,
@@ -95,6 +96,9 @@ function AddUserDialog({
             const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { role: userType };
             if (userType === 'Student') {
                 initialUserState.accommodations = { ...DEFAULT_STUDENT_ACCOMMODATIONS };
+            }
+            if (userType === 'Educator') {
+                (initialUserState as Partial<Educator>).assignedStudentIds = [];
             }
             setNewUser(initialUserState);
         }
@@ -249,7 +253,7 @@ function UserDetailsDialog({
               <p className="text-sm font-medium">Role</p>
               <p>{user.role}</p>
             </div>
-            {'accommodations' in user && (
+            {'accommodations' in user && user.accommodations && (
               <>
                 <div>
                   <p className="text-sm font-medium">Time Multiplier</p>
@@ -283,12 +287,14 @@ function UserDetailsDialog({
 
 function EditUserDialog({
     user,
+    allUsers,
     authUser,
     open,
     onOpenChange,
     onUpdateUser,
   }: {
     user: User | null;
+    allUsers: User[];
     authUser: User | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -304,6 +310,10 @@ function EditUserDialog({
       }, [user]);
   
     if (!user || !editedUser) return null;
+
+    const studentOptions: OptionType[] = allUsers
+        .filter(u => u.role === 'Student')
+        .map(s => ({ value: s.id, label: s.name }));
   
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
@@ -321,11 +331,16 @@ function EditUserDialog({
     }
 
     const handleAccommodationChange = (field: keyof Student['accommodations'], value: any) => {
-        if (!editedUser || !('accommodations' in editedUser)) return;
+        if (!editedUser || !('accommodations' in editedUser) || !editedUser.accommodations) return;
         setEditedUser({
             ...editedUser,
             accommodations: { ...editedUser.accommodations, [field]: value }
         });
+    }
+
+    const handleAssignedStudentsChange = (studentIds: string[]) => {
+        if (!editedUser || editedUser.role !== 'Educator') return;
+        handleValueChange('assignedStudentIds', studentIds);
     }
   
     return (
@@ -370,6 +385,18 @@ function EditUserDialog({
                     <p className="text-xs text-muted-foreground">Only Super Admins can change user roles.</p>
                 )}
               </div>
+
+              {editedUser.role === 'Educator' && 'assignedStudentIds' in editedUser && (
+                <div className="space-y-2">
+                    <Label htmlFor="assigned-students">Assigned Students</Label>
+                    <MultiSelect 
+                        options={studentOptions}
+                        selected={editedUser.assignedStudentIds}
+                        onChange={handleAssignedStudentsChange as any}
+                        placeholder="Select students..."
+                    />
+                </div>
+              )}
   
               {editedUser.role === 'Student' && 'accommodations' in editedUser && editedUser.accommodations && (
                 <div className="space-y-4 rounded-md border p-4">
@@ -647,7 +674,7 @@ function UsersPageContent() {
       </div>
 
       <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
-      <EditUserDialog user={selectedUser} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
+      <EditUserDialog user={selectedUser} allUsers={mockUsers} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} onDeleteUser={handleDeleteUser} />
       <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} onAddUser={handleAddUser} />
     </div>

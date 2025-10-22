@@ -40,7 +40,7 @@ const navItems = {
   ],
   Educator: [
     { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-    { href: '/dashboard/students', icon: GraduationCap, label: 'Students' },
+    { href: '/dashboard/students', icon: GraduationCap, label: 'My Students' },
     { href: '/dashboard/settings', icon: Settings, label: 'Settings' },
   ],
   Student: [
@@ -84,7 +84,7 @@ export function AppSidebar() {
             <SidebarMenuItem key={item.href}>
               <SidebarMenuButton
                 asChild
-                isActive={pathname === item.href}
+                isActive={pathname.startsWith(item.href) && (item.href !== '/dashboard' || pathname === '/dashboard')}
                 tooltip={item.label}
               >
                 <Link href={item.href}>

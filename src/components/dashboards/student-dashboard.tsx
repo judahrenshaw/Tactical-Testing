@@ -12,10 +12,11 @@ import { ScoreProgressChart } from '@/components/charts/score-progress-chart';
 import { TimePerQuestionChart } from '@/components/charts/time-per-question-chart';
 import { BookOpenCheck } from 'lucide-react';
 import { useTestAttempts } from '@/hooks/use-test-attempts';
-import type { ScoreProgressData, TimePerQuestionData, TestSummaryData } from '@/app/lib/types';
+import type { ScoreProgressData, TimePerQuestionData, TestSummaryData, Student } from '@/app/lib/types';
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
+import { mockUsers } from '@/app/lib/mock-data';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
     English: 42.0,
@@ -73,23 +74,31 @@ function generateChartData(attempts: TestSummaryData[], userId: string) {
 }
 
 
-export default function StudentDashboard() {
-  const { attempts, isLoading } = useTestAttempts();
-  const { user } = useAuth();
+export default function StudentDashboard({ studentId }: { studentId?: string }) {
+  const { attempts, isLoading } = useTestAttempts(studentId);
+  const { user: authUser } = useAuth();
   
+  const user = useMemo(() => {
+    if (studentId) {
+        return mockUsers.find(u => u.id === studentId) as Student | undefined;
+    }
+    return authUser;
+  }, [studentId, authUser]);
+
   const { scoreProgress, timePerQuestion } = useMemo(() => {
     if (!user || attempts.length === 0) return { scoreProgress: null, timePerQuestion: [] };
     return generateChartData(attempts, user.id);
   }, [attempts, user]);
   
+  const isOwnDashboard = !studentId || authUser?.id === studentId;
 
   if (isLoading) {
     return (
         <div className="flex flex-col">
             <PageHeader
-                title="Your Dashboard"
+                title={isOwnDashboard ? "Your Dashboard" : `${user?.name}'s Dashboard`}
                 description="Ready for your next session? Let's get started."
-                actions={ <Button><BookOpenCheck /> Start Practice Test</Button> }
+                actions={ isOwnDashboard ? <Button><BookOpenCheck /> Start Practice Test</Button> : undefined }
             />
              <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 xl:grid-cols-2">
                 <Card><CardHeader><Skeleton className="h-6 w-1/2"/><Skeleton className="h-4 w-1/3"/></CardHeader><CardContent><Skeleton className="h-56 w-full"/></CardContent></Card>
@@ -102,13 +111,15 @@ export default function StudentDashboard() {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title="Your Dashboard"
-        description="Ready for your next session? Let's get started."
+        title={isOwnDashboard ? "Your Dashboard" : `${user?.name}'s Dashboard`}
+        description={isOwnDashboard ? "Ready for your next session? Let's get started." : `Viewing analytics for ${user?.name}.`}
         actions={
+          isOwnDashboard ? (
           <Button>
             <BookOpenCheck />
             Start Practice Test
           </Button>
+          ) : undefined
         }
       />
       <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 xl:grid-cols-2">
@@ -117,7 +128,7 @@ export default function StudentDashboard() {
                 <CardHeader>
                     <CardTitle className="font-headline">Score Progress</CardTitle>
                     <CardDescription>
-                    Your scaled scores from recent test attempts.
+                    Scaled scores from recent test attempts.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -127,7 +138,7 @@ export default function StudentDashboard() {
         ) : (
             <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
                  <CardTitle className="font-headline">No Score Data Yet</CardTitle>
-                 <CardDescription className="mt-2">Complete a practice test to see your score progress here.</CardDescription>
+                 <CardDescription className="mt-2">Complete a practice test to see score progress here.</CardDescription>
             </Card>
         )}
         {timePerQuestion.length > 0 ? (
@@ -137,7 +148,7 @@ export default function StudentDashboard() {
                     Average Time Per Question
                     </CardTitle>
                     <CardDescription>
-                    Your pacing on your latest mock exams compared to the ideal time.
+                    Pacing on the latest mock exams compared to the ideal time.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -147,7 +158,7 @@ export default function StudentDashboard() {
         ) : (
             <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
                 <CardTitle className="font-headline">No Pacing Data Yet</CardTitle>
-                 <CardDescription className="mt-2">Complete a mock exam to see your time-per-question analysis.</CardDescription>
+                 <CardDescription className="mt-2">Complete a mock exam to see time-per-question analysis.</CardDescription>
             </Card>
         )}
       </div>

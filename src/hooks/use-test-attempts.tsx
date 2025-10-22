@@ -11,7 +11,7 @@ import {
 import type { TestSummaryData } from '@/app/lib/types';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { collection } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 
 interface TestAttemptsContextType {
   attempts: TestSummaryData[];
@@ -21,94 +21,145 @@ interface TestAttemptsContextType {
 
 const TestAttemptsContext = createContext<TestAttemptsContextType | null>(null);
 
-const LOCAL_STORAGE_KEY = 'testAttempts';
+const LOCAL_STORAGE_KEY_PREFIX = 'testAttempts_';
 
 export function TestAttemptsProvider({ children }: { children: ReactNode }) {
-  const { user, isUserLoading } = useUser();
+  const { user: authUser, isUserLoading } = useUser();
   const firestore = useFirestore();
+
+  const getLocalStorageKey = (userId?: string | null) => 
+    userId ? `${LOCAL_STORAGE_KEY_PREFIX}${userId}` : null;
 
   // In-memory state, source of truth for the UI
   const [localAttempts, setLocalAttempts] = useState<TestSummaryData[]>([]);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
-  
-  // Fetch attempts from Firestore
-  const attemptsCollection = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
-    return collection(firestore, 'users', user.uid, 'attempts');
-  }, [firestore, user]);
 
-  const { data: firestoreAttempts, isLoading: isFirestoreLoading } = useCollection<TestSummaryData>(attemptsCollection);
-
-  // Effect to load from localStorage on mount (for logged-out users or initial load)
+  // Load from localStorage on mount or when user changes
   useEffect(() => {
-    try {
-      const storedAttempts = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (storedAttempts) {
-        setLocalAttempts(JSON.parse(storedAttempts));
-      }
-    } catch (error) {
-      console.error('Failed to load test attempts from local storage:', error);
-    }
-    setIsInitialLoad(false);
-  }, []);
-
-  // Effect to sync Firestore data to local state when it arrives
-  useEffect(() => {
-    if (firestoreAttempts) {
-        // A more sophisticated merge could be done here, but for now we'll just take firestore's data
-        setLocalAttempts(firestoreAttempts);
-        // Also update localStorage to have the latest data for offline use
+    setIsInitialLoad(true);
+    if (!isUserLoading) {
+      const key = getLocalStorageKey(authUser?.uid);
+      if (key) {
         try {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(firestoreAttempts));
+          const storedAttempts = localStorage.getItem(key);
+          if (storedAttempts) {
+            setLocalAttempts(JSON.parse(storedAttempts));
+          } else {
+            setLocalAttempts([]); // Clear for new user
+          }
         } catch (error) {
-            console.error('Failed to save test attempts to local storage:', error);
+          console.error('Failed to load test attempts from local storage:', error);
+          setLocalAttempts([]);
         }
+      } else {
+        setLocalAttempts([]); // No user, no attempts
+      }
+      setIsInitialLoad(false);
     }
-  }, [firestoreAttempts]);
+  }, [authUser, isUserLoading]);
+  
+  // This function provides a hook for a specific student's attempts
+  const useStudentAttempts = (studentId?: string) => {
+    const targetUserId = studentId || authUser?.uid;
 
+    const attemptsCollection = useMemoFirebase(() => {
+      if (!firestore || !targetUserId) return null;
+      return collection(firestore, 'users', targetUserId, 'attempts');
+    }, [firestore, targetUserId]);
+  
+    const { data: firestoreAttempts, isLoading: isFirestoreLoading } = useCollection<TestSummaryData>(attemptsCollection);
+
+    // Effect to sync Firestore data to local state when it arrives
+    useEffect(() => {
+        if (firestoreAttempts) {
+            // This is for viewing another student's data; we don't merge with local state
+            if (studentId && authUser?.uid !== studentId) {
+                setLocalAttempts(firestoreAttempts);
+            } else if (!studentId) { // This is for the authenticated user
+                // A more sophisticated merge could be done here, for now, Firestore is truth
+                setLocalAttempts(firestoreAttempts);
+                const key = getLocalStorageKey(authUser?.uid);
+                if (key) {
+                    try {
+                        localStorage.setItem(key, JSON.stringify(firestoreAttempts));
+                    } catch (error) {
+                        console.error('Failed to save test attempts to local storage:', error);
+                    }
+                }
+            }
+        }
+    }, [firestoreAttempts, studentId, authUser]);
+
+    return {
+        attempts: localAttempts,
+        isLoading: isUserLoading || isFirestoreLoading || isInitialLoad
+    }
+  };
+  
   const addAttempt = useCallback(
     (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
-      const newAttempt: TestSummaryData = {
-        ...newAttemptData,
-        id: `attempt_${Date.now()}`,
-        completedAt: new Date().toISOString(),
-      };
+        if (!authUser) return; // Can't add attempts if not logged in
 
-      // 1. Update in-memory state immediately for UI responsiveness
-      const updatedAttempts = [...localAttempts, newAttempt];
-      setLocalAttempts(updatedAttempts);
+        const newAttempt: TestSummaryData = {
+            ...newAttemptData,
+            id: `attempt_${Date.now()}`,
+            completedAt: new Date().toISOString(),
+        };
+
+        const key = getLocalStorageKey(authUser.uid);
+        if (!key) return;
+
+        // 1. Update in-memory state immediately for UI responsiveness
+        const updatedAttempts = [...localAttempts, newAttempt];
+        setLocalAttempts(updatedAttempts);
       
-      // 2. Persist to localStorage for offline cache
-      try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedAttempts));
-      } catch (error) {
-        console.error('Failed to save test attempt to local storage:', error);
-      }
+        // 2. Persist to localStorage for offline cache
+        try {
+            localStorage.setItem(key, JSON.stringify(updatedAttempts));
+        } catch (error) {
+            console.error('Failed to save test attempt to local storage:', error);
+        }
 
-      // 3. If user is logged in, save to Firestore
-      if (user && attemptsCollection) {
-        // We use the non-blocking version so the UI doesn't wait
+        // 3. Save to Firestore
+        const attemptsCollection = collection(firestore, 'users', authUser.uid, 'attempts');
         addDocumentNonBlocking(attemptsCollection, newAttempt);
-      }
     },
-    [localAttempts, user, attemptsCollection]
+    [localAttempts, authUser, firestore]
   );
 
-  const isLoading = isUserLoading || isFirestoreLoading || isInitialLoad;
+  const contextValue = useMemo(() => ({
+    useStudentAttempts,
+    addAttempt,
+  }), [addAttempt]);
 
+  // A bit of a hacky way to provide a multi-faceted context
   return (
-    <TestAttemptsContext.Provider value={{ attempts: localAttempts, addAttempt, isLoading }}>
+    <TestAttemptsContext.Provider value={contextValue as any}>
       {children}
     </TestAttemptsContext.Provider>
   );
 }
 
-export const useTestAttempts = () => {
-  const context = useContext(TestAttemptsContext);
-  if (!context) {
-    throw new Error(
-      'useTestAttempts must be used within a TestAttemptsProvider'
-    );
-  }
-  return context;
+// This hook is now for the LOGGED-IN user's attempts
+export const useTestAttempts = (studentId?: string) => {
+    const context = useContext(TestAttemptsContext);
+    if (!context) {
+        throw new Error(
+        'useTestAttempts must be used within a TestAttemptsProvider'
+        );
+    }
+    // This is a bit of a type-casting dance because the context value is dynamic
+    const { useStudentAttempts } = context as unknown as { useStudentAttempts: (studentId?: string) => { attempts: TestSummaryData[], isLoading: boolean }};
+    return useStudentAttempts(studentId);
 };
+
+export const useTestAttemptsMutations = () => {
+    const context = useContext(TestAttemptsContext);
+    if (!context) {
+        throw new Error(
+        'useTestAttemptsMutations must be used within a TestAttemptsProvider'
+        );
+    }
+    return { addAttempt: context.addAttempt };
+}
+
