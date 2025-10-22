@@ -73,64 +73,101 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): Omit<Test, 'id'>[] => {
+  const parseCSV = (csvText: string): { tests: Omit<Test, 'id'>[], skippedRows: number, reason: string } => {
     const lines = csvText.trim().split(/\r\n|\n/);
-    if (lines.length < 2) return [];
+    if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
 
     const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+    
+    // More flexible header mapping
     const headerMap = {
       bookId: headers.indexOf('book_id'),
       testNumber: headers.indexOf('test_number'),
       version: headers.indexOf('version'),
       section: headers.indexOf('section'),
-      questionCount: headers.indexOf('question_count'),
-      timeInMinutes: headers.indexOf('time_in_minutes'),
+      // Allow for both 'time_in_minutes' and 'section_time'
+      timeInMinutes: headers.indexOf('time_in_minutes') > -1 ? headers.indexOf('time_in_minutes') : headers.indexOf('section_time'),
+      rowType: headers.indexOf('row_type'), // To distinguish ANSWER from SCALE rows
     };
 
-    const requiredHeaders = ['book_id', 'test_number', 'section', 'question_count', 'time_in_minutes'];
+    const requiredHeaders = ['book_id', 'test_number', 'section'];
     const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
-
+    
     if (missingHeaders.length > 0) {
-      toast({
-        variant: 'destructive',
-        title: 'Import Failed',
-        description: `CSV is missing required headers: ${missingHeaders.join(', ')}.`,
-      });
-      return [];
+        const reason = `CSV is missing required headers: ${missingHeaders.join(', ')}.`;
+        toast({ variant: 'destructive', title: 'Import Failed', description: reason });
+        return { tests: [], skippedRows: lines.length -1, reason };
+    }
+    
+    // We need at least one of these time headers
+    if (headerMap.timeInMinutes === -1) {
+      const reason = 'CSV must contain either a `time_in_minutes` or `section_time` header.';
+      toast({ variant: 'destructive', title: 'Import Failed', description: reason });
+      return { tests: [], skippedRows: lines.length -1, reason };
     }
 
-    const testsMap = new Map<string, Omit<Test, 'id'>>();
 
+    const testsMap = new Map<string, Omit<Test, 'id'>>();
+    const questionCounts = new Map<string, number>();
+    let skippedRowCount = 0;
+    let skipReason = '';
+
+    // First pass: count questions for each section
+     for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const data = line.split(',').map(d => d.trim());
+        const rowType = headerMap.rowType > -1 ? data[headerMap.rowType] : 'ANSWER'; // Assume ANSWER if no row_type
+
+        if(rowType.toUpperCase() !== 'ANSWER') continue;
+
+        const bookId = data[headerMap.bookId];
+        const testNumberStr = data[headerMap.testNumber];
+        const sectionName = data[headerMap.section];
+
+        if(!bookId || !testNumberStr || !sectionName) continue;
+
+        const sectionKey = `${bookId}_${testNumberStr}_${sectionName}`;
+        questionCounts.set(sectionKey, (questionCounts.get(sectionKey) || 0) + 1);
+    }
+
+    // Second pass: build test objects
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
-      if (!line) continue;
+      if (!line) {
+        skippedRowCount++;
+        skipReason = 'Empty line found.';
+        continue;
+      };
       const data = line.split(',').map(d => d.trim());
 
       const bookId = data[headerMap.bookId];
       const testNumberStr = data[headerMap.testNumber];
       const sectionName = data[headerMap.section];
-      const questionCountStr = data[headerMap.questionCount];
       const timeInMinutesStr = data[headerMap.timeInMinutes];
 
-      if (!bookId || !testNumberStr || !sectionName || !questionCountStr || !timeInMinutesStr) continue;
+      if (!bookId || !testNumberStr || !sectionName || !timeInMinutesStr) {
+        skippedRowCount++;
+        skipReason = 'A required field (book_id, test_number, section, or time) was empty.';
+        continue;
+      }
 
       const testNumber = parseInt(testNumberStr, 10);
-      const questionCount = parseInt(questionCountStr, 10);
       const timeInMinutes = parseInt(timeInMinutesStr, 10);
       const version = data[headerMap.version] || '0.0.1';
 
-      const mapKey = `${bookId}_${testNumber}`;
+      if(isNaN(testNumber) || isNaN(timeInMinutes)) {
+        skippedRowCount++;
+        skipReason = `Invalid number format for test_number or time field in row ${i + 1}.`;
+        continue;
+      }
+      
+      const testMapKey = `${bookId}_${testNumber}`;
+      const sectionMapKey = `${bookId}_${testNumber}_${sectionName}`;
 
-      const newSection: TestSection = {
-        id: sectionName,
-        name: sectionName,
-        questionCount,
-        timeInMinutes,
-        answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
-      };
-
-      if (!testsMap.has(mapKey)) {
-        testsMap.set(mapKey, {
+      // Only create the section object once
+      if (!testsMap.has(testMapKey)) {
+        testsMap.set(testMapKey, {
           title: `Imported - ${bookId}`,
           bookId,
           testNumber,
@@ -140,20 +177,27 @@ function ImportTestDialog({
           sections: [],
         });
       }
+      
+      const currentTest = testsMap.get(testMapKey)!;
 
-      const currentTest = testsMap.get(mapKey)!;
-      // Avoid adding duplicate sections
-      if (!currentTest.sections.some(s => s.id === newSection.id)) {
-        currentTest.sections.push(newSection);
+      // Add section only if it hasn't been added yet
+      if (!currentTest.sections.some(s => s.id === sectionName)) {
+        const questionCount = questionCounts.get(sectionMapKey) || 0;
+        
+        if (questionCount > 0) {
+            const newSection: TestSection = {
+                id: sectionName,
+                name: sectionName,
+                questionCount: questionCount,
+                timeInMinutes,
+                answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+            };
+            currentTest.sections.push(newSection);
+        }
       }
-
-      // Update version and import details if new data is present
-      currentTest.version = version;
-      currentTest.importedBy = user?.id || 'unknown';
-      currentTest.importedAt = new Date().toISOString();
     }
 
-    return Array.from(testsMap.values());
+    return { tests: Array.from(testsMap.values()), skippedRows: skippedRowCount, reason: skipReason };
   };
   
 
@@ -172,22 +216,26 @@ function ImportTestDialog({
     reader.onload = (e) => {
       try {
         const text = e.target?.result as string;
-        const testsToImport = parseCSV(text);
+        const { tests: testsToImport, skippedRows, reason } = parseCSV(text);
 
         if (testsToImport.length > 0) {
             onImport(testsToImport);
+            let description = `${testsToImport.length} test book(s) have been processed.`;
+            if (skippedRows > 0) {
+              description += ` ${skippedRows} rows were skipped. Reason: ${reason}`;
+            }
             toast({
               title: 'Import Successful',
-              description: `${testsToImport.length} test book(s) have been processed.`,
+              description,
             });
             onOpenChange(false);
             setFile(null);
         } else {
-             if (!toasts.some(t => t.variant === 'destructive')) {
+             if (!toasts.some(t => t.variant === 'destructive' && t.title === 'Import Failed')) {
                 toast({
                     variant: 'destructive',
                     title: 'Import Failed',
-                    description: 'No valid test data could be parsed from the file.',
+                    description: reason || 'No valid test data could be parsed from the file.',
                 });
             }
         }
