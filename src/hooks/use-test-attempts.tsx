@@ -10,13 +10,14 @@ import {
 } from 'react';
 import type { TestSummaryData } from '@/app/lib/types';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { collection } from 'firebase/firestore';
+import { addDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, doc } from 'firebase/firestore';
 
 interface TestAttemptsContextType {
   useStudentAttempts: (studentId?: string) => { attempts: TestSummaryData[], isLoading: boolean };
   addAttempt: (newAttempt: Omit<TestSummaryData, 'id' | 'completedAt'>) => void;
   addMultipleAttempts: (newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => void;
+  deleteAttempt: (attemptId: string) => void;
 }
 
 const TestAttemptsContext = createContext<TestAttemptsContextType | null>(null);
@@ -134,11 +135,36 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     [authUser, firestore]
   );
 
+  const deleteAttempt = useCallback((attemptId: string) => {
+    if (!authUser || !firestore) return;
+
+    const key = getLocalStorageKey(authUser.uid);
+    if (!key) return;
+
+    // 1. Optimistic UI update
+    setLocalAttempts(prev => {
+        const updated = prev.filter(a => a.id !== attemptId);
+        // 2. Persist to localStorage
+        try {
+            localStorage.setItem(key, JSON.stringify(updated));
+        } catch (error) {
+            console.error('Failed to save deleted test attempt to local storage:', error);
+        }
+        return updated;
+    });
+
+    // 3. Delete from Firestore
+    const attemptRef = doc(firestore, 'users', authUser.uid, 'attempts', attemptId);
+    deleteDocumentNonBlocking(attemptRef);
+
+  }, [authUser, firestore]);
+
   const contextValue = useMemo(() => ({
     useStudentAttempts,
     addAttempt,
-    addMultipleAttempts
-  }), [addAttempt, addMultipleAttempts]);
+    addMultipleAttempts,
+    deleteAttempt,
+  }), [addAttempt, addMultipleAttempts, deleteAttempt]);
 
   return (
     <TestAttemptsContext.Provider value={contextValue}>
@@ -167,6 +193,7 @@ export const useTestAttemptsMutations = () => {
     }
     return { 
         addAttempt: context.addAttempt,
-        addMultipleAttempts: context.addMultipleAttempts
+        addMultipleAttempts: context.addMultipleAttempts,
+        deleteAttempt: context.deleteAttempt,
     };
 }
