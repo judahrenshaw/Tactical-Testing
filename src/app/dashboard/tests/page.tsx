@@ -59,7 +59,7 @@ function ImportTestDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onImport: (tests: { test: Omit<Test, 'sections'>; sections: TestSection[] }[]) => void;
+  onImport: (tests: { test: Omit<Test, 'id'> }[]) => void;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -73,7 +73,7 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): { test: Omit<Test, 'sections'>; sections: TestSection[] }[] => {
+  const parseCSV = (csvText: string): { test: Omit<Test, 'id'> }[] => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return [];
   
@@ -99,7 +99,7 @@ function ImportTestDialog({
       return [];
     }
   
-    const testsDataMap: Record<string, { test: Omit<Test, 'sections'>; sections: TestSection[] }> = {};
+    const testsDataMap: Record<string, Omit<Test, 'id'>> = {};
   
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
@@ -123,15 +123,12 @@ function ImportTestDialog({
   
       if (!testsDataMap[mapKey]) {
         testsDataMap[mapKey] = {
-          test: {
-            id: `test_${bookId}_${testNumber}`,
-            title: `Imported - ${bookId}`,
-            bookId,
-            testNumber,
-            version,
-            importedBy: user?.id || 'unknown',
-            importedAt: new Date().toISOString(),
-          },
+          title: `Imported - ${bookId}`,
+          bookId,
+          testNumber,
+          version,
+          importedBy: user?.id || 'unknown',
+          importedAt: new Date().toISOString(),
           sections: [],
         };
       }
@@ -150,12 +147,12 @@ function ImportTestDialog({
       }
   
       // Update version and import details if new data is present
-      testsDataMap[mapKey].test.version = version;
-      testsDataMap[mapKey].test.importedBy = user?.id || 'unknown';
-      testsDataMap[mapKey].test.importedAt = new Date().toISOString();
+      testsDataMap[mapKey].version = version;
+      testsDataMap[mapKey].importedBy = user?.id || 'unknown';
+      testsDataMap[mapKey].importedAt = new Date().toISOString();
     }
   
-    return Object.values(testsDataMap);
+    return Object.values(testsDataMap).map(test => ({test}));
   };
   
 
