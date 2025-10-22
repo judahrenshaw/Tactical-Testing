@@ -117,10 +117,6 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     },
     [authUser, firestore]
   );
-  
-  const addAttempt = (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
-      addMultipleAttempts([newAttemptData]);
-  };
 
   const deleteAttempt = useCallback((attemptId: string) => {
     if (!authUser || !firestore) return;
@@ -135,6 +131,10 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
     });
 
   }, [authUser, firestore]);
+  
+  const addAttempt = (newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
+      addMultipleAttempts([newAttemptData]);
+  };
 
   const contextValue = useMemo(() => ({
     useStudentAttempts,
