@@ -210,19 +210,29 @@ export const getMockTestSection = (sectionName: string): TestSection => {
   return MOCK_TEST_SECTIONS[sectionName] || MOCK_TEST_SECTIONS['English'];
 };
 
+const generateAnswerKey = (length: number, choices: string[], evenChoices: string[]) => {
+  return Array.from({ length }, (_, i) => {
+    const questionNumber = i + 1;
+    const isEven = questionNumber % 2 === 0;
+    const currentChoices = isEven ? evenChoices : choices;
+    return currentChoices[i % currentChoices.length];
+  });
+};
+
+
 export const mockAnswerKeys: Record<string, string[]> = {
     // Test 1
-    'test_1_English': Array.from({ length: 75 }, (_, i) => ['A', 'B', 'C', 'D'][i % 4]),
-    'test_1_Math': Array.from({ length: 60 }, (_, i) => ['A', 'B', 'C', 'D', 'E'][i % 5]),
-    'test_1_Reading': Array.from({ length: 40 }, (_, i) => ['A', 'B', 'C', 'D'][i % 4]),
-    'test_1_Science': Array.from({ length: 40 }, (_, i) => ['A', 'B', 'C', 'D'][i % 4]),
+    'test_1_English': generateAnswerKey(75, ['A', 'B', 'C', 'D'], ['F', 'G', 'H', 'J']),
+    'test_1_Math': generateAnswerKey(60, ['A', 'B', 'C', 'D', 'E'], ['F', 'G', 'H', 'J', 'K']),
+    'test_1_Reading': generateAnswerKey(40, ['A', 'B', 'C', 'D'], ['F', 'G', 'H', 'J']),
+    'test_1_Science': generateAnswerKey(40, ['A', 'B', 'C', 'D'], ['F', 'G', 'H', 'J']),
     // Test 2
-    'test_2_English': Array.from({ length: 75 }, (_, i) => ['B', 'C', 'D', 'A'][i % 4]),
-    'test_2_Math': Array.from({ length: 60 }, (_, i) => ['B', 'C', 'D', 'E', 'A'][i % 5]),
-    'test_2_Reading': Array.from({ length: 40 }, (_, i) => ['B', 'C', 'D', 'A'][i % 4]),
-    'test_2_Science': Array.from({ length: 40 }, (_, i) => ['B', 'C', 'D', 'A'][i % 4]),
+    'test_2_English': generateAnswerKey(75, ['B', 'C', 'D', 'A'], ['G', 'H', 'J', 'F']),
+    'test_2_Math': generateAnswerKey(60, ['B', 'C', 'D', 'E', 'A'], ['G', 'H', 'J', 'K', 'F']),
+    'test_2_Reading': generateAnswerKey(40, ['B', 'C', 'D', 'A'], ['G', 'H', 'J', 'F']),
+    'test_2_Science': generateAnswerKey(40, ['B', 'C', 'D', 'A'], ['G', 'H', 'J', 'F']),
     'test_2_Writing': [],
     // Test 3
-    'test_3_English': Array.from({ length: 75 }, (_, i) => ['C', 'D', 'A', 'B'][i % 4]),
-    'test_3_Math': Array.from({ length: 60 }, (_, i) => ['C', 'D', 'E', 'A', 'B'][i % 5]),
+    'test_3_English': generateAnswerKey(75, ['C', 'D', 'A', 'B'], ['H', 'J', 'F', 'G']),
+    'test_3_Math': generateAnswerKey(60, ['C', 'D', 'E', 'A', 'B'], ['H', 'J', 'K', 'F', 'G']),
 };
