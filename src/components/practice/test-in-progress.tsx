@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { Test, TestSection, AnswerAttempt, TestSummaryData } from '@/app/lib/types';
 import { getMockTestSection, mockAnswerKeys } from '@/app/lib/mock-data';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
   const [isFinished, setIsFinished] = useState(false);
   const [totalTime, setTotalTime] = useState(0);
   const [answerKey, setAnswerKey] = useState<string[]>([]);
+  const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     const sectionData = getMockTestSection(sectionName);
@@ -45,6 +46,12 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     );
     setStartTime(Date.now());
     setQuestionStartTime(Date.now());
+
+    return () => {
+      if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+      }
+    }
   }, [sectionName, test.id, user]);
 
   const recordTime = useCallback(() => {
@@ -77,6 +84,10 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
   };
   
   const navigate = useCallback((newQuestion: number) => {
+    if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+        advanceTimerRef.current = null;
+    }
     if (!section) return;
     if (newQuestion >= 1 && newQuestion <= section.questionCount) {
         recordTime();
@@ -84,11 +95,11 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     }
   }, [section, recordTime]);
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     if (section && currentQuestion < section.questionCount) {
       navigate(currentQuestion + 1);
     }
-  };
+  }, [section, currentQuestion, navigate]);
 
   const handlePrev = () => {
     if (currentQuestion > 1) {
@@ -101,6 +112,14 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
     setTotalTime((Date.now() - startTime) / 1000); // total time in seconds
     setIsFinished(true);
   };
+  
+  const handleCorrectAnswer = useCallback(() => {
+    if (section && currentQuestion < section.questionCount) {
+      advanceTimerRef.current = setTimeout(() => {
+        handleNext();
+      }, 3000);
+    }
+  }, [section, currentQuestion, handleNext]);
 
   const summaryData: TestSummaryData | null = useMemo(() => {
     if (!isFinished || !section) return null;
@@ -153,10 +172,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest }: Test
                     answer={currentAnswer}
                     onAnswerChange={handleAnswerChange}
                     correctAnswer={answerKey[currentQuestion - 1]}
-                    onCorrectAnswer={() => {
-                        // The user answered correctly, but we don't automatically move to the next question.
-                        // We just show feedback. The user can click "Next".
-                    }}
+                    onCorrectAnswer={handleCorrectAnswer}
                  />
             )}
 
