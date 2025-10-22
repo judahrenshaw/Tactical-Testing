@@ -2,9 +2,7 @@
 
 import { PageHeader } from '@/components/page-header';
 import {
-  mockStudents,
-  mockEducators,
-  mockAdmins,
+  mockUsers as defaultMockUsers,
 } from '@/app/lib/mock-data';
 import { User, Student, Educator, Admin, UserRole } from '@/app/lib/types';
 import { Button } from '@/components/ui/button';
@@ -41,7 +39,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/auth-context';
 import ClientOnly from '@/components/client-only';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -81,10 +79,12 @@ const DEFAULT_STUDENT_ACCOMMODATIONS = {
 function AddUserDialog({
     open,
     onOpenChange,
+    onAddUser,
     userType,
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onAddUser: (user: User) => void;
     userType: UserRole;
   }) {
     const { toast } = useToast();
@@ -103,11 +103,16 @@ function AddUserDialog({
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      // Here you would typically handle form submission, e.g., API call
-      console.log('New user data:', newUser);
+      const finalNewUser: User = {
+        id: `new_${Date.now()}`,
+        avatar: `https://picsum.photos/seed/${Date.now()}/100/100`,
+        ...newUser,
+      } as User;
+
+      onAddUser(finalNewUser);
       toast({
         title: 'User Created',
-        description: `${newUser.name} has been added as a ${newUser.role}.`,
+        description: `${finalNewUser.name} has been added as a ${finalNewUser.role}.`,
       });
       onOpenChange(false);
     };
@@ -281,11 +286,13 @@ function EditUserDialog({
     authUser,
     open,
     onOpenChange,
+    onUpdateUser,
   }: {
     user: User | null;
     authUser: User | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onUpdateUser: (user: User) => void;
   }) {
     const { toast } = useToast();
     const [editedUser, setEditedUser] = useState<User | null>(null);
@@ -300,8 +307,7 @@ function EditUserDialog({
   
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      // Here you would typically handle form submission, e.g., API call
-      console.log('Updated user data:', editedUser);
+      onUpdateUser(editedUser);
       toast({
         title: 'User Updated',
         description: `${editedUser.name}'s information has been updated.`,
@@ -365,7 +371,7 @@ function EditUserDialog({
                 )}
               </div>
   
-              {editedUser.role === 'Student' && 'accommodations' in editedUser && (
+              {editedUser.role === 'Student' && 'accommodations' in editedUser && editedUser.accommodations && (
                 <div className="space-y-4 rounded-md border p-4">
                     <h3 className="text-sm font-medium">Accommodations</h3>
                     <div className="grid grid-cols-2 gap-4">
@@ -415,16 +421,18 @@ function DeleteUserDialog({
   user,
   open,
   onOpenChange,
+  onDeleteUser
 }: {
   user: User | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDeleteUser: (userId: string) => void;
 }) {
     const { toast } = useToast();
 
     const handleDelete = () => {
         if (!user) return;
-        // Here you would typically handle the delete action, e.g., API call
+        onDeleteUser(user.id);
         toast({
             variant: "destructive",
             title: 'User Deleted',
@@ -538,12 +546,6 @@ function UserTable({
   );
 }
 
-const TABS_CONFIG: { role: UserRole[], value: string, title: string, data: User[]}[] = [
-    { role: ['Super Admin', 'Admin', 'Educator'], value: 'students', title: 'Students', data: mockStudents },
-    { role: ['Super Admin', 'Admin'], value: 'educators', title: 'Educators', data: mockEducators },
-    { role: ['Super Admin'], value: 'admins', title: 'Administrators', data: mockAdmins },
-];
-
 
 export default function UsersPage() {
     return (
@@ -555,6 +557,15 @@ export default function UsersPage() {
 
 function UsersPageContent() {
   const { user: authUser } = useAuth();
+  const [mockUsers, setMockUsers] = useState<User[]>(defaultMockUsers);
+
+  const TABS_CONFIG = useMemo(() => [
+    { role: ['Super Admin', 'Admin', 'Educator'], value: 'students', title: 'Students', data: mockUsers.filter(u => u.role === 'Student') },
+    { role: ['Super Admin', 'Admin'], value: 'educators', title: 'Educators', data: mockUsers.filter(u => u.role === 'Educator') },
+    { role: ['Super Admin'], value: 'admins', title: 'Administrators', data: mockUsers.filter(u => u.role === 'Admin' || u.role === 'Super Admin') },
+  ], [mockUsers]);
+
+
   const availableTabs = TABS_CONFIG.filter(tab => authUser && tab.role.includes(authUser.role));
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
@@ -580,6 +591,18 @@ function UsersPageContent() {
 
   const handleAdd = () => {
     setIsAddOpen(true);
+  }
+
+  const handleAddUser = (user: User) => {
+    setMockUsers(prev => [...prev, user]);
+  }
+
+  const handleUpdateUser = (updatedUser: User) => {
+    setMockUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u));
+  }
+
+  const handleDeleteUser = (userId: string) => {
+    setMockUsers(prev => prev.filter(u => u.id !== userId));
   }
 
   const userTypeForAddDialog = (): UserRole => {
@@ -624,9 +647,9 @@ function UsersPageContent() {
       </div>
 
       <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
-      <EditUserDialog user={selectedUser} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} />
-      <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} />
-      <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} />
+      <EditUserDialog user={selectedUser} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
+      <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} onDeleteUser={handleDeleteUser} />
+      <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} onAddUser={handleAddUser} />
     </div>
   );
 }
