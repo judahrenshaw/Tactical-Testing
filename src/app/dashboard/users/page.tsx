@@ -71,6 +71,96 @@ import {
   } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 
+function AddUserDialog({
+    open,
+    onOpenChange,
+    userType,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    userType: string;
+  }) {
+    const { toast } = useToast();
+    const [newUser, setNewUser] = useState<Partial<User>>({ role: 'Student' });
+  
+    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      // Here you would typically handle form submission, e.g., API call
+      console.log('New user data:', newUser);
+      toast({
+        title: 'User Created',
+        description: `${newUser.name} has been added as a ${newUser.role}.`,
+      });
+      onOpenChange(false);
+      setNewUser({ role: 'Student' }); // Reset form
+    };
+  
+    const handleValueChange = (field: keyof User, value: any) => {
+      setNewUser((prev) => ({ ...prev, [field]: value }));
+    };
+  
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add New {userType}</DialogTitle>
+            <DialogDescription>
+              Enter the details for the new user.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit}>
+            <div className="space-y-6 py-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="new-name">Name</Label>
+                  <Input
+                    id="new-name"
+                    value={newUser.name || ''}
+                    onChange={(e) => handleValueChange('name', e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="new-email">Email</Label>
+                  <Input
+                    id="new-email"
+                    type="email"
+                    value={newUser.email || ''}
+                    onChange={(e) => handleValueChange('email', e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-role">Role</Label>
+                <Select
+                  value={newUser.role || 'Student'}
+                  onValueChange={(value: UserRole) => handleValueChange('role', value)}
+                >
+                  <SelectTrigger id="new-role">
+                    <SelectValue placeholder="Select a role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Student">Student</SelectItem>
+                    <SelectItem value="Educator">Educator</SelectItem>
+                    <SelectItem value="Admin">Admin</SelectItem>
+                    <SelectItem value="Super Admin">Super Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter className="pt-6">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Create User</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
 function UserDetailsDialog({
   user,
   open,
@@ -322,13 +412,15 @@ function UserTable({
   userType,
   onViewDetails,
   onEdit,
-  onDelete
+  onDelete,
+  onAdd
 }: {
   users: User[];
   userType: string;
   onViewDetails: (user: User) => void;
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
+  onAdd: () => void;
 }) {
   return (
     <div className="space-y-4">
@@ -337,7 +429,7 @@ function UserTable({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input placeholder={`Search ${userType}...`} className="pl-9" />
         </div>
-        <Button>
+        <Button onClick={onAdd}>
           <PlusCircle className="mr-2 h-4 w-4" />
           Add {userType.slice(0, -1)}
         </Button>
@@ -373,7 +465,7 @@ function UserTable({
                 </Badge>
               </TableCell>
               <TableCell
-                className="cursor-pointer hover:underline"
+                className="cursor-pointer"
                 onClick={() => onViewDetails(user)}
               >
                 {user.email}
@@ -423,6 +515,8 @@ function UsersPageContent() {
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState(availableTabs[0]?.value || 'students');
 
   const handleViewDetails = (user: User) => {
     setSelectedUser(user);
@@ -438,6 +532,10 @@ function UsersPageContent() {
     setSelectedUser(user);
     setIsDeleteOpen(true);
   };
+
+  const handleAdd = () => {
+    setIsAddOpen(true);
+  }
   
   return (
     <div className="flex-1 space-y-4">
@@ -448,7 +546,7 @@ function UsersPageContent() {
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
         <Card>
           <CardContent className="p-6">
-            <Tabs defaultValue={availableTabs[0]?.value || 'students'}>
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList>
                 {availableTabs.map(tab => (
                     <TabsTrigger key={tab.value} value={tab.value}>{tab.title}</TabsTrigger>
@@ -462,6 +560,7 @@ function UsersPageContent() {
                         onViewDetails={handleViewDetails}
                         onEdit={handleEdit}
                         onDelete={handleDelete}
+                        onAdd={handleAdd}
                     />
                  </TabsContent>
               ))}
@@ -473,6 +572,7 @@ function UsersPageContent() {
       <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
       <EditUserDialog user={selectedUser} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} />
+      <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={availableTabs.find(t => t.value === activeTab)?.title.slice(0,-1) || 'User'} />
     </div>
   );
 }
