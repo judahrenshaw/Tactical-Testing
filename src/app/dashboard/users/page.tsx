@@ -71,6 +71,13 @@ import {
   } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 
+const DEFAULT_STUDENT_ACCOMMODATIONS = {
+  timeMultiplier: 1,
+  optionalScience: false,
+  optionalWriting: false,
+};
+
+
 function AddUserDialog({
     open,
     onOpenChange,
@@ -78,11 +85,22 @@ function AddUserDialog({
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    userType: string;
+    userType: UserRole;
   }) {
     const { toast } = useToast();
-    const [newUser, setNewUser] = useState<Partial<User>>({ role: 'Student' });
+    const [newUser, setNewUser] = useState<Partial<User>>({});
   
+    useEffect(() => {
+        if(open) {
+            const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { role: userType };
+            if (userType === 'Student') {
+                initialUserState.accommodations = { ...DEFAULT_STUDENT_ACCOMMODATIONS };
+            }
+            setNewUser(initialUserState);
+        }
+    }, [open, userType]);
+
+
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       // Here you would typically handle form submission, e.g., API call
@@ -92,12 +110,21 @@ function AddUserDialog({
         description: `${newUser.name} has been added as a ${newUser.role}.`,
       });
       onOpenChange(false);
-      setNewUser({ role: 'Student' }); // Reset form
     };
   
     const handleValueChange = (field: keyof User, value: any) => {
       setNewUser((prev) => ({ ...prev, [field]: value }));
     };
+
+    const handleAccommodationChange = (field: keyof Student['accommodations'], value: any) => {
+        setNewUser((prev) => {
+            const studentPrev = prev as Partial<Student>;
+            return {
+                ...studentPrev,
+                accommodations: { ...studentPrev.accommodations!, [field]: value }
+            };
+        });
+    }
   
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -131,23 +158,44 @@ function AddUserDialog({
                   />
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="new-role">Role</Label>
-                <Select
-                  value={newUser.role || 'Student'}
-                  onValueChange={(value: UserRole) => handleValueChange('role', value)}
-                >
-                  <SelectTrigger id="new-role">
-                    <SelectValue placeholder="Select a role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Student">Student</SelectItem>
-                    <SelectItem value="Educator">Educator</SelectItem>
-                    <SelectItem value="Admin">Admin</SelectItem>
-                    <SelectItem value="Super Admin">Super Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              
+              {userType === 'Student' && 'accommodations' in newUser && newUser.accommodations && (
+                <div className="space-y-4 rounded-md border p-4">
+                    <h3 className="text-sm font-medium">Accommodations</h3>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="new-time-multiplier">Time Multiplier</Label>
+                            <Select 
+                                value={String(newUser.accommodations.timeMultiplier)} 
+                                onValueChange={(value) => handleAccommodationChange('timeMultiplier', Number(value))}
+                            >
+                                <SelectTrigger id="new-time-multiplier">
+                                    <SelectValue placeholder="Select multiplier" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="1">1x</SelectItem>
+                                    <SelectItem value="1.5">1.5x</SelectItem>
+                                    <SelectItem value="2">2x</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                        <Label htmlFor="new-optional-science" className="flex flex-col gap-1">
+                            <span>Optional Science</span>
+                            <span className="text-xs font-normal text-muted-foreground">Student can skip the science section.</span>
+                        </Label>
+                        <Switch id="new-optional-science" checked={newUser.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                        <Label htmlFor="new-optional-writing" className="flex flex-col gap-1">
+                            <span>Optional Writing</span>
+                            <span className="text-xs font-normal text-muted-foreground">Student can skip the writing section.</span>
+                        </Label>
+                        <Switch id="new-optional-writing" checked={newUser.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
+                    </div>
+                </div>
+              )}
             </div>
             <DialogFooter className="pt-6">
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
@@ -536,6 +584,15 @@ function UsersPageContent() {
   const handleAdd = () => {
     setIsAddOpen(true);
   }
+
+  const userTypeForAddDialog = (): UserRole => {
+    switch(activeTab) {
+        case 'students': return 'Student';
+        case 'educators': return 'Educator';
+        case 'admins': return 'Admin';
+        default: return 'Student';
+    }
+  }
   
   return (
     <div className="flex-1 space-y-4">
@@ -572,7 +629,7 @@ function UsersPageContent() {
       <UserDetailsDialog user={selectedUser} open={isViewOpen} onOpenChange={setIsViewOpen} />
       <EditUserDialog user={selectedUser} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} />
-      <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={availableTabs.find(t => t.value === activeTab)?.title.slice(0,-1) || 'User'} />
+      <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} />
     </div>
   );
 }
