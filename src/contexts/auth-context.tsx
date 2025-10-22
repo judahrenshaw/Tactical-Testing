@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const syncUser = async () => {
       // This is the critical guard: only proceed if we have a definite Firebase user and a Firestore instance.
-      if (firebaseUser && firestore) {
+      if (firebaseUser && firestore && !isUserLoading) {
         setIsProcessingLogin(true);
         try {
             const userProfile = await getOrCreateUser(firestore, firebaseUser);
