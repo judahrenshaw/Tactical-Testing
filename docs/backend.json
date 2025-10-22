@@ -416,12 +416,6 @@
       },
       "description": "Stores individual test attempts for a user. Path-based ownership ensures a user can only access their own attempts."
     },
-    "/tests": {
-        "schema": {
-            "$ref": "#/entities/Test"
-        },
-        "description": "Top-level collection for all tests. Write access is restricted to Admins and Super Admins for batch operations like imports."
-    },
     "/tests/{testId}": {
       "schema": {
         "$ref": "#/entities/Test"
@@ -430,5 +424,3 @@
     }
   }
 }
-
-    

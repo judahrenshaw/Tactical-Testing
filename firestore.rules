@@ -1,335 +1,137 @@
 /**
- * @file Firestore Security Rules
- * @description This ruleset enforces a strict user-ownership model for most data,
- *              with specific exceptions for shared test data and administrative functions.
+ * @fileoverview Firestore Security Rules for Adaptive Prep.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a role-based access control model with user-ownership for personal data and admin-only write access for core content.
  *
  * Data Structure:
- * - User profiles and associated data (Student, Educator, Admin, Attempts, Progress, Analytics)
- *   are nested under `/users/{userId}` for strict ownership.
- * - Test definitions are stored in a top-level `/tests` collection and are publicly readable
- *   but write-protected.
- * - EducatorProgress and EducatorAnalytics are stored in top-level collections.
- * - Regrade logs are stored in a top-level `/regrade_logs` collection, restricted to admins.
+ * - /users/{userId}: User profiles, accessible only to the user themselves.
+ * - /users/{userId}/attempts/{attemptId}: Test attempts, accessible only to the user themselves.
+ * - /tests: Publicly readable test definitions, writable only by admins.
+ * - /tests/{testId}: Publicly readable test definitions, writable only by admins.
  *
  * Key Security Decisions:
- * - Users can only access their own profile data and associated subcollections.
- * - Listing of users is disallowed to prevent enumeration.
- * - Test data is publicly readable but only writable by admins.
- * - All write operations are strictly controlled and require authentication.
+ * - User listing is disallowed (explicit deny).
+ * - The 'role' field on the User document is critical for authorization of admin-level operations.
+ * - Read-only collections (e.g. /tests) are explicitly marked as such.
+ * - All write operations require authentication.
+ *
+ * Denormalization for Authorization:
+ * - The 'role' field is stored directly on the User document to avoid needing a separate lookup.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
+     * @description Checks if the user is signed in.
+     * @path N/A (Helper Function)
+     * @allow N/A (Helper Function)
+     * @deny N/A (Helper Function)
+     * @principle Authentication is required for nearly all operations.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the requesting user is the owner of the resource.
+     * @path N/A (Helper Function)
+     * @allow N/A (Helper Function)
+     * @deny N/A (Helper Function)
+     * @principle Enforces ownership.
+     */
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the requesting user is the owner of the resource and the resource exists.
+     * @path N/A (Helper Function)
+     * @allow N/A (Helper Function)
+     * @deny N/A (Helper Function)
+     * @principle Enforces ownership and existence.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+     /**
+      * @description Checks if the requesting user has the 'Admin' or 'Super Admin' role.
+      * @path N/A (Helper Function)
+      * @allow N/A (Helper Function)
+      * @deny N/A (Helper Function)
+      * @principle Role-based access control for administrative functions.
+      */
+    function isAdmin() {
+        return isSignedIn() && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin' || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Super Admin');
+    }
+
+    /***************** User Profile Rules *****************/
+
+    /**
      * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (get) Authenticated user can read their own profile.
-     * @allow (create) Authenticated user can create their own profile if the userId matches their auth.uid.
-     * @allow (update) Only the admin can update the user profile.
-     * @allow (delete) Only the admin can delete the user profile.
-     * @deny (list) Listing all users is not allowed.
-     * @deny (create) Non-authenticated user cannot create a profile.
-     * @deny (update) Non-admin user cannot update another user's profile.
-     * @deny (delete) Non-admin user cannot delete another user's profile.
-     * @principle Enforces document ownership for reads and restricts writes to admins only.
+     * @allow (create) A user can create their own profile. (auth.uid == userId)
+     * @allow (get, update, delete) A user can read/update/delete their own profile. (auth.uid == userId)
+     * @deny (create) A user cannot create a profile with a mismatched userId.
+     * @deny (get, update, delete) A user cannot access another user's profile.
+     * @principle Enforces document ownership and self-creation.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isAdmin() {
-          return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
     }
 
-    /**
-     * @description Controls access to student-specific data under a user profile.
-     * @path /users/{userId}/student/{studentId}
-     * @allow (get) Authenticated user can read their own student data.
-     * @allow (create) Authenticated user can create their own student data if the userId matches their auth.uid.
-     * @allow (update) Authenticated user can update their own student data if the userId matches their auth.uid.
-     * @allow (delete) Authenticated user can delete their own student data if the userId matches their auth.uid.
-     * @deny (get) Non-authenticated user cannot read any student data.
-     * @deny (create) Non-authenticated user cannot create any student data.
-     * @deny (update) Non-authenticated user cannot update any student data.
-     * @deny (delete) Non-authenticated user cannot delete any student data.
-     * @principle Enforces document ownership for student data.
-     */
-    match /users/{userId}/student/{studentId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
+    /***************** User Attempt Rules *****************/
 
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isSignedIn() && isOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isSignedIn() && isOwner(userId);
+    /**
+     * @description Controls access to student attempt documents, nested under user profiles.
+     * @path /users/{userId}/attempts/{attemptId}
+     * @allow (create, get, list, update, delete) A user can manage their own attempts. (auth.uid == userId)
+     * @deny (create, get, list, update, delete) A user cannot access another user's attempts.
+     * @principle Enforces path-based ownership.
+     */
+    match /users/{userId}/attempts/{attemptId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
-    /**
-     * @description Controls access to educator-specific data under a user profile.
-     * @path /users/{userId}/educator/{educatorId}
-     * @allow (get) Authenticated user can read their own educator data.
-     * @allow (create) Authenticated user can create their own educator data if the userId matches their auth.uid.
-     * @allow (update) Authenticated user can update their own educator data if the userId matches their auth.uid.
-     * @allow (delete) Authenticated user can delete their own educator data if the userId matches their auth.uid.
-     * @deny (get) Non-authenticated user cannot read any educator data.
-     * @deny (create) Non-authenticated user cannot create any educator data.
-     * @deny (update) Non-authenticated user cannot update any educator data.
-     * @deny (delete) Non-authenticated user cannot delete any educator data.
-     * @principle Enforces document ownership for educator data.
-     */
-    match /users/{userId}/educator/{educatorId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isSignedIn() && isOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
+    /***************** Test Collection Rules *****************/
 
     /**
-     * @description Controls access to admin-specific data under a user profile.
-     * @path /users/{userId}/admin/{adminId}
-     * @allow (get) Authenticated user can read their own admin data.
-     * @allow (create) Authenticated user can create their own admin data if the userId matches their auth.uid.
-     * @allow (update) Authenticated user can update their own admin data if the userId matches their auth.uid.
-     * @allow (delete) Authenticated user can delete their own admin data if the userId matches their auth.uid.
-     * @deny (get) Non-authenticated user cannot read any admin data.
-     * @deny (create) Non-authenticated user cannot create any admin data.
-     * @deny (update) Non-authenticated user cannot update any admin data.
-     * @deny (delete) Non-authenticated user cannot delete any admin data.
-     * @principle Enforces document ownership for admin data.
+     * @description Controls read access to tests. Write access is restricted to admins.
+     * @path /tests
+     * @allow (get, list) Any authenticated user can read test definitions.
+     * @allow (create) Only admins can create tests.
+     * @deny (create) Non-admins cannot create tests.
+     * @principle Public read, admin-only write.
      */
-    match /users/{userId}/admin/{adminId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isSignedIn() && isOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
-
-    /**
-     * @description Controls access to test definitions.
-     * @path /tests/{testId}
-     * @allow (get) All authenticated users can read test definitions.
-     * @allow (list) All authenticated users can list test definitions.
-     * @allow (create) Only admins and super admins can create tests.
-     * @allow (update) Only admins and super admins can update tests.
-     * @allow (delete) Only admins and super admins can delete tests.
-     * @deny (create) Non-admin users cannot create tests.
-     * @deny (update) Non-admin users cannot update tests.
-     * @deny (delete) Non-admin users cannot delete tests.
-     * @principle Allows public read access but restricts write access to admins.
-     */
-    match /tests/{testId} {
-        function isSignedIn() {
-          return request.auth != null;
-        }
-
-        function isAdmin() {
-            return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-        }
+    match /tests {
         allow get: if true;
         allow list: if true;
         allow create: if isAdmin();
-        allow update: if isAdmin();
-        allow delete: if isAdmin();
+        allow update: if false;
+        allow delete: if false;
     }
 
     /**
-     * @description Controls access to student attempts under a user profile.
-     * @path /users/{userId}/attempts/{studentAttemptId}
-     * @allow (get) Authenticated user can read their own attempts data.
-     * @allow (create) Authenticated user can create their own attempts data if the userId matches their auth.uid.
-     * @allow (update) Authenticated user can update their own attempts data if the userId matches their auth.uid.
-     * @allow (delete) Authenticated user can delete their own attempts data if the userId matches their auth.uid.
-     * @deny (get) Non-authenticated user cannot read any attempts data.
-     * @deny (create) Non-authenticated user cannot create any attempts data.
-     * @deny (update) Non-authenticated user cannot update any attempts data.
-     * @deny (delete) Non-authenticated user cannot delete any attempts data.
-     * @principle Enforces document ownership for student attempt data.
+     * @description Controls read access to a specific test document. Write access is restricted to admins.
+     * @path /tests/{testId}
+     * @allow (get) Any authenticated user can read a test definition.
+     * @allow (update, delete) Only admins can modify test definitions.
+     * @deny (update, delete) Non-admins cannot modify test definitions.
+     * @principle Public read, admin-only write.
      */
-    match /users/{userId}/attempts/{studentAttemptId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
-
-    /**
-     * @description Controls access to student progress under a user profile.
-     * @path /users/{userId}/progress/{progressId}
-     * @allow (get) Authenticated user can read their own progress data.
-     * @allow (create) Authenticated user can create their own progress data if the userId matches their auth.uid.
-     * @allow (update) Authenticated user can update their own progress data if the userId matches their auth.uid.
-     * @allow (delete) Authenticated user can delete their own progress data if the userId matches their auth.uid.
-     * @deny (get) Non-authenticated user cannot read any progress data.
-     * @deny (create) Non-authenticated user cannot create any progress data.
-     * @deny (update) Non-authenticated user cannot update any progress data.
-     * @deny (delete) Non-authenticated user cannot delete any progress data.
-     */
-    match /users/{userId}/progress/{progressId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
-
-     /**
-      * @description Controls access to educator progress data.
-      * @path /educator_progress/{educatorId}
-      * @allow (get) All authenticated users can read educator progress data.
-      * @allow (list) All authenticated users can list educator progress data.
-      * @allow (create) Only admins and super admins can create educator progress data.
-      * @allow (update) Only admins and super admins can update educator progress data.
-      * @allow (delete) Only admins and super admins can delete educator progress data.
-      * @deny (create) Non-admin users cannot create educator progress data.
-      * @deny (update) Non-admin users cannot update educator progress data.
-      * @deny (delete) Non-admin users cannot delete educator progress data.
-      * @principle Allows public read access but restricts write access to admins.
-      */
-     match /educator_progress/{educatorId} {
-          function isSignedIn() {
-            return request.auth != null;
-          }
-
-          function isAdmin() {
-              return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-          }
-          allow get: if true;
-          allow list: if true;
-          allow create: if isAdmin();
-          allow update: if isAdmin();
-          allow delete: if isAdmin();
-      }
-
-    /**
-     * @description Controls access to student analytics under a user profile.
-     * @path /users/{userId}/analytics/{analyticsId}
-     * @allow (get) Authenticated user can read their own analytics data.
-     * @allow (create) Authenticated user can create their own analytics data if the userId matches their auth.uid.
-     * @allow (update) Authenticated user can update their own analytics data if the userId matches their auth.uid.
-     * @allow (delete) Authenticated user can delete their own analytics data if the userId matches their auth.uid.
-     * @deny (get) Non-authenticated user cannot read any analytics data.
-     * @deny (create) Non-authenticated user cannot create any analytics data.
-     * @deny (update) Non-authenticated user cannot update any analytics data.
-     * @deny (delete) Non-authenticated user cannot delete any analytics data.
-     * @principle Enforces document ownership for student analytics data.
-     */
-    match /users/{userId}/analytics/{analyticsId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
-
-     /**
-      * @description Controls access to educator analytics data.
-      * @path /educator_analytics/{educatorId}
-      * @allow (get) All authenticated users can read educator analytics data.
-      * @allow (list) All authenticated users can list educator analytics data.
-      * @allow (create) Only admins and super admins can create educator analytics data.
-      * @allow (update) Only admins and super admins can update educator analytics data.
-      * @allow (delete) Only admins and super admins can delete educator analytics data.
-      * @deny (create) Non-admin users cannot create educator analytics data.
-      * @deny (update) Non-admin users cannot update educator analytics data.
-      * @deny (delete) Non-admin users cannot delete educator analytics data.
-      * @principle Allows public read access but restricts write access to admins.
-      */
-     match /educator_analytics/{educatorId} {
-          function isSignedIn() {
-            return request.auth != null;
-          }
-
-          function isAdmin() {
-              return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-          }
-          allow get: if true;
-          allow list: if true;
-          allow create: if isAdmin();
-          allow update: if isAdmin();
-          allow delete: if isAdmin();
-      }
-
-    /**
-     * @description Controls access to regrade logs.
-     * @path /regrade_logs/{regradeLogId}
-     * @allow (get) Only admins and super admins can read regrade logs.
-     * @allow (list) Only admins and super admins can list regrade logs.
-     * @allow (create) Only admins and super admins can create regrade logs.
-     * @allow (update) Only admins and super admins can update regrade logs.
-     * @allow (delete) Only admins and super admins can delete regrade logs.
-     * @deny (get) Non-admin users cannot read regrade logs.
-     * @deny (list) Non-admin users cannot list regrade logs.
-     * @deny (create) Non-admin users cannot create regrade logs.
-     * @deny (update) Non-admin users cannot update regrade logs.
-     * @deny (delete) Non-admin users cannot delete regrade logs.
-     * @principle Restricts access to regrade logs to admins only.
-     */
-    match /regrade_logs/{regradeLogId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isAdmin() {
-          return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-      }
-      allow get: if isAdmin();
-      allow list: if isAdmin();
+    match /tests/{testId} {
+      allow get: if true;
+      allow list: if true;
       allow create: if isAdmin();
       allow update: if isAdmin();
       allow delete: if isAdmin();
