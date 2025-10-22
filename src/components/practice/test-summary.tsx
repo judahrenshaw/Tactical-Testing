@@ -13,10 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Circle, Clock, Edit, Minus } from 'lucide-react';
 import { useMemo, useEffect } from 'react';
 import { ScrollArea } from '../ui/scroll-area';
-import { useTestAttempts } from '@/hooks/use-test-attempts';
+import { useTestAttempts } from '@/hooks/use-test-attempts.tsx';
 
 interface TestSummaryProps {
-  data: TestSummaryData;
+  data: Omit<TestSummaryData, 'id' | 'completedAt'>; // Accept data without id and completedAt
   onStartNewTest: () => void;
 }
 

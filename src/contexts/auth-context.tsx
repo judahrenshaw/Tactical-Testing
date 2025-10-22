@@ -1,65 +1,93 @@
 'use client';
 import type { ReactNode } from 'react';
-import { createContext, useContext, useState, useMemo } from 'react';
+import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { Student } from '@/app/lib/types';
+import { useUser } from '@/firebase'; // Using the real useUser hook
+import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
+import { useAuth as useFirebaseAuth } from '@/firebase';
 
 export type UserRole = 'Super Admin' | 'Admin' | 'Educator' | 'Student';
 
-export type User = 
-    | (Omit<Student, 'role'> & { role: 'Student' })
-    | {
-        id: string;
-        name: string;
-        email: string;
-        role: 'Super Admin' | 'Admin' | 'Educator';
-        avatarUrl: string;
-      };
+// This User type can be simplified or adjusted as we integrate real user profiles from Firestore
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  avatarUrl: string;
+  accommodations?: {
+    timeMultiplier: number;
+    optionalScience: boolean;
+    optionalWriting: boolean;
+  };
+};
 
 export interface AuthContextType {
   isAuthenticated: boolean;
   user: User | null;
+  isAuthLoading: boolean;
   login: (role: UserRole) => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-const MOCK_USERS: Record<UserRole, User> = {
-    'Super Admin': { id: 'user-super-admin', name: 'Alex Johnson', email: 'alex.johnson@example.com', role: 'Super Admin', avatarUrl: 'https://picsum.photos/seed/101/100/100' },
-    'Admin': { id: 'user-admin', name: 'Maria Garcia', email: 'maria.garcia@example.com', role: 'Admin', avatarUrl: 'https://picsum.photos/seed/102/100/100' },
-    'Educator': { id: 'user-educator', name: 'David Smith', email: 'david.smith@example.com', role: 'Educator', avatarUrl: 'https://picsum.photos/seed/103/100/100' },
-    'Student': { 
-        id: 'user-student', 
-        name: 'Emily White', 
-        email: 'emily.white@example.com', 
-        role: 'Student', 
-        avatarUrl: 'https://picsum.photos/seed/104/100/100',
-        accommodations: {
-            timeMultiplier: 1.5,
-            optionalScience: false,
-            optionalWriting: true,
-        },
-    },
+const MOCK_USER_PROFILES: Record<UserRole, Omit<User, 'id' | 'email'>> = {
+  'Super Admin': { name: 'Alex Johnson', role: 'Super Admin', avatarUrl: 'https://picsum.photos/seed/101/100/100' },
+  'Admin': { name: 'Maria Garcia', role: 'Admin', avatarUrl: 'https://picsum.photos/seed/102/100/100' },
+  'Educator': { name: 'David Smith', role: 'Educator', avatarUrl: 'https://picsum.photos/seed/103/100/100' },
+  'Student': { 
+      name: 'Emily White', 
+      role: 'Student', 
+      avatarUrl: 'https://picsum.photos/seed/104/100/100',
+      accommodations: {
+          timeMultiplier: 1.5,
+          optionalScience: false,
+          optionalWriting: true,
+      },
+  },
 };
 
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const { user: firebaseUser, isUserLoading } = useUser();
+  const auth = useFirebaseAuth();
+  const [appUser, setAppUser] = useState<User | null>(null);
 
+  useEffect(() => {
+    if (firebaseUser) {
+      // In a real app, you'd fetch the user's role and profile from Firestore
+      // For now, we'll assign a role based on the mock email.
+      const role: UserRole = (firebaseUser.email?.split('@')[0] as UserRole) || 'Student';
+      const profile = MOCK_USER_PROFILES[role];
+      setAppUser({
+        ...profile,
+        id: firebaseUser.uid,
+        email: firebaseUser.email!,
+      });
+    } else {
+      setAppUser(null);
+    }
+  }, [firebaseUser]);
+  
   const login = (role: UserRole) => {
-    setUser(MOCK_USERS[role]);
+    // We'll use a mock email to simulate different users
+    const mockEmail = `${role}@example.com`;
+    initiateEmailSignIn(auth, mockEmail, 'password');
   };
   
   const logout = () => {
-    setUser(null);
+    auth.signOut();
+    setAppUser(null);
   };
 
   const contextValue = useMemo(() => ({
-    isAuthenticated: !!user,
-    user,
+    isAuthenticated: !!appUser,
+    user: appUser,
+    isAuthLoading: isUserLoading,
     login,
     logout,
-  }), [user]);
+  }), [appUser, isUserLoading, auth]);
 
   return (
     <AuthContext.Provider value={contextValue}>

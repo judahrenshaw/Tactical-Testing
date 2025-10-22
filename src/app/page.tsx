@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth, type UserRole } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
 
 function GoogleIcon() {
@@ -29,8 +29,11 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, isAuthLoading } = useAuth();
   const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -38,9 +41,23 @@ export default function LoginPage() {
     }
   }, [isAuthenticated, router]);
 
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    // This is a placeholder for real login. The demo buttons bypass this.
+    console.log("Logging in with", email, password);
+  }
+
   const handleDemoLogin = (role: UserRole) => {
     login(role);
   };
+
+  if (isAuthLoading) {
+    return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
+            <p>Loading...</p>
+        </div>
+    )
+  }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
@@ -49,6 +66,7 @@ export default function LoginPage() {
           <Logo />
         </div>
         <Card className="shadow-xl">
+          <form onSubmit={handleLogin}>
           <CardHeader className="text-center">
             <CardTitle className="font-headline text-2xl">
               Welcome to Tactical Testing
@@ -60,11 +78,11 @@ export default function LoginPage() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" placeholder="name@example.com" />
+              <Input id="email" type="email" placeholder="name@example.com" value={email} onChange={e => setEmail(e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" />
+              <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} />
             </div>
             <Button className="w-full" type="submit">
               Sign In
@@ -79,11 +97,12 @@ export default function LoginPage() {
                 </span>
               </div>
             </div>
-            <Button variant="outline" className="w-full">
+            <Button variant="outline" className="w-full" type="button">
               <GoogleIcon />
               Sign in with Google
             </Button>
           </CardContent>
+          </form>
           <CardFooter className="flex flex-col gap-4">
             <p className="text-xs text-muted-foreground">For demonstration:</p>
             <div className="grid w-full grid-cols-2 gap-2">

@@ -4,6 +4,7 @@ import { AuthProvider } from '@/contexts/auth-context';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { TestAttemptsProvider } from '@/hooks/use-test-attempts.tsx';
+import { FirebaseClientProvider } from '@/firebase';
 
 export const metadata: Metadata = {
   title: 'Tactical Testing',
@@ -34,12 +35,14 @@ export default function RootLayout({
           'min-h-screen bg-background font-body antialiased'
         )}
       >
-        <AuthProvider>
-          <TestAttemptsProvider>
-            {children}
-            <Toaster />
-          </TestAttemptsProvider>
-        </AuthProvider>
+        <FirebaseClientProvider>
+          <AuthProvider>
+            <TestAttemptsProvider>
+              {children}
+              <Toaster />
+            </TestAttemptsProvider>
+          </AuthProvider>
+        </FirebaseClientProvider>
       </body>
     </html>
   );

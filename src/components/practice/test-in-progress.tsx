@@ -30,7 +30,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const [startTime, setStartTime] = useState(0);
   const [questionStartTime, setQuestionStartTime] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
-  const [summaryData, setSummaryData] = useState<TestSummaryData | null>(null);
+  const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'> | null>(null);
   const [answerKey, setAnswerKey] = useState<string[]>([]);
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
@@ -159,8 +159,6 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         const scaledScore = MOCK_SCORE_SCALE[correctCount] ?? 1;
 
         setSummaryData({
-            id: `att_${Date.now()}`,
-            completedAt: new Date().toISOString(),
             test,
             sectionName,
             answers,
