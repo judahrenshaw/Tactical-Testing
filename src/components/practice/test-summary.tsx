@@ -74,17 +74,19 @@ export default function TestSummary({ data, onStartNewTest }: TestSummaryProps) 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {answers.map(ans => (
                             <div key={ans.questionNumber} className="flex items-center justify-between text-sm p-2 rounded-md bg-secondary/50">
-                                <span className="font-bold">Q{ans.questionNumber}</span>
-                                <div className="flex items-center gap-4">
-                                   <span className="font-mono text-base">{ans.selectedAnswer || '--'}</span>
+                                <div className="flex items-center gap-2">
+                                   <span className="font-bold">Q{ans.questionNumber}</span>
                                    <div className="flex items-center gap-2 text-muted-foreground">
                                     {ans.isDit && <Flag className="h-4 w-4" title="Flagged for review"/>}
                                     {ans.isDash && <Minus className="h-4 w-4" title="Marked as guess"/>}
-                                    <div className="flex items-center gap-1" title="Time spent">
+                                   </div>
+                                </div>
+                                <div className="flex items-center gap-4">
+                                   <span className="font-mono text-base">{ans.selectedAnswer || '--'}</span>
+                                   <div className="flex items-center gap-1" title="Time spent">
                                         <Clock className="h-4 w-4" />
                                         <span>{ans.timeSpent.toFixed(0)}s</span>
                                     </div>
-                                   </div>
                                 </div>
                             </div>
                         ))}

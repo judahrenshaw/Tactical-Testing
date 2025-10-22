@@ -20,21 +20,30 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const { user } = useAuth();
   const [section, setSection] = useState<TestSection | null>(null);
   const [answers, setAnswers] = useState<AnswerAttempt[]>([]);
-  const [currentQuestion, setCurrentQuestion] = useState(1);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [startTime, setStartTime] = useState(0);
   const [questionStartTime, setQuestionStartTime] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
   const [totalTime, setTotalTime] = useState(0);
   const [answerKey, setAnswerKey] = useState<string[]>([]);
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
+  const [isReviewPhase, setIsReviewPhase] = useState(false);
+
+  const questionList = useMemo(() => {
+    if (isReviewPhase) {
+      return reviewQuestions;
+    }
+    return section ? Array.from({ length: section.questionCount }, (_, i) => i + 1) : [];
+  }, [isReviewPhase, reviewQuestions, section]);
+  
+  const currentQuestion = useMemo(() => questionList[currentQuestionIndex], [questionList, currentQuestionIndex]);
 
   useEffect(() => {
     const sectionData = getMockTestSection(sectionName);
     const key = mockAnswerKeys[`${test.id}_${sectionName}`] || [];
     setSection(sectionData);
     setAnswerKey(key);
-
-    const timeMultiplier = (user && 'accommodations' in user) ? user.accommodations.timeMultiplier : 1;
 
     setAnswers(
       Array.from({ length: sectionData.questionCount }, (_, i) => ({
@@ -43,6 +52,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         isDit: false,
         isDash: false,
         timeSpent: 0,
+        isFinal: false,
       }))
     );
     setStartTime(Date.now());
@@ -53,7 +63,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         clearTimeout(advanceTimerRef.current);
       }
     }
-  }, [sectionName, test.id, user]);
+  }, [sectionName, test.id]);
 
   const recordTime = useCallback(() => {
     if (!section) return;
@@ -84,43 +94,54 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     );
   };
   
-  const navigate = useCallback((newQuestion: number) => {
+  const navigate = useCallback((newQuestionIndex: number) => {
     if (advanceTimerRef.current) {
         clearTimeout(advanceTimerRef.current);
         advanceTimerRef.current = null;
     }
     if (!section) return;
-    if (newQuestion >= 1 && newQuestion <= section.questionCount) {
+    if (newQuestionIndex >= 0 && newQuestionIndex < questionList.length) {
         recordTime();
-        setCurrentQuestion(newQuestion);
+        setCurrentQuestionIndex(newQuestionIndex);
     }
-  }, [section, recordTime]);
+  }, [section, recordTime, questionList.length]);
 
   const handleNext = useCallback(() => {
-    if (section && currentQuestion < section.questionCount) {
-      navigate(currentQuestion + 1);
+    if (section && currentQuestionIndex < questionList.length - 1) {
+      navigate(currentQuestionIndex + 1);
     }
-  }, [section, currentQuestion, navigate]);
+  }, [section, currentQuestionIndex, navigate, questionList.length]);
 
   const handlePrev = () => {
-    if (currentQuestion > 1) {
-      navigate(currentQuestion - 1);
+    if (currentQuestionIndex > 0) {
+      navigate(currentQuestionIndex - 1);
     }
   };
 
   const handleFinish = () => {
     recordTime();
-    setTotalTime((Date.now() - startTime) / 1000); // total time in seconds
-    setIsFinished(true);
+
+    const flaggedQuestions = answers
+      .filter(a => (a.isDit || a.isDash) && !a.isFinal)
+      .map(a => a.questionNumber);
+    
+    if (flaggedQuestions.length > 0 && !isReviewPhase) {
+        setIsReviewPhase(true);
+        setReviewQuestions(flaggedQuestions);
+        setCurrentQuestionIndex(0);
+    } else {
+        setTotalTime((Date.now() - startTime) / 1000);
+        setIsFinished(true);
+    }
   };
   
-  const handleCorrectAnswer = useCallback(() => {
-    if (isInstaGrade && section && currentQuestion < section.questionCount) {
+  const handleAutoAdvance = useCallback(() => {
+    if (isInstaGrade && section && currentQuestionIndex < questionList.length - 1) {
       advanceTimerRef.current = setTimeout(() => {
         handleNext();
       }, 1000);
     }
-  }, [isInstaGrade, section, currentQuestion, handleNext]);
+  }, [isInstaGrade, section, currentQuestionIndex, handleNext, questionList.length]);
 
   const summaryData: TestSummaryData | null = useMemo(() => {
     if (!isFinished || !section) return null;
@@ -133,7 +154,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   }, [isFinished, test, sectionName, answers, totalTime, section]);
 
 
-  if (!section) {
+  if (!section || !currentQuestion) {
     return <div>Loading test...</div>;
   }
   
@@ -142,6 +163,15 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   }
 
   const currentAnswer = answers[currentQuestion - 1];
+  const isLastQuestion = currentQuestionIndex === questionList.length - 1;
+  
+  const finishButtonText = () => {
+    const flaggedCount = answers.filter(a => (a.isDit || a.isDash) && !a.isFinal).length;
+    if (isLastQuestion && flaggedCount > 0 && !isReviewPhase) {
+        return `Review ${flaggedCount} Flagged`;
+    }
+    return "Finish Section";
+  }
   
   return (
     <div className="flex flex-col items-center min-h-screen bg-muted/40 py-8">
@@ -149,38 +179,39 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
             <header className="text-center">
                 <h1 className="text-xl font-bold font-headline">{test.title}</h1>
                 <p className="text-sm text-muted-foreground">
-                    Test {test.testNumber} - {section.name} Section
+                    {isReviewPhase ? 'Reviewing Flagged Questions' : `Test ${test.testNumber} - ${section.name} Section`}
                 </p>
             </header>
 
             <div className="flex items-center justify-between">
-                <Button variant="outline" onClick={handlePrev} disabled={currentQuestion === 1}>
+                <Button variant="outline" onClick={handlePrev} disabled={currentQuestionIndex === 0}>
                     <ArrowLeft className="mr-2 h-4 w-4" /> Previous
                 </Button>
                 <div className="text-center">
                     <p className="text-sm text-muted-foreground">Question</p>
                     <p className="text-4xl font-bold">{currentQuestion}</p>
                 </div>
-                <Button variant="outline" onClick={handleNext} disabled={currentQuestion === section.questionCount}>
+                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion}>
                     Next <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
             </div>
 
             {currentAnswer && section && (
                  <QuestionControls 
-                    key={currentQuestion} // This is crucial to reset the component
+                    key={currentQuestion}
                     questionNumber={currentQuestion}
                     section={section}
                     answer={currentAnswer}
                     onAnswerChange={handleAnswerChange}
                     correctAnswer={isInstaGrade ? answerKey[currentQuestion - 1] : undefined}
-                    onCorrectAnswer={handleCorrectAnswer}
+                    onAdvance={handleAutoAdvance}
+                    isReviewing={isReviewPhase}
                  />
             )}
 
-            {currentQuestion === section.questionCount ? (
+            {isLastQuestion ? (
               <Button onClick={handleFinish} size="lg" className="w-full">
-                  <Check className="mr-2 h-4 w-4" /> Finish Section
+                  <Check className="mr-2 h-4 w-4" /> {finishButtonText()}
               </Button>
             ) : (
               <div className="h-11" /> // Placeholder to prevent layout shift

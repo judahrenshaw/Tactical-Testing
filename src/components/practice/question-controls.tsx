@@ -12,72 +12,70 @@ interface QuestionControlsProps {
   onAnswerChange: (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => void;
   questionNumber: number;
   correctAnswer?: string;
-  onCorrectAnswer?: () => void;
+  onAdvance: () => void;
+  isReviewing: boolean;
 }
 
 const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount: number): string[] => {
     const isEven = questionNumber % 2 === 0;
     if (sectionChoicesCount === 5) {
-      // For Math section
       return isEven ? ['F', 'G', 'H', 'J', 'K'] : ['A', 'B', 'C', 'D', 'E'];
     }
-    // For English, Reading, Science sections
     return isEven ? ['F', 'G', 'H', 'J'] : ['A', 'B', 'C', 'D'];
   };
 
-export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onCorrectAnswer }: QuestionControlsProps) {
+export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onAdvance, isReviewing }: QuestionControlsProps) {
   const isInstaGrade = !!correctAnswer;
-
-  const handleStateChange = (newState: Partial<AnswerAttempt>) => {
-    onAnswerChange(questionNumber, { ...answer, ...newState });
-  }
+  const isAnswered = answer.isFinal;
+  
+  const feedback = isAnswered
+    ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
+    : null;
 
   const handleAnswerSelect = (choice: string) => {
-    if (answer.selectedAnswer) return; // Lock answer after first selection
+    if (isAnswered) return;
+
+    const isDitOrDash = answer.isDit || answer.isDash;
+
+    if (isDitOrDash && !isReviewing) {
+        onAnswerChange(questionNumber, { selectedAnswer: choice });
+        onAdvance();
+        return;
+    }
 
     const isCorrect = choice === correctAnswer;
     
-    // Create the new answer state
-    const newAnswerState: Partial<AnswerAttempt> = {
-      selectedAnswer: choice
-    };
+    onAnswerChange(questionNumber, { 
+        selectedAnswer: choice, 
+        isFinal: true 
+    });
     
-    // Call the parent handler
-    onAnswerChange(questionNumber, newAnswerState);
-    
-    // If insta-grading, call the callback to advance
-    if (isInstaGrade && isCorrect && onCorrectAnswer) {
-      onCorrectAnswer();
+    if (isInstaGrade && isCorrect) {
+      onAdvance();
     }
   };
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (answer.selectedAnswer) return;
+    if (isAnswered) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
       : [...answer.crossedOutAnswers, choiceToCross];
-    handleStateChange({ crossedOutAnswers: newCrossedOut });
+    onAnswerChange(questionNumber, { crossedOutAnswers: newCrossedOut });
   };
 
   const toggleDit = () => {
-    if (answer.selectedAnswer) return;
-    handleStateChange({ isDit: !answer.isDit, isDash: false });
+    if (isAnswered) return;
+    onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (answer.selectedAnswer) return;
-    handleStateChange({ isDash: !answer.isDash, isDit: false });
+    if (isAnswered) return;
+    onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
   };
   
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
-
-  // Deriving feedback and answered status directly from props
-  const isAnswered = !!answer.selectedAnswer;
-  const feedback = isAnswered
-    ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
-    : null;
 
   const getButtonVariant = (choice: string) => {
     if (feedback === null) {
@@ -122,12 +120,12 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
-              !isAnswered && 'hover:bg-muted hover:text-foreground',
+              !isAnswered && 'hover:bg-muted',
               answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isAnswered}
+            disabled={isAnswered && answer.selectedAnswer !== choice}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (

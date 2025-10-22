@@ -74,9 +74,10 @@ export interface AnswerAttempt {
     questionNumber: number;
     selectedAnswer?: string;
     crossedOutAnswers: string[];
-    isDit: boolean; // Flag for review
-    isDash: boolean; // Guessed
-    timeSpent: number; // in seconds
+    isDit: boolean; 
+    isDash: boolean;
+    timeSpent: number;
+    isFinal: boolean;
 }
 
 export interface TestSummaryData {
