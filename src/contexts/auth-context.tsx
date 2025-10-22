@@ -71,7 +71,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (userDoc.exists()) {
           const userData = userDoc.data() as User;
           
-          // Check if the user should be a super admin but isn't.
           if (isSuperAdminEmail && userData.role !== 'Super Admin') {
             const updatedUserData = { ...userData, role: 'Super Admin' as const };
             await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
@@ -125,6 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
+    
+    // Log out any currently signed-in user (e.g., the Google account)
+    if (auth.currentUser) {
+      await auth.signOut();
+    }
+    
     setIsLoggingIn(true);
 
     const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
@@ -132,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
         await signInWithEmailAndPassword(auth, email, password);
-        // The useEffect will handle syncing/creating the user doc
+        // The useEffect will handle syncing/creating the user doc based on the new auth state
     } catch (error: any) {
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
             try {
@@ -144,8 +149,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
             console.error("Sign-in error:", error);
         }
-    } finally {
-        // isLoggingIn will be set to false by the useEffect
     }
   };
 
