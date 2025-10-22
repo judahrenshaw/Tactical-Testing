@@ -75,10 +75,12 @@ function ImportTestDialog({
         testData[header] = data[index];
       });
 
+      const parsedTestNumber = parseInt(testData.testNumber, 10);
+
       const newTest: Test = {
         id: `test_${Date.now()}_${i}`,
         title: testData.title,
-        testNumber: parseInt(testData.testNumber, 10),
+        testNumber: isNaN(parsedTestNumber) ? 0 : parsedTestNumber,
         bookId: testData.bookId,
         version: testData.version,
         sections: testData.sections ? testData.sections.split(';').map((s: string) => s.trim()) : [],
