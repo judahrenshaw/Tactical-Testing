@@ -57,6 +57,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   }, [isReviewPhase, reviewQuestions, totalQuestions]);
   
   const currentQuestion = useMemo(() => questionList[currentQuestionIndex], [questionList, currentQuestionIndex]);
+  const isLastQuestion = currentQuestionIndex === questionList.length - 1;
 
   const currentSectionInfo = useMemo(() => {
     let questionTally = 0;
@@ -224,12 +225,18 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     }
   }, [isInstaGrade, currentQuestionIndex, handleNext, questionList.length]);
   
-  const isLastQuestion = currentQuestionIndex === questionList.length - 1;
+  const currentAnswer = answers[currentQuestion - 1];
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Enter') {
         event.preventDefault();
+        
+        // Prevent navigation if in mock exam mode and no answer is selected
+        if (isMockExam && !currentAnswer.selectedAnswer) {
+            return;
+        }
+
         if (isLastQuestion) {
           handleFinish();
         } else {
@@ -241,7 +248,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleNext, handleFinish, isLastQuestion]);
+  }, [handleNext, handleFinish, isLastQuestion, isMockExam, currentAnswer]);
 
   if (!section || !currentQuestion) {
     return <div>Loading test...</div>;
@@ -251,7 +258,6 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     return <TestSummary data={summaryData} onStartNewTest={onFinishTest} />;
   }
 
-  const currentAnswer = answers[currentQuestion - 1];
   const isMathSection = currentSectionInfo.section.name === 'Math';
   
   const finishButtonText = () => {
@@ -262,6 +268,8 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
     return isMockExam ? 'Submit Full Exam' : 'Finish Section';
   }
   
+  const canGoNext = !isMockExam || !!currentAnswer?.selectedAnswer;
+
   return (
     <div className="flex flex-col items-center min-h-screen bg-muted/40 py-8">
        <div className="w-full max-w-md p-8 space-y-8">
@@ -280,7 +288,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
                     <p className="text-sm text-muted-foreground">Question</p>
                     <p className="text-4xl font-bold">{isMockExam ? currentQuestion : currentSectionInfo.questionNumberInSection}</p>
                 </div>
-                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion}>
+                <Button variant="outline" onClick={handleNext} disabled={isLastQuestion || !canGoNext}>
                     Next <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
             </div>
