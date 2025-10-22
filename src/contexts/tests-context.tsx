@@ -24,6 +24,8 @@ export function TestsProvider({ children }: { children: ReactNode }) {
   
     const testsCollectionRef = useMemoFirebase(() => {
       if (!firestore || !user || isMockUser) return null;
+      // Admins and Super Admins should be able to see all tests.
+      // This query is now simpler and more correct.
       return collection(firestore, 'tests');
     }, [firestore, user, isMockUser]);
   
@@ -32,20 +34,24 @@ export function TestsProvider({ children }: { children: ReactNode }) {
     const tests = useMemo(() => data || [], [data]);
   
     const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[]) => {
-      if (!firestore || isMockUser) {
-        console.error("Firestore not available or using mock user");
+      if (!firestore || !user || isMockUser) {
+        console.error("Firestore not available, user not authenticated, or using mock user");
         return;
       }
       
       const batch = writeBatch(firestore);
   
       testsToProcess.forEach((test) => {
-        const testWithId = {
+        // Ensure the ID is consistently generated
+        const testId = `test_${test.bookId}_${test.testNumber}`;
+        const testWithIdAndMetadata: Test = {
           ...test,
-          id: `test_${test.bookId}_${test.testNumber}`,
-        }
-        const testRef = doc(firestore, 'tests', testWithId.id);
-        batch.set(testRef, testWithId, { merge: true });
+          id: testId,
+          importedBy: user.id, // CRITICAL: Add the user ID of the importer
+        };
+        const testRef = doc(firestore, 'tests', testId);
+        // Use the complete object with all required fields
+        batch.set(testRef, testWithIdAndMetadata, { merge: true });
       });
   
       batch.commit().catch(e => {
