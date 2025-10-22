@@ -75,11 +75,11 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    onAnswerChange(questionNumber, { isDit: !answer.isDit });
+    onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    onAnswerChange(questionNumber, { isDash: !answer.isDash });
+    onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
   };
 
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
@@ -143,7 +143,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
        {feedback === 'incorrect' && (
          <div className="text-center text-sm text-destructive font-semibold invisible">
-           Incorrect. The correct answer is highlighted in green.
+           Incorrect
          </div>
        )}
        {feedback === 'correct' && (
