@@ -89,7 +89,8 @@ export function useCollection<T = any>(
         const path: string =
           memoizedTargetRefOrQuery.type === 'collection'
             ? (memoizedTargetRefOrQuery as CollectionReference).path
-            : (memoizedTargetRefOrQuery as unknown as InternalQuery)._query.path.canonicalString()
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            : (memoizedTargetRefOrQuery as any)._query.path.canonicalString()
 
         const contextualError = new FirestorePermissionError({
           operation: 'list',
