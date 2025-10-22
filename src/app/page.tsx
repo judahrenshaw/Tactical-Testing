@@ -40,8 +40,9 @@ export default function LoginPage() {
     }
   }, [isAuthenticated, isAuthLoading, router]);
 
-  const handleDemoLogin = (role: UserRole) => {
-    login(role);
+  const handleDemoLogin = async (role: UserRole) => {
+    await login(role);
+    router.push('/dashboard');
   };
 
   if (isAuthLoading) {
@@ -83,35 +84,35 @@ export default function LoginPage() {
             </Button>
           </CardContent>
           <CardFooter className="flex flex-col gap-4">
-            <p className="text-xs text-muted-foreground">For demonstration purposes, after signing in with Google, you can switch roles:</p>
+            <p className="text-xs text-muted-foreground">For demonstration purposes, you can preview the UI for different roles:</p>
             <div className="grid w-full grid-cols-2 gap-2">
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Student')}
               >
-                Become a Student
+                View as Student
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Educator')}
               >
-                Become an Educator
+                View as Educator
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Admin')}
               >
-                Become an Admin
+                View as Admin
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => handleDemoLogin('Super Admin')}
               >
-                Become a Super Admin
+                View as Super Admin
               </Button>
             </div>
           </CardFooter>
