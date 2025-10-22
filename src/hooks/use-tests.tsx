@@ -14,6 +14,7 @@ export function useTests() {
   const [isSectionsLoading, setIsSectionsLoading] = useState(true);
   
   const testsCollectionRef = useMemoFirebase(() => {
+    // This is the critical guard. Only create the query if a user is logged in.
     if (!firestore || !user) return null;
     return collection(firestore, 'tests');
   }, [firestore, user]);
@@ -29,14 +30,23 @@ export function useTests() {
   }, [testsError]);
 
   useEffect(() => {
+    // If the user logs out, or if the initial state has no user, reset the tests.
+    if (!user) {
+      setTests([]);
+      setIsTestsLoading(false);
+      setIsSectionsLoading(false);
+      return;
+    }
+
     if (rawTests !== null) {
       setIsTestsLoading(false);
     }
-  }, [rawTests]);
+  }, [rawTests, user]);
 
   useEffect(() => {
     let isMounted = true;
     const fetchSections = async () => {
+      // Do not run if there is no firestore, no rawTests, or if tests are still loading.
       if (!firestore || rawTests === null || isTestsLoading) {
           if (rawTests === null && !isTestsLoading) {
               setTests([]);
@@ -154,7 +164,7 @@ export function useTests() {
 
   return {
     tests,
-    isLoading: isTestsLoading || isSectionsLoading,
+    isLoading: !user ? false : isTestsLoading || isSectionsLoading, // if no user, not loading
     error,
     addOrUpdateTests,
     deleteTest,
