@@ -120,10 +120,16 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
 
   const handleFinish = () => {
     recordTime();
+    
+    const ditQuestions = answers
+      .filter((a) => a.isDit && !a.isFinal)
+      .map((a) => a.questionNumber);
+    
+    const dashQuestions = answers
+      .filter((a) => a.isDash && !a.isFinal)
+      .map((a) => a.questionNumber);
 
-    const flaggedQuestions = answers
-      .filter(a => (a.isDit || a.isDash) && !a.isFinal)
-      .map(a => a.questionNumber);
+    const flaggedQuestions = [...ditQuestions, ...dashQuestions];
     
     if (flaggedQuestions.length > 0 && !isReviewPhase) {
         setIsReviewPhase(true);
