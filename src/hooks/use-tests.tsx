@@ -2,12 +2,12 @@
 import { useEffect, useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
-import { collection, doc, setDoc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
 
 export function useTests() {
   const firestore = useFirestore();
   const [tests, setTests] = useState<Test[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isSectionsLoading, setIsSectionsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   const testsCollectionRef = useMemoFirebase(() => {
@@ -18,34 +18,28 @@ export function useTests() {
   const { data: rawTests, isLoading: isTestsLoading, error: testsError } = useCollection<Omit<Test, 'sections'>>(testsCollectionRef);
 
   useEffect(() => {
-    // This effect now exclusively handles the multi-stage loading logic
     let isMounted = true;
 
-    const fetchAllSectionsAndCombine = async () => {
-      if (!rawTests) {
-        // This case handles when rawTests is null (initial load) or becomes null.
+    const fetchSectionsForTests = async () => {
+      if (!rawTests || !firestore) {
+        // If rawTests is null or undefined, there's nothing to do yet.
+        // If it's an empty array, we'll handle that below.
         if (!isTestsLoading) {
-            // If not loading and rawTests is null, means empty collection or error.
-            setTests([]);
-            setIsLoading(false);
-            if(testsError) setError(testsError);
+           setTests([]); // Ensure tests is empty if rawTests is null/empty and not loading
         }
-        // else, still waiting for rawTests, so isLoading should be true.
         return;
       }
       
       if (rawTests.length === 0) {
         setTests([]);
-        setIsLoading(false);
+        setIsSectionsLoading(false);
         return;
       }
 
-      setIsLoading(true); // Explicitly set loading for the section fetching stage
+      setIsSectionsLoading(true);
 
       try {
         const testsWithSectionsPromises = rawTests.map(async (test) => {
-          if (!firestore) return { ...test, sections: [] };
-
           const sectionsCollectionRef = collection(firestore, 'tests', test.id, 'sections');
           const sectionsSnapshot = await getDocs(sectionsCollectionRef);
           const sections = sectionsSnapshot.docs.map(doc => doc.data() as TestSection);
@@ -62,23 +56,27 @@ export function useTests() {
         console.error("Failed to fetch sections:", e);
         if (isMounted) {
           setError(e);
-          // Fallback to tests without sections on error to not block UI completely
-          setTests(rawTests.map(t => ({ ...t, sections: [] })));
+          setTests(rawTests.map(t => ({ ...t, sections: [] }))); // Fallback
         }
       } finally {
         if (isMounted) {
-          setIsLoading(false);
+          setIsSectionsLoading(false);
         }
       }
     };
 
-    fetchAllSectionsAndCombine();
+    fetchSectionsForTests();
 
     return () => {
       isMounted = false;
     };
-  }, [rawTests, isTestsLoading, testsError, firestore]);
+  }, [rawTests, firestore, isTestsLoading]); // Depend on rawTests to trigger section fetching
 
+  useEffect(() => {
+    if (testsError) {
+      setError(testsError);
+    }
+  }, [testsError]);
 
   const addOrUpdateTests = (testsToProcess: { test: Omit<Test, 'sections'>, sections: TestSection[] }[]) => {
     if (!firestore) {
@@ -92,9 +90,18 @@ export function useTests() {
     testsToProcess.forEach(({ test, sections }) => {
       const testRef = doc(firestore, 'tests', test.id);
       
-      const { sections: _, ...testData } = test as any;
-      
-      batch.set(testRef, testData, { merge: true });
+      // Firestore doesn't store 'sections' in the parent doc.
+      const testDataForFirestore = {
+        id: test.id,
+        bookId: test.bookId,
+        testNumber: test.testNumber,
+        version: test.version,
+        title: test.title,
+        importedBy: test.importedBy,
+        importedAt: test.importedAt,
+      };
+
+      batch.set(testRef, testDataForFirestore, { merge: true });
 
       sections.forEach(section => {
         const sectionRef = doc(firestore, 'tests', test.id, 'sections', section.id);
@@ -103,6 +110,7 @@ export function useTests() {
     });
 
     batch.commit().catch(e => {
+        console.error("Batch write failed:", e);
         const contextualError = new FirestorePermissionError({
             path: 'batch operation on /tests',
             operation: 'write',
@@ -115,7 +123,7 @@ export function useTests() {
 
   return {
     tests,
-    isLoading,
+    isLoading: isTestsLoading || isSectionsLoading,
     error,
     addOrUpdateTests,
   };
