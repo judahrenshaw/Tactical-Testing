@@ -33,7 +33,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const [startTime, setStartTime] = useState(0);
   const [questionStartTime, setQuestionStartTime] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
-  const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'> | null>(null);
+  const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'>[] | null>(null);
   const [answerKey, setAnswerKey] = useState<string[]>([]);
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
@@ -194,28 +194,37 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
         setCurrentQuestionIndex(0);
     } else {
         answers.forEach(a => a.isFinal = true); // Lock all answers on final submission
-        const finalTotalTime = (Date.now() - startTime) / 1000;
         
-        let correctCount = 0;
-        answers.forEach((ans, index) => {
-            if (ans.selectedAnswer === answerKey[index]) {
-                correctCount++;
-            }
-        });
+        const summaries: Omit<TestSummaryData, 'id' | 'completedAt'>[] = [];
+        let questionOffset = 0;
 
-        const scaledScore = MOCK_SCORE_SCALE[correctCount] ?? 1;
+        for(const sec of compositeSections) {
+            const sectionAnswers = answers.slice(questionOffset, questionOffset + sec.questionCount);
+            const sectionAnswerKey = answerKey.slice(questionOffset, questionOffset + sec.questionCount);
 
-        setSummaryData({
-            test,
-            sectionName: isMockExam ? 'Mock Exam' : sectionName,
-            answers,
-            totalTime: finalTotalTime,
-            rawScore: correctCount,
-            scaledScore: scaledScore,
-        });
+            const correctCount = sectionAnswers.reduce((sum, ans, index) => {
+                return sum + (ans.selectedAnswer === sectionAnswerKey[index] ? 1 : 0);
+            }, 0);
+            
+            const totalTime = sectionAnswers.reduce((sum, ans) => sum + ans.timeSpent, 0);
+            const scaledScore = MOCK_SCORE_SCALE[correctCount] ?? 1;
+
+            summaries.push({
+                test,
+                sectionName: sec.name,
+                answers: sectionAnswers,
+                totalTime,
+                rawScore: correctCount,
+                scaledScore,
+            });
+
+            questionOffset += sec.questionCount;
+        }
+
+        setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, startTime, answerKey, test, isMockExam, sectionName]);
+  }, [recordTime, answers, isReviewPhase, compositeSections, answerKey, test]);
   
   const handleAutoAdvance = useCallback(() => {
     if (isInstaGrade && currentQuestionIndex < questionList.length - 1) {
@@ -255,7 +264,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   }
   
   if (isFinished && summaryData) {
-    return <TestSummary data={summaryData} onStartNewTest={onFinishTest} />;
+    return <TestSummary data={summaryData} onStartNewTest={onFinishTest} isMockExam={isMockExam} />;
   }
 
   const isMathSection = currentSectionInfo.section.name === 'Math';

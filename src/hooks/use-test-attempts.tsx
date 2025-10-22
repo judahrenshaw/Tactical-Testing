@@ -102,7 +102,7 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
 
         const newAttempt: TestSummaryData = {
             ...newAttemptData,
-            id: `attempt_${Date.now()}`,
+            id: `attempt_${Date.now()}_${Math.random()}`,
             completedAt: new Date().toISOString(),
         };
 
@@ -110,21 +110,24 @@ export function TestAttemptsProvider({ children }: { children: ReactNode }) {
         if (!key) return;
 
         // 1. Update in-memory state immediately for UI responsiveness
-        const updatedAttempts = [...localAttempts, newAttempt];
-        setLocalAttempts(updatedAttempts);
+        setLocalAttempts(prev => [...prev, newAttempt]);
       
         // 2. Persist to localStorage for offline cache
-        try {
-            localStorage.setItem(key, JSON.stringify(updatedAttempts));
-        } catch (error) {
-            console.error('Failed to save test attempt to local storage:', error);
-        }
+        // We read from state *after* updating to ensure we have the latest.
+        setLocalAttempts(currentAttempts => {
+            try {
+                localStorage.setItem(key, JSON.stringify(currentAttempts));
+            } catch (error) {
+                console.error('Failed to save test attempt to local storage:', error);
+            }
+            return currentAttempts;
+        });
 
         // 3. Save to Firestore
         const attemptsCollection = collection(firestore, 'users', authUser.uid, 'attempts');
         addDocumentNonBlocking(attemptsCollection, newAttempt);
     },
-    [localAttempts, authUser, firestore]
+    [authUser, firestore]
   );
 
   const contextValue = useMemo(() => ({
@@ -162,4 +165,3 @@ export const useTestAttemptsMutations = () => {
     }
     return { addAttempt: context.addAttempt };
 }
-
