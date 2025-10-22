@@ -1,7 +1,7 @@
 'use client';
 import { useMemo } from 'react';
 import type { Test } from '@/app/lib/types';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { collection, doc, setDoc } from 'firebase/firestore';
 
 export function useTests() {
@@ -27,7 +27,13 @@ export function useTests() {
       // `setDoc` with `merge: true` will create the document if it doesn't exist,
       // or update it if it does.
       setDoc(testRef, test, { merge: true }).catch(e => {
-        console.error("Error writing test to Firestore:", e);
+        const contextualError = new FirestorePermissionError({
+            path: testRef.path,
+            operation: 'write', // 'create' or 'update'
+            requestResourceData: test
+        });
+        errorEmitter.emit('permission-error', contextualError);
+        console.error("Error writing test to Firestore, context emitted:", e);
       });
     });
   };
