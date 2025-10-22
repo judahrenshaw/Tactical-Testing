@@ -62,7 +62,7 @@ function ImportTestDialog({
   onImport: (tests: Omit<Test, 'id'>[]) => void;
 }) {
   const { user } = useAuth();
-  const { toast } = useToast();
+  const { toast, toasts } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [isParsing, setIsParsing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -183,7 +183,7 @@ function ImportTestDialog({
             onOpenChange(false);
             setFile(null);
         } else {
-             if (!toast.toasts.some(t => t.variant === 'destructive')) {
+             if (!toasts.some(t => t.variant === 'destructive')) {
                 toast({
                     variant: 'destructive',
                     title: 'Import Failed',
