@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { useTestAttempts, useTestAttemptsMutations } from '@/hooks/use-test-attempts';
+import { useTestAttempts, useDeleteAttempt } from '@/hooks/use-test-attempts';
 import ClientOnly from '@/components/client-only';
 import { useState } from 'react';
 import type { TestSummaryData } from '@/app/lib/types';
@@ -79,7 +79,7 @@ function DeleteAttemptDialog({
 
 function ResultsPageContent() {
   const { attempts, isLoading } = useTestAttempts();
-  const { deleteAttempt } = useTestAttemptsMutations();
+  const deleteAttempt  = useDeleteAttempt();
   const [attemptToDelete, setAttemptToDelete] = useState<TestSummaryData | null>(null);
 
   const handleDeleteClick = (attempt: TestSummaryData) => {

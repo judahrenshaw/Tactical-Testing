@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Clock, Edit } from 'lucide-react';
 import { useMemo, useEffect } from 'react';
-import { useTestAttemptsMutations } from '@/hooks/use-test-attempts.tsx';
+import { useAddMultipleAttempts } from '@/hooks/use-test-attempts.tsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import Link from 'next/link';
 
@@ -23,7 +23,7 @@ interface TestSummaryProps {
 }
 
 export default function TestSummary({ data, onStartNewTest, isMockExam = false }: TestSummaryProps) {
-  const { addMultipleAttempts } = useTestAttemptsMutations();
+  const addMultipleAttempts = useAddMultipleAttempts();
 
   useEffect(() => {
     // This effect runs once when the component mounts to add all attempts.
