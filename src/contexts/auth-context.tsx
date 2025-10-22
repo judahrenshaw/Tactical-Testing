@@ -1,34 +1,23 @@
 'use client';
 import type { ReactNode } from 'react';
-import { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
-import type { User as AppUserType, UserRole } from '@/app/lib/types';
+import { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import type { User as AppUser, UserRole } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
   GoogleAuthProvider,
-  User as FirebaseUser
+  User as FirebaseUser,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore } from 'firebase/firestore';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
-export type User = {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  avatarUrl: string;
-  accommodations?: {
-    timeMultiplier: number;
-    optionalScience: boolean;
-    optionalWriting: boolean;
-  };
-};
+export type { UserRole };
 
 export interface AuthContextType {
   isAuthenticated: boolean;
-  user: User | null;
+  user: AppUser | null;
   isAuthLoading: boolean;
   login: (role: UserRole) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
@@ -37,14 +26,13 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-const MOCK_USER_PROFILES: Record<UserRole, Omit<User, 'id' | 'email'>> = {
-  'Super Admin': { name: 'Alex Johnson', role: 'Super Admin', avatarUrl: 'https://picsum.photos/seed/101/100/100' },
-  'Admin': { name: 'Maria Garcia', role: 'Admin', avatarUrl: 'https://picsum.photos/seed/102/100/100' },
-  'Educator': { name: 'David Smith', role: 'Educator', avatarUrl: 'https://picsum.photos/seed/103/100/100' },
+const MOCK_USER_PROFILES: Record<UserRole, Omit<AppUser, 'id' | 'email' | 'avatar'>> = {
+  'Super Admin': { name: 'Alex Johnson', role: 'Super Admin' },
+  'Admin': { name: 'Maria Garcia', role: 'Admin' },
+  'Educator': { name: 'David Smith', role: 'Educator', assignedStudentIds: [] },
   'Student': { 
       name: 'Emily White', 
       role: 'Student', 
-      avatarUrl: 'https://picsum.photos/seed/104/100/100',
       accommodations: {
           timeMultiplier: 1.5,
           optionalScience: false,
@@ -53,32 +41,34 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<User, 'id' | 'email'>> = {
   },
 };
 
-const createOrUpdateUser = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<User> => {
+
+/**
+ * Fetches a user profile from Firestore or creates a new one if it doesn't exist.
+ * This is the single source of truth for user profile creation.
+ */
+const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser, roleOverride?: UserRole): Promise<AppUser> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
     const userDoc = await getDoc(userDocRef);
 
     if (userDoc.exists()) {
-        return userDoc.data() as User;
+        return userDoc.data() as AppUser;
     }
 
     // New user, create a default profile
-    let role: UserRole = 'Student';
-    // Special promotion for demo purposes
-    if (firebaseUser.email === 'judahrenshawoup@gmail.com') {
-      role = 'Super Admin';
-    }
-
-    const newUser: User = {
+    const role = roleOverride || 'Student'; // Default to student unless overridden (for demo)
+    const profile = MOCK_USER_PROFILES[role];
+    
+    const newUser = {
+        ...profile,
         id: firebaseUser.uid,
-        name: firebaseUser.displayName || 'New User',
+        name: firebaseUser.displayName || profile.name,
         email: firebaseUser.email!,
-        role: role,
-        avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
-        accommodations: { timeMultiplier: 1.0, optionalScience: false, optionalWriting: false },
-    };
+        avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+    } as AppUser;
 
     await setDoc(userDocRef, newUser);
 
+    // Set role claim documents for new admins
     if (role === 'Super Admin' || role === 'Admin') {
         const roleCollection = role === 'Super Admin' ? 'roles_super_admin' : 'roles_admin';
         const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
@@ -93,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { user: firebaseUser, isUserLoading } = useFirebaseUser();
   const auth = useFirebaseAuth();
   const firestore = useFirestore();
-  const [appUser, setAppUser] = useState<User | null>(null);
+  const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [isProcessingLogin, setIsProcessingLogin] = useState(false);
 
 
@@ -101,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const syncUser = async () => {
       if (firebaseUser && firestore) {
         setIsProcessingLogin(true);
-        const userProfile = await createOrUpdateUser(firestore, firebaseUser);
+        const userProfile = await getOrCreateUser(firestore, firebaseUser);
         setAppUser(userProfile);
         setIsProcessingLogin(false);
       } else {
@@ -132,29 +122,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (error: any) {
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
           userCredential = await createUserWithEmailAndPassword(auth, email, password);
+          // When creating a new demo user, we pass the role override
+          await getOrCreateUser(firestore, userCredential.user, role);
         } else {
           throw error;
         }
       }
-
-      const loggedInFirebaseUser = userCredential.user;
-      const mockProfile = MOCK_USER_PROFILES[role];
-      const userDocRef = doc(firestore, 'users', loggedInFirebaseUser.uid);
-      
-      const newUser: User = {
-        id: loggedInFirebaseUser.uid,
-        email: loggedInFirebaseUser.email!,
-        ...mockProfile,
-      };
-
-      await setDoc(userDocRef, newUser);
-
-      if (role === 'Admin' || role === 'Super Admin') {
-        const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
-        const roleDocRef = doc(firestore, roleCollection, loggedInFirebaseUser.uid);
-        await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-      }
-      // The useEffect will handle setting the appUser state after login.
+      // For existing users, the useEffect will handle syncing the profile.
       
     } catch (error) {
       console.error("Error during demo login:", error);
@@ -173,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The useEffect will handle syncing/creating the user data.
     } catch (error) {
       console.error("Google Sign-in Error:", error);
+    } finally {
       setIsProcessingLogin(false);
     }
   };
