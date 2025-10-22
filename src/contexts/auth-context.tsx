@@ -6,8 +6,10 @@ import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } 
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
 } from 'firebase/auth';
-import { setDoc, doc } from 'firebase/firestore';
+import { setDoc, doc, getDoc } from 'firebase/firestore';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
 export type User = {
@@ -28,6 +30,7 @@ export interface AuthContextType {
   user: User | null;
   isAuthLoading: boolean;
   login: (role: UserRole) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   logout: () => void;
 }
 
@@ -58,30 +61,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoggingIn, setIsLoggingIn] = useState(false); // New state to manage login process
 
   useEffect(() => {
-    if (firebaseUser && firestore) {
-      const emailName = firebaseUser.email?.split('@')[0] || '';
-      let role: UserRole = 'Student'; // Default role
+    const syncUser = async () => {
+      if (firebaseUser && firestore) {
+        const userDocRef = doc(firestore, 'users', firebaseUser.uid);
+        const userDoc = await getDoc(userDocRef);
 
-      const roleKeys = Object.keys(MOCK_USER_PROFILES) as UserRole[];
-      const foundRole = roleKeys.find(r => r.replace(/\s/g, '').toLowerCase() === emailName.toLowerCase());
-      
-      if (foundRole) {
-        role = foundRole;
+        if (userDoc.exists()) {
+          setAppUser(userDoc.data() as User);
+        } else {
+          // If user exists in Auth but not in Firestore, create them.
+          // Defaulting to 'Student' role.
+          const newUser: User = {
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || 'New User',
+            email: firebaseUser.email!,
+            role: 'Student',
+            avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+            accommodations: {
+              timeMultiplier: 1.0,
+              optionalScience: false,
+              optionalWriting: false,
+            },
+          };
+          await setDoc(userDocRef, newUser);
+          setAppUser(newUser);
+        }
+      } else {
+        setAppUser(null);
       }
-      
-      const profile = MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student'];
+    };
 
-      const userToSet: User = {
-        ...profile,
-        id: firebaseUser.uid,
-        email: firebaseUser.email!,
-      };
-
-      setAppUser(userToSet);
-
-    } else {
-      setAppUser(null);
-    }
+    syncUser();
   }, [firebaseUser, firestore]);
   
   const login = async (role: UserRole) => {
@@ -121,6 +131,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsLoggingIn(false);
     }
   };
+
+  const signInWithGoogle = async () => {
+    if (!auth || !firestore) return;
+    setIsLoggingIn(true);
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+      // The useEffect will handle syncing the user data.
+    } catch (error) {
+      console.error("Google Sign-in Error:", error);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
   
   const logout = () => {
     if (auth) {
@@ -134,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user: appUser,
     isAuthLoading: isUserLoading || isLoggingIn,
     login,
+    signInWithGoogle,
     logout,
   }), [appUser, isUserLoading, isLoggingIn, auth]);
 

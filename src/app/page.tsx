@@ -29,7 +29,7 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const { login, isAuthenticated, isAuthLoading } = useAuth();
+  const { login, signInWithGoogle, isAuthenticated, isAuthLoading } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -97,7 +97,7 @@ export default function LoginPage() {
                 </span>
               </div>
             </div>
-            <Button variant="outline" className="w-full" type="button">
+            <Button variant="outline" className="w-full" type="button" onClick={signInWithGoogle}>
               <GoogleIcon />
               Sign in with Google
             </Button>
