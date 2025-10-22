@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const userData = userDoc.data() as User;
           // Special check to promote the specified email to Super Admin
           if (firebaseUser.email === 'judawrenshawoup@gmail.com' && userData.role !== 'Super Admin') {
-            const updatedUserData = { ...userData, role: 'Super Admin' as const };
+            const updatedUserData: User = { ...userData, role: 'Super Admin' as const };
             await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
             const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
             await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
