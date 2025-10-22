@@ -2,9 +2,6 @@ import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
   /* config options here */
-  // This is to allow cross-origin requests in the development environment.
-  // The value is a wildcard to allow any subdomain of cloudworkstations.dev.
-  allowedDevOrigins: ["*.cloudworkstations.dev"],
   typescript: {
     ignoreBuildErrors: true,
   },
