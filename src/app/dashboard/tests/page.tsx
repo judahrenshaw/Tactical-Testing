@@ -67,28 +67,34 @@ function ImportTestDialog({
     const headers = lines[0].split(',').map(h => h.trim());
     const tests: Test[] = [];
 
+    // Map headers to their indices
+    const headerMap = {
+        title: headers.indexOf('title'),
+        testNumber: headers.indexOf('testNumber'),
+        bookId: headers.indexOf('bookId'),
+        version: headers.indexOf('version'),
+        sections: headers.indexOf('sections'),
+    };
+
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
-        if (!line) continue; // Skip empty or whitespace-only lines
+        if (!line) continue;
 
         const data = line.split(',').map(d => d.trim());
-        const testData: any = {};
-        headers.forEach((header, index) => {
-            testData[header] = data[index];
-        });
+        
+        const bookId = headerMap.bookId > -1 ? data[headerMap.bookId] : undefined;
+        if (!bookId) continue;
 
-        // Skip row if essential data like bookId is missing
-        if (!testData.bookId) continue;
-
-        const parsedTestNumber = parseInt(testData.testNumber, 10);
+        const parsedTestNumber = parseInt(headerMap.testNumber > -1 ? data[headerMap.testNumber] : '', 10);
+        const sectionsRaw = headerMap.sections > -1 ? data[headerMap.sections] : '';
 
         const newTest: Test = {
             id: `test_${Date.now()}_${i}`,
-            title: testData.title || '',
+            title: headerMap.title > -1 ? data[headerMap.title] : '',
             testNumber: isNaN(parsedTestNumber) ? 0 : parsedTestNumber,
-            bookId: testData.bookId,
-            version: testData.version || '0.0.0',
-            sections: testData.sections ? testData.sections.split(';').map((s: string) => s.trim()) : [],
+            bookId: bookId,
+            version: headerMap.version > -1 ? data[headerMap.version] : '0.0.0',
+            sections: sectionsRaw ? sectionsRaw.split(';').map((s: string) => s.trim()) : [],
             importedBy: user?.id || 'unknown',
             importedAt: new Date().toISOString(),
         };
