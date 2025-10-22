@@ -101,20 +101,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const syncUser = async () => {
+      // This is the critical guard: only proceed if we have a definite Firebase user and a Firestore instance.
       if (firebaseUser && firestore) {
         setIsProcessingLogin(true);
-        const userProfile = await getOrCreateUser(firestore, firebaseUser);
-        setAppUser(userProfile);
-        setIsProcessingLogin(false);
-      } else if (!isUserLoading) { // Only clear user if loading is complete
+        try {
+            const userProfile = await getOrCreateUser(firestore, firebaseUser);
+            setAppUser(userProfile);
+        } catch (error) {
+            console.error("Error syncing user profile:", error);
+            // Optional: Sign out the user if profile sync fails to prevent being in a broken state
+            // auth?.signOut(); 
+            setAppUser(null);
+        } finally {
+            setIsProcessingLogin(false);
+        }
+      } else if (!isUserLoading) { // Only clear the app user if Firebase has confirmed there's no user
         setAppUser(null);
       }
     };
 
-    // Only run syncUser if there is a firestore instance
-    if (firestore) {
-        syncUser();
-    }
+    syncUser();
   }, [firebaseUser, isUserLoading, firestore]);
   
   const login = async (role: UserRole) => {
@@ -144,11 +150,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       
-      // After successful sign-in or creation, sync the user profile with the correct role.
-      // The onAuthStateChanged listener will fire, but we can pre-emptively sync here
-      // to speed up the process and ensure the role is correct.
-      const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
-      setAppUser(userProfile);
+      // After successful sign-in or creation, the useEffect hook will handle syncing the user profile
+      // with the correct role because onAuthStateChanged will fire. We can pass the role override
+      // to ensure the profile is correct.
+       const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
+       setAppUser(userProfile);
+
 
     } catch (error) {
       console.error("Error during demo login:", error);
@@ -167,9 +174,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The useEffect listening to onAuthStateChanged will handle syncing/creating the user data.
     } catch (error) {
       console.error("Google Sign-in Error:", error);
-    } finally {
-       // The isProcessingLogin will be set to false by the main useEffect
+      setIsProcessingLogin(false); // Ensure loading state is turned off on error
     }
+    // isProcessingLogin will be set to false by the main useEffect upon successful login.
   };
   
   const logout = () => {
