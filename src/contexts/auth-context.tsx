@@ -110,57 +110,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
-    
+
     // Always sign out first to ensure a clean login, especially for demo accounts
     if (auth.currentUser) {
       await auth.signOut();
     }
-    
+
     setIsLoggingIn(true);
 
     const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
     const password = 'password';
 
     try {
-        // First, try to sign in
-        await signInWithEmailAndPassword(auth, email, password);
-    } catch (error: any) {
+      let userCredential;
+      try {
+        // First, try to sign in as the user might already exist
+        userCredential = await signInWithEmailAndPassword(auth, email, password);
+      } catch (error: any) {
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
-            // If user doesn't exist, create them
-            try {
-                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                const newFirebaseUser = userCredential.user;
-                const mockProfile = MOCK_USER_PROFILES[role];
-
-                // Create the user document in Firestore with the correct role immediately
-                const newUser: User = {
-                    id: newFirebaseUser.uid,
-                    email: newFirebaseUser.email!,
-                    ...mockProfile,
-                };
-                
-                const userDocRef = doc(firestore, 'users', newFirebaseUser.uid);
-                await setDoc(userDocRef, newUser);
-
-                // Also create the role document for security rules
-                if (role === 'Admin' || role === 'Super Admin') {
-                    const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
-                    const roleDocRef = doc(firestore, roleCollection, newFirebaseUser.uid);
-                    await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-                }
-                
-                // The useEffect will pick up the new user and set the app state
-            } catch (creationError) {
-                console.error("Failed to create user for demo login:", creationError);
-                setIsLoggingIn(false);
-            }
+          // If user doesn't exist, create them
+          userCredential = await createUserWithEmailAndPassword(auth, email, password);
         } else {
-            console.error("Sign-in error:", error);
-            setIsLoggingIn(false);
+          // For other errors, re-throw to be caught by the outer catch
+          throw error;
         }
+      }
+
+      const loggedInFirebaseUser = userCredential.user;
+      const mockProfile = MOCK_USER_PROFILES[role];
+
+      // Create or overwrite the user document in Firestore with the correct role immediately
+      const newUser: User = {
+        id: loggedInFirebaseUser.uid,
+        email: loggedInFirebaseUser.email!,
+        ...mockProfile,
+      };
+
+      const userDocRef = doc(firestore, 'users', loggedInFirebaseUser.uid);
+      await setDoc(userDocRef, newUser); // This will create or overwrite the document
+
+      // Also create the role document for security rules
+      if (role === 'Admin' || role === 'Super Admin') {
+        const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
+        const roleDocRef = doc(firestore, roleCollection, loggedInFirebaseUser.uid);
+        await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+      }
+
+      // The useEffect will now pick up the correctly provisioned user
+      // No need to call setIsLoggingIn(false), useEffect will handle it
+      
+    } catch (error) {
+      console.error("Error during demo login:", error);
+      setIsLoggingIn(false); // Ensure loading state is turned off on error
     }
-    // No need to call setIsLoggingIn(false) here, the useEffect will handle it
   };
+
 
   const signInWithGoogle = async () => {
     if (!auth || !firestore) return;
