@@ -26,6 +26,7 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
 
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onAdvance, isReviewing }: QuestionControlsProps) {
   const isInstaGrade = !!correctAnswer;
+  
   const isAnswered = answer.isFinal;
   
   const feedback = isAnswered
@@ -39,7 +40,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
     if (isDitOrDash && !isReviewing) {
         onAnswerChange(questionNumber, { selectedAnswer: choice });
-        onAdvance();
+        // onAdvance(); // Removed auto-advance
         return;
     }
 
@@ -120,12 +121,12 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
-              !isAnswered && 'hover:bg-muted',
+              !isAnswered && 'hover:bg-neutral-200 dark:hover:bg-neutral-700',
               answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isAnswered && answer.selectedAnswer !== choice}
+            disabled={isAnswered}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
@@ -137,7 +138,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
        <p className="text-center text-xs text-muted-foreground">Right-click an answer to cross it out.</p>
        <div className="h-5 text-center text-sm font-semibold">
         {feedback === 'correct' && (
-          <span className="text-green-600">Correct!</span>
+          <span className="text-green-600">Correct! Moving to next question...</span>
         )}
         {feedback === 'incorrect' && (
            <span className="text-destructive">Incorrect</span>
