@@ -1,6 +1,6 @@
 'use client';
 import type { ReactNode } from 'react';
-import { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
 import type { User as AppUserType, UserRole } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
@@ -8,8 +8,9 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   GoogleAuthProvider,
+  User as FirebaseUser
 } from 'firebase/auth';
-import { setDoc, doc, getDoc } from 'firebase/firestore';
+import { setDoc, doc, getDoc, Firestore } from 'firebase/firestore';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
 export type User = {
@@ -60,25 +61,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [appUser, setAppUser] = useState<User | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
+  const promoteToSuperAdmin = useCallback(async (userToPromote: FirebaseUser, db: Firestore) => {
+    const userDocRef = doc(db, 'users', userToPromote.uid);
+    const roleDocRef = doc(db, 'roles_super_admin', userToPromote.uid);
+
+    await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
+    await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+
+    // Re-fetch the document to get the updated data
+    const updatedUserDoc = await getDoc(userDocRef);
+    if (updatedUserDoc.exists()) {
+        setAppUser(updatedUserDoc.data() as User);
+    }
+  }, []);
+
   useEffect(() => {
     const syncUser = async () => {
       if (firebaseUser && firestore) {
         setIsLoggingIn(true);
+        
+        // --- Special Super Admin Promotion Logic ---
+        if (firebaseUser.email === 'judawrenshawoup@gmail.com') {
+          const userDocRef = doc(firestore, 'users', firebaseUser.uid);
+          const userDoc = await getDoc(userDocRef);
+          if (userDoc.exists() && userDoc.data().role !== 'Super Admin') {
+            await promoteToSuperAdmin(firebaseUser, firestore);
+            setIsLoggingIn(false);
+            return; // Stop further execution, promotion logic has set the user
+          }
+        }
+        // --- End Special Logic ---
+
         const userDocRef = doc(firestore, 'users', firebaseUser.uid);
         const userDoc = await getDoc(userDocRef);
 
         if (userDoc.exists()) {
-          const userData = userDoc.data() as User;
-          // Special check to promote the specified email to Super Admin
-          if (firebaseUser.email === 'judawrenshawoup@gmail.com' && userData.role !== 'Super Admin') {
-            const updatedUserData: User = { ...userData, role: 'Super Admin' as const };
-            await setDoc(userDocRef, { role: 'Super Admin' }, { merge: true });
-            const roleDocRef = doc(firestore, 'roles_super_admin', firebaseUser.uid);
-            await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
-            setAppUser(updatedUserData); // Use the updated data immediately
-          } else {
-            setAppUser(userData);
-          }
+          setAppUser(userDoc.data() as User);
         } else if (auth.currentUser) {
             // This case handles a new Google Sign-in where the user doc doesn't exist yet.
             const role = firebaseUser.email === 'judawrenshawoup@gmail.com' ? 'Super Admin' : 'Student';
@@ -106,62 +124,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     syncUser();
-  }, [firebaseUser, firestore, auth]);
+  }, [firebaseUser, firestore, auth, promoteToSuperAdmin]);
   
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
 
-    // Always sign out first to ensure a clean login, especially for demo accounts
     if (auth.currentUser) {
       await auth.signOut();
     }
 
     setIsLoggingIn(true);
-
     const email = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
     const password = 'password';
 
     try {
       let userCredential;
       try {
-        // First, try to sign in as the user might already exist
         userCredential = await signInWithEmailAndPassword(auth, email, password);
       } catch (error: any) {
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
-          // If user doesn't exist, create them
           userCredential = await createUserWithEmailAndPassword(auth, email, password);
         } else {
-          // For other errors, re-throw to be caught by the outer catch
           throw error;
         }
       }
 
       const loggedInFirebaseUser = userCredential.user;
       const mockProfile = MOCK_USER_PROFILES[role];
-
-      // Create or overwrite the user document in Firestore with the correct role immediately
+      const userDocRef = doc(firestore, 'users', loggedInFirebaseUser.uid);
+      
       const newUser: User = {
         id: loggedInFirebaseUser.uid,
         email: loggedInFirebaseUser.email!,
         ...mockProfile,
       };
 
-      const userDocRef = doc(firestore, 'users', loggedInFirebaseUser.uid);
-      await setDoc(userDocRef, newUser); // This will create or overwrite the document
+      await setDoc(userDocRef, newUser);
 
-      // Also create the role document for security rules
       if (role === 'Admin' || role === 'Super Admin') {
         const roleCollection = role === 'Admin' ? 'roles_admin' : 'roles_super_admin';
         const roleDocRef = doc(firestore, roleCollection, loggedInFirebaseUser.uid);
         await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
       }
-
-      // The useEffect will now pick up the correctly provisioned user
-      // No need to call setIsLoggingIn(false), useEffect will handle it
+      // The useEffect will handle setting the appUser state.
       
     } catch (error) {
       console.error("Error during demo login:", error);
-      setIsLoggingIn(false); // Ensure loading state is turned off on error
+      setIsLoggingIn(false);
     }
   };
 
