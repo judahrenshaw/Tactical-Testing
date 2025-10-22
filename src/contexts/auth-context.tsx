@@ -51,11 +51,20 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     const userDoc = await getDoc(userDocRef);
 
     if (userDoc.exists()) {
-        return userDoc.data() as AppUser;
+        const existingUser = userDoc.data() as AppUser;
+        // This is a special case for the demo to ensure the hardcoded super admin always has the role.
+        if (firebaseUser.email === 'judahrenshawoup@gmail.com' && existingUser.role !== 'Super Admin') {
+            existingUser.role = 'Super Admin';
+            const roleCollection = 'roles_super_admin';
+            const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
+            await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
+            await setDoc(userDocRef, existingUser, { merge: true });
+        }
+        return existingUser;
     }
 
     // New user, create a default profile
-    const role = roleOverride || 'Student'; // Default to student unless overridden (for demo)
+    const role = roleOverride || (firebaseUser.email === 'judahrenshawoup@gmail.com' ? 'Super Admin' : 'Student');
     const profile = MOCK_USER_PROFILES[role];
     
     const newUser = {
@@ -69,8 +78,8 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     await setDoc(userDocRef, newUser);
 
     // Set role claim documents for new admins
-    if (role === 'Super Admin' || role === 'Admin') {
-        const roleCollection = role === 'Super Admin' ? 'roles_super_admin' : 'roles_admin';
+    if (newUser.role === 'Super Admin' || newUser.role === 'Admin') {
+        const roleCollection = newUser.role === 'Super Admin' ? 'roles_super_admin' : 'roles_admin';
         const roleDocRef = doc(firestore, roleCollection, firebaseUser.uid);
         await setDoc(roleDocRef, { createdAt: new Date().toISOString() });
     }
@@ -107,7 +116,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (role: UserRole) => {
     if (!auth || !firestore) return;
 
+    // This logic is specifically for the demo login buttons.
+    // It creates or signs in a pre-defined user for each role.
+    
+    // Sign out any existing user to ensure a clean login
     if (auth.currentUser) {
+      // Check if we're trying to log in as the same demo user. If so, do nothing.
+      const currentEmail = auth.currentUser.email;
+      const targetEmail = `${role.replace(/\s/g, '').toLowerCase()}@example.com`;
+      if (currentEmail === targetEmail) {
+        // Already logged in as this demo user, just sync profile
+        const userProfile = await getOrCreateUser(firestore, auth.currentUser, role);
+        setAppUser(userProfile);
+        return;
+      }
       await auth.signOut();
     }
 
@@ -118,22 +140,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       let userCredential;
       try {
+        // Try to sign in first
         userCredential = await signInWithEmailAndPassword(auth, email, password);
       } catch (error: any) {
+        // If the user doesn't exist, create it
         if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
           userCredential = await createUserWithEmailAndPassword(auth, email, password);
-          // When creating a new demo user, we pass the role override
+          // Pass the role override during creation
           await getOrCreateUser(firestore, userCredential.user, role);
         } else {
+          // Rethrow other errors
           throw error;
         }
       }
-      // For existing users, the useEffect will handle syncing the profile.
-      
+      // The useEffect will handle syncing the user profile after the auth state changes
     } catch (error) {
       console.error("Error during demo login:", error);
     } finally {
-        setIsProcessingLogin(false);
+      // The isProcessingLogin will be set to false by the main useEffect
     }
   };
 
