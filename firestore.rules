@@ -1,334 +1,381 @@
 /**
- * @fileoverview Firestore Security Rules for Adaptive Prep application.
+ * @file Firestore Security Rules for Adaptive Prep Application
  *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for personal data while providing role-based access for administrative tasks.
- * All write operations are protected by authorization checks. Data shape validation is minimized in this prototyping phase.
+ * @core_philosophy This ruleset enforces a strict user-ownership model for personal data
+ * and role-based access for administrative data.  Data validation is relaxed to allow for rapid prototyping.
  *
- * Data Structure:
- * - /users/{userId}: Stores user profiles; accessible to the user and admins.
- * - /users/{userId}/student: Student-specific data, accessible only to the user.
- * - /users/{userId}/educator: Educator-specific data, accessible only to the user.
- * - /users/{userId}/admin: Admin-specific data, accessible only to the user.
- * - /tests/{testId}: Test definitions, managed by Super Admins and Admins.
- * - /tests/{testId}/sections/{sectionId}: Test section definitions, managed by Super Admins and Admins.
- * - /users/{userId}/attempts/{studentAttemptId}: Student attempts, accessible only to the user.
- * - /users/{userId}/progress: Student progress data, accessible only to the user.
- * - /educator_progress/{educatorId}: Educator progress data, accessible to anyone.
- * - /users/{userId}/analytics: Student analytics data, accessible only to the user.
- * - /educator_analytics/{educatorId}: Educator analytics data, accessible to anyone.
- * - /regrade_logs/{regradeLogId}: Logs of regrading events, accessible to Super Admins and Admins.
- * - /roles_super_admin/{userId}: Documents indicating Super Admin privileges.
- * - /roles_admin/{userId}: Documents indicating Admin privileges.
+ * @data_structure
+ * - User profiles are stored in the `/users/{userId}` collection.
+ * - Student, Educator, and Admin profiles are stored in subcollections under the respective user's document.
+ * - Test and TestSection data is stored in top-level collections, accessible by admins.
+ * - Student attempts, progress, and analytics are stored under the respective user's document.
+ * - Educator progress and analytics are stored in top-level collections.
+ * - Role information for super admins and admins are stored as documents in dedicated collections.
  *
- * Key Security Decisions:
- * - User listing is not explicitly denied but defaults to false as there is no rule allowing it.
- * - The `educator_progress` and `educator_analytics` collections are publicly readable. This is because the description says the "educator might need to access this data when not logged in as that educator."
- * - Helper functions are used to abstract complex logic and improve readability.
+ * @key_security_decisions
+ * - Listing of users is disallowed to prevent unauthorized data access.
+ * - Data validation is minimal, focusing on relational integrity and ownership.
+ * - All write operations require authentication and proper authorization.
+ * - Educator access to student data is implicitly denied. To grant this access, denormalize assigned student IDs onto the educator document and use this information in the security rules.
  *
- * Denormalization for Authorization:
- * - User roles are denormalized into the `users` document to avoid extra `get()` calls.
+ * @denormalization_for_authorization N/A
+ * @structural_segregation Private user data (attempts, progress, analytics) is stored under `/users/{userId}` while shared/public data (tests) are at the top level.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the user is signed in.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Verifies user authentication.
-     */
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    /**
-     * @description Checks if the request is made by the owner of the document.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Enforces document ownership.
-     */
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    /**
-     * @description Checks if the request is made by the owner of the existing document.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Enforces document ownership and existence for updates/deletes.
-     */
-    function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-    }
-
-    /**
-     * @description Checks if the user has super admin role.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Checks for super admin role.
-     */
-    function isSuperAdmin() {
-        return isSignedIn() && exists(/databases/$(database)/documents/roles_super_admin/$(request.auth.uid));
-    }
-
-    /**
-     * @description Checks if the user has admin role.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Checks for admin role.
-     */
-    function isAdmin() {
-        return isSignedIn() && (exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid)) || isSuperAdmin());
-    }
-
-    /**
-     * @description Manages user profiles.
+     * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (create) User with auth UID 'user_abc' can create their profile: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their profile: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their profile: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for profile data and allows admins to manage profiles.
+     * @allow (create) User with ID 'user123' creates their own profile.
+     *   - auth.uid: 'user123'
+     *   - request.resource.data.id: 'user123'
+     * @allow (get) User with ID 'user123' reads their own profile.
+     *   - auth.uid: 'user123'
+     * @allow (update) User with ID 'user123' updates their own profile.
+     *   - auth.uid: 'user123'
+     * @deny (create) User with ID 'user456' attempts to create a profile for 'user123'.
+     *   - auth.uid: 'user456'
+     *   - request.resource.data.id: 'user123'
+     * @deny (update) User with ID 'user456' attempts to update the profile of 'user123'.
+     *   - auth.uid: 'user456'
+     * @principle Enforces document ownership for writes and self-creation.
      */
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if false; // Listing users is generally disallowed.
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isExistingOwner(userId) || isAdmin();
+      // Helper function to check if the authenticated user is the owner of the document.
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      // Helper function to check if the authenticated user is a super admin.
+      function isSuperAdmin() {
+        return exists(/databases/$(database)/documents/roles_super_admin/$(request.auth.uid));
+      }
+
+       // Helper function to check if the authenticated user is an admin.
+      function isAdmin() {
+        return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      }
+
+      // Helper function to check if the authenticated user is signed in.
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if false;
+
+      /**
+       * @description Controls access to student profile documents nested under a user.
+       * @path /users/{userId}/student
+       * @allow (create) User with ID 'user123' creates their own student profile.
+       *   - auth.uid: 'user123'
+       * @allow (get) User with ID 'user123' reads their own student profile.
+       *   - auth.uid: 'user123'
+       * @allow (update) User with ID 'user123' updates their own student profile.
+       *   - auth.uid: 'user123'
+       * @deny (create) User with ID 'user456' attempts to create a student profile for 'user123'.
+       *   - auth.uid: 'user456'
+       * @deny (update) User with ID 'user456' attempts to update the student profile of 'user123'.
+       *   - auth.uid: 'user456'
+       * @principle Restricts access to a user's own data tree.
+       */
+      match /student {
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isOwner(userId);
+        allow delete: if false;
+      }
+
+      /**
+       * @description Controls access to educator profile documents nested under a user.
+       * @path /users/{userId}/educator
+       * @allow (create) User with ID 'user123' creates their own educator profile.
+       *   - auth.uid: 'user123'
+       * @allow (get) User with ID 'user123' reads their own educator profile.
+       *   - auth.uid: 'user123'
+       * @allow (update) User with ID 'user123' updates their own educator profile.
+       *   - auth.uid: 'user123'
+       * @deny (create) User with ID 'user456' attempts to create an educator profile for 'user123'.
+       *   - auth.uid: 'user456'
+       * @deny (update) User with ID 'user456' attempts to update the educator profile of 'user123'.
+       *   - auth.uid: 'user456'
+       * @principle Restricts access to a user's own data tree.
+       */
+      match /educator {
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isOwner(userId);
+        allow delete: if false;
+      }
+
+      /**
+       * @description Controls access to admin profile documents nested under a user.
+       * @path /users/{userId}/admin
+       * @allow (create) User with ID 'user123' creates their own admin profile.
+       *   - auth.uid: 'user123'
+       * @allow (get) User with ID 'user123' reads their own admin profile.
+       *   - auth.uid: 'user123'
+       * @allow (update) User with ID 'user123' updates their own admin profile.
+       *   - auth.uid: 'user123'
+       * @deny (create) User with ID 'user456' attempts to create an admin profile for 'user123'.
+       *   - auth.uid: 'user456'
+       * @deny (update) User with ID 'user456' attempts to update the admin profile of 'user123'.
+       *   - auth.uid: 'user456'
+       * @principle Restricts access to a user's own data tree.
+       */
+      match /admin {
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isOwner(userId);
+        allow delete: if false;
+      }
+
+       /**
+        * @description Controls access to student attempts documents nested under a user.
+        * @path /users/{userId}/attempts/{studentAttemptId}
+        * @allow (create) User with ID 'user123' creates their own student attempt.
+        *   - auth.uid: 'user123'
+        * @allow (get) User with ID 'user123' reads their own student attempt.
+        *   - auth.uid: 'user123'
+        * @allow (update) User with ID 'user123' updates their own student attempt.
+        *   - auth.uid: 'user123'
+        * @deny (create) User with ID 'user456' attempts to create a student attempt for 'user123'.
+        *   - auth.uid: 'user456'
+        * @deny (update) User with ID 'user456' attempts to update the student attempt of 'user123'.
+        *   - auth.uid: 'user456'
+        * @principle Restricts access to a user's own data tree.
+        */
+      match /attempts/{studentAttemptId} {
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isOwner(userId);
+        allow delete: if false;
+      }
+
+      /**
+       * @description Controls access to student progress documents nested under a user.
+       * @path /users/{userId}/progress
+       * @allow (create) User with ID 'user123' creates their own student progress.
+       *   - auth.uid: 'user123'
+       * @allow (get) User with ID 'user123' reads their own student progress.
+       *   - auth.uid: 'user123'
+       * @allow (update) User with ID 'user123' updates their own student progress.
+       *   - auth.uid: 'user123'
+       * @deny (create) User with ID 'user456' attempts to create a student progress for 'user123'.
+       *   - auth.uid: 'user456'
+       * @deny (update) User with ID 'user456' attempts to update the student progress of 'user123'.
+       *   - auth.uid: 'user456'
+       * @principle Restricts access to a user's own data tree.
+       */
+      match /progress {
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isOwner(userId);
+        allow delete: if false;
+      }
+
+      /**
+       * @description Controls access to student analytics documents nested under a user.
+       * @path /users/{userId}/analytics
+       * @allow (create) User with ID 'user123' creates their own student analytics.
+       *   - auth.uid: 'user123'
+       * @allow (get) User with ID 'user123' reads their own student analytics.
+       *   - auth.uid: 'user123'
+       * @allow (update) User with ID 'user123' updates their own student analytics.
+       *   - auth.uid: 'user123'
+       * @deny (create) User with ID 'user456' attempts to create a student analytics for 'user123'.
+       *   - auth.uid: 'user456'
+       * @deny (update) User with ID 'user456' attempts to update the student analytics of 'user123'.
+       *   - auth.uid: 'user456'
+       * @principle Restricts access to a user's own data tree.
+       */
+      match /analytics {
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isOwner(userId);
+        allow delete: if false;
+      }
     }
 
     /**
-     * @description Manages student-specific data.
-     * @path /users/{userId}/student
-     * @allow (create) User with auth UID 'user_abc' can create their student profile: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their student profile: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their student profile: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create student profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update student profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for student data.
-     */
-    match /users/{userId}/student {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isExistingOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Manages educator-specific data.
-     * @path /users/{userId}/educator
-     * @allow (create) User with auth UID 'user_abc' can create their educator profile: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their educator profile: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their educator profile: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create educator profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update educator profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for educator data.
-     */
-    match /users/{userId}/educator {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isExistingOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Manages admin-specific data.
-     * @path /users/{userId}/admin
-     * @allow (create) User with auth UID 'user_abc' can create their admin profile: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their admin profile: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their admin profile: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create admin profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update admin profile for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for admin data.
-     */
-    match /users/{userId}/admin {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isExistingOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Manages test definitions.
+     * @description Controls access to test documents.
      * @path /tests/{testId}
-     * @allow (create) Super Admin can create a test.
-     * @allow (get) Any user can read test details.
-     * @allow (update) Admin can update test details.
-     * @deny (create) Non-admin users cannot create tests.
-     * @deny (update) Non-admin users cannot update tests.
-     * @principle Restricts test management to admins.
+     * @allow (get) Any authenticated user can read test data.
+     *   - auth.uid: 'user123'
+     * @allow (create) Super Admins and Admins can create test documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @allow (update) Super Admins and Admins can update test documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @deny (create) Regular users cannot create test documents.
+     *   - auth.uid: 'user123'
+     * @deny (update) Regular users cannot update test documents.
+     *   - auth.uid: 'user123'
+     * @principle Restricts write access to admins and allows public read access.
      */
     match /tests/{testId} {
-      allow get, list: if true;
-      allow create: if isAdmin();
-      allow update: if isAdmin() && resource != null;
-      allow delete: if isAdmin() && resource != null;
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow create: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow update: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow delete: if false;
     }
 
     /**
-     * @description Manages test section definitions.
+     * @description Controls access to test section documents nested under a test.
      * @path /tests/{testId}/sections/{sectionId}
-     * @allow (create) Super Admin can create a test section.
-     * @allow (get) Any user can read test section details.
-     * @allow (update) Admin can update test section details.
-     * @deny (create) Non-admin users cannot create test sections.
-     * @deny (update) Non-admin users cannot update test sections.
-     * @principle Restricts test section management to admins.
+     * @allow (get) Any authenticated user can read test section data.
+     *   - auth.uid: 'user123'
+     * @allow (create) Super Admins and Admins can create test section documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @allow (update) Super Admins and Admins can update test section documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @deny (create) Regular users cannot create test section documents.
+     *   - auth.uid: 'user123'
+     * @deny (update) Regular users cannot update test section documents.
+     *   - auth.uid: 'user123'
+     * @principle Restricts write access to admins and allows public read access.
      */
     match /tests/{testId}/sections/{sectionId} {
-      allow get, list: if true;
-      allow create: if isAdmin();
-      allow update: if isAdmin() && resource != null;
-      allow delete: if isAdmin() && resource != null;
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow create: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow update: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow delete: if false;
     }
 
-    /**
-     * @description Manages student attempts.
-     * @path /users/{userId}/attempts/{studentAttemptId}
-     * @allow (create) User with auth UID 'user_abc' can create their attempt: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their attempt: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their attempt: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create attempt for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update attempt for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for student attempts.
-     */
-    match /users/{userId}/attempts/{studentAttemptId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
-      allow delete: if isExistingOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Manages student progress data.
-     * @path /users/{userId}/progress
-     * @allow (create) User with auth UID 'user_abc' can create their progress: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their progress: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their progress: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create progress for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update progress for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for student progress data.
-     */
-    match /users/{userId}/progress {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
-      allow delete: if isExistingOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Manages educator progress data.
-     * @path /educator_progress/{educatorId}
-     * @allow (create) Any user can create educator progress data.
-     * @allow (get) Any user can read educator progress data.
-     * @allow (update) Any user can update educator progress data.
-     * @deny N/A
-     * @principle Allows public read and write access to educator progress data.
-     */
+     /**
+      * @description Controls access to educator progress documents.
+      * @path /educator_progress/{educatorId}
+      * @allow (get) Any authenticated user can read educator progress data.
+      *   - auth.uid: 'user123'
+      * @allow (create) Any authenticated user can create educator progress documents.
+      *   - auth.uid: 'user123'
+      * @allow (update) Any authenticated user can update educator progress documents.
+      *   - auth.uid: 'user123'
+      * @deny (create) N/A
+      * @deny (update) N/A
+      * @principle Public read with owner-only writes
+      */
     match /educator_progress/{educatorId} {
-      allow get, list: if true;
-      allow create: if true;
-      allow update: if resource != null;
-      allow delete: if true; // TODO: Consider restricting delete access
+        allow get: if isSignedIn();
+        allow list: if isSignedIn() && (request.auth.uid == educatorId);
+        allow create: if isSignedIn() && (request.auth.uid == educatorId);
+        allow update: if isSignedIn() && (request.auth.uid == educatorId);
+        allow delete: if false; // Deletion not permitted
     }
 
-    /**
-     * @description Manages student-specific analytics data.
-     * @path /users/{userId}/analytics
-     * @allow (create) User with auth UID 'user_abc' can create their analytics: request.auth.uid == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can read their analytics: request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their analytics: request.auth.uid == 'user_abc'
-     * @deny (create) User with auth UID 'user_xyz' cannot create analytics for 'user_abc': request.auth.uid != 'user_abc'
-     * @deny (update) User with ID 'user_xyz' cannot update analytics for 'user_abc': request.auth.uid != 'user_abc'
-     * @principle Enforces user-ownership for student analytics data.
-     */
-    match /users/{userId}/analytics {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
-      allow delete: if isExistingOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Manages educator-specific analytics data.
-     * @path /educator_analytics/{educatorId}
-     * @allow (create) Any user can create educator analytics data.
-     * @allow (get) Any user can read educator analytics data.
-     * @allow (update) Any user can update educator analytics data.
-     * @deny N/A
-     * @principle Allows public read and write access to educator analytics data.
-     */
+     /**
+      * @description Controls access to educator analytics documents.
+      * @path /educator_analytics/{educatorId}
+      * @allow (get) Any authenticated user can read educator analytics data.
+      *   - auth.uid: 'user123'
+      * @allow (create) Any authenticated user can create educator analytics documents.
+      *   - auth.uid: 'user123'
+      * @allow (update) Any authenticated user can update educator analytics documents.
+      *   - auth.uid: 'user123'
+      * @deny (create) N/A
+      * @deny (update) N/A
+      * @principle Public read with owner-only writes
+      */
     match /educator_analytics/{educatorId} {
-      allow get, list: if true;
-      allow create: if true;
-      allow update: if resource != null;
-      allow delete: if true; // TODO: Consider restricting delete access
+        allow get: if isSignedIn();
+        allow list: if isSignedIn() && (request.auth.uid == educatorId);
+        allow create: if isSignedIn() && (request.auth.uid == educatorId);
+        allow update: if isSignedIn() && (request.auth.uid == educatorId);
+        allow delete: if false; // Deletion not permitted
     }
 
     /**
-     * @description Manages regrade logs.
+     * @description Controls access to regrade log documents.
      * @path /regrade_logs/{regradeLogId}
-     * @allow (create) Super Admin can create a regrade log.
-     * @allow (get) Any user can read regrade log details.
-     * @allow (update) Admin can update regrade log details.
-     * @deny (create) Non-admin users cannot create regrade logs.
-     * @deny (update) Non-admin users cannot update regrade logs.
-     * @principle Restricts regrade log management to admins.
+     * @allow (get) Super Admins and Admins can read regrade log data.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @allow (create) Super Admins and Admins can create regrade log documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @allow (update) Super Admins and Admins can update regrade log documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @deny (create) Regular users cannot create regrade log documents.
+     *   - auth.uid: 'user123'
+     * @deny (update) Regular users cannot update regrade log documents.
+     *   - auth.uid: 'user123'
+     * @principle Restricts access to admins.
      */
     match /regrade_logs/{regradeLogId} {
-      allow get, list: if true;
-      allow create: if isAdmin();
-      allow update: if isAdmin() && resource != null;
-      allow delete: if isAdmin() && resource != null;
+      allow get: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow list: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow create: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow update: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow delete: if false;
     }
 
     /**
-     * @description Manages super admin role assignments.
+     * @description Controls access to super admin role documents.
      * @path /roles_super_admin/{userId}
-     * @allow (create) Only Super Admins can assign the super admin role.
-     * @allow (get)  Any user can check if a user has a super admin role.
-     * @allow (update) Only Super Admins can update the super admin role.
-     * @deny (create) Non-admin users cannot assign the super admin role.
-     *  @deny (update) Non-admin users cannot update the super admin role.
-     * @principle Restricts super admin role assignment to existing super admins.
+     * @allow (get) Super Admins and Admins can read super admin role documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @allow (create) Super Admins and Admins can create super admin role documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @allow (update) Super Admins and Admins can update super admin role documents.
+     *   - auth.uid: 'superAdmin123' (if user is a super admin)
+     *   - auth.uid: 'admin456' (if user is an admin)
+     * @deny (create) Regular users cannot create super admin role documents.
+     *   - auth.uid: 'user123'
+     * @deny (update) Regular users cannot update super admin role documents.
+     *   - auth.uid: 'user123'
+     * @principle Restricts access to admins.
      */
     match /roles_super_admin/{userId} {
-      allow get, list: if true;
-      allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin() && resource != null;
-      allow delete: if isSuperAdmin() && resource != null;
+      allow get: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow list: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow create: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow update: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow delete: if false;
     }
 
        /**
-     * @description Manages admin role assignments.
-     * @path /roles_admin/{userId}
-     * @allow (create) Only Super Admins can assign the admin role.
-     * @allow (get)  Any user can check if a user has an admin role.
-     * @allow (update) Only Super Admins can update the admin role.
-     * @deny (create) Non-admin users cannot assign the admin role.
-     * @deny (update) Non-admin users cannot update the admin role.
-     * @principle Restricts admin role assignment to super admins.
-     */
+        * @description Controls access to admin role documents.
+        * @path /roles_admin/{userId}
+        * @allow (get) Super Admins and Admins can read admin role documents.
+        *   - auth.uid: 'superAdmin123' (if user is a super admin)
+        *   - auth.uid: 'admin456' (if user is an admin)
+        * @allow (create) Super Admins and Admins can create admin role documents.
+        *   - auth.uid: 'superAdmin123' (if user is a super admin)
+        *   - auth.uid: 'admin456' (if user is an admin)
+        * @allow (update) Super Admins and Admins can update admin role documents.
+        *   - auth.uid: 'superAdmin123' (if user is a super admin)
+        *   - auth.uid: 'admin456' (if user is an admin)
+        * @deny (create) Regular users cannot create admin role documents.
+        *   - auth.uid: 'user123'
+        * @deny (update) Regular users cannot update admin role documents.
+        *   - auth.uid: 'user123'
+        * @principle Restricts access to admins.
+        */
     match /roles_admin/{userId} {
-      allow get, list: if true;
-      allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin() && resource != null;
-      allow delete: if isSuperAdmin() && resource != null;
+      allow get: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow list: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow create: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow update: if isSignedIn() && (isSuperAdmin() || isAdmin());
+      allow delete: if false;
     }
   }
 }
