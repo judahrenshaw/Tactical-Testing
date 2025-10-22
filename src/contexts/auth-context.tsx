@@ -56,17 +56,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (firebaseUser) {
-      // In a real app, you'd fetch the user's role and profile from Firestore
-      // For now, we'll assign a role based on the mock email.
       const emailName = firebaseUser.email?.split('@')[0] || '';
-      const role: UserRole = emailName === 'SuperAdmin' ? 'Super Admin' : (emailName as UserRole) || 'Student';
+      let role: UserRole = 'Student'; // Default role
 
-      const profile = MOCK_USER_PROFILES[role];
+      // This logic maps the email prefix back to a valid UserRole
+      const roleKeys = Object.keys(MOCK_USER_PROFILES) as UserRole[];
+      const foundRole = roleKeys.find(r => r.replace(/\s/g, '').toLowerCase() === emailName.toLowerCase());
+      
+      if (foundRole) {
+        role = foundRole;
+      }
+      
+      const profile = MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student'];
+
       setAppUser({
         ...profile,
         id: firebaseUser.uid,
         email: firebaseUser.email!,
-        name: profile.name,
       });
     } else {
       setAppUser(null);
