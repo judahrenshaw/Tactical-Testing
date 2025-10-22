@@ -8,7 +8,7 @@ import {
   GoogleAuthProvider,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { setDoc, doc, getDoc, Firestore, writeBatch, deleteDoc } from 'firebase/firestore';
+import { setDoc, doc, getDoc, Firestore, writeBatch } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 // This User type can be simplified or adjusted as we integrate real user profiles from Firestore
@@ -53,6 +53,11 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     // Check for a pre-registered user profile keyed by email
     const preRegisteredRef = doc(firestore, 'users', firebaseUser.email!);
     const preRegisteredDoc = await getDoc(preRegisteredRef);
+
+    // Special override for the first Super Admin
+    if (firebaseUser.email === 'judahrenshawou@gmail.com') {
+      roleOverride = 'Super Admin';
+    }
 
     if (userDoc.exists()) {
         // User document already exists, just use it.
@@ -189,7 +194,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         description: error.message || "An unknown error occurred.",
       });
     } finally {
-        // This was missing, causing a freeze
         setIsProcessingLogin(false);
     }
   };
