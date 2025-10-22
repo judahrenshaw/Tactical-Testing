@@ -8,7 +8,6 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
-import AnswerGrid from './answer-sheet';
 
 interface TestInProgressProps {
   test: Test;
@@ -145,7 +144,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
   const currentAnswer = answers[currentQuestion - 1];
   
   return (
-    <div className="flex flex-col items-center min-h-screen bg-background py-8">
+    <div className="flex flex-col items-center min-h-screen bg-muted/40 py-8">
        <div className="w-full max-w-md p-8 space-y-8">
             <header className="text-center">
                 <h1 className="text-xl font-bold font-headline">{test.title}</h1>
@@ -169,6 +168,7 @@ export default function TestInProgress({ test, sectionName, onFinishTest, isInst
 
             {currentAnswer && section && (
                  <QuestionControls 
+                    key={currentQuestion} // This is crucial to reset the component
                     questionNumber={currentQuestion}
                     section={section}
                     answer={currentAnswer}
