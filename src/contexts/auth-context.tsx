@@ -100,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           setAppUser(newUser);
         }
-        setIsLoggingইন(false);
+        setIsLoggingIn(false);
       } else {
         setAppUser(null);
       }
