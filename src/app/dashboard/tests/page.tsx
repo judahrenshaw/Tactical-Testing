@@ -77,34 +77,42 @@ function ImportTestDialog({
   const parseCSV = (csvText: string): { tests: (Omit<Test, 'id'> & { id?: string })[], skippedRows: number, reason: string } => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
-
-    const headers = lines[0].toLowerCase().split(',').map(h => h.trim().replace(/"/g, ''));
     
-    const headerMap = {
-      bookId: headers.indexOf('book_id'),
-      testNumber: headers.indexOf('test_number'),
-      version: headers.indexOf('version'),
-      section: headers.indexOf('section'),
-      timeInMinutes: headers.indexOf('time_in_minutes') > -1 ? headers.indexOf('time_in_minutes') : headers.indexOf('section_time'),
-      correctAnswer: headers.indexOf('correct_answer'),
+    // Create a mapping from various possible header names to a canonical name
+    const headerSynonyms: Record<string, keyof Test & keyof TestSection | 'correctAnswer'> = {
+        'bookid': 'bookId',
+        'book_id': 'bookId',
+        'testnumber': 'testNumber',
+        'test_number': 'testNumber',
+        'version': 'version',
+        'section': 'name',
+        'timeinminutes': 'timeInMinutes',
+        'sectiontime': 'timeInMinutes',
+        'section_time': 'timeInMinutes',
+        'correctanswer': 'correctAnswer',
+        'correct_answer': 'correctAnswer'
     };
 
-    const requiredHeaders = ['book_id', 'test_number', 'section', 'correct_answer'];
+    const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+    const headerMap: Record<string, number> = {};
     
-    const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
-    
-    if (missingHeaders.length > 0) {
-        const reason = `CSV is missing required headers: ${missingHeaders.join(', ')}.`;
-        toast({ variant: 'destructive', title: 'Import Failed', description: reason });
-        return { tests: [], skippedRows: lines.length -1, reason };
-    }
-    
-    if (headerMap.timeInMinutes === -1) {
-      const reason = 'CSV must contain either a `time_in_minutes` or `section_time` header.';
-      toast({ variant: 'destructive', title: 'Import Failed', description: reason });
-      return { tests: [], skippedRows: lines.length -1, reason };
-    }
+    originalHeaders.forEach((header, index) => {
+        const normalizedHeader = header.toLowerCase().replace(/ /g, '_');
+        const canonicalName = headerSynonyms[normalizedHeader];
+        if (canonicalName) {
+            headerMap[canonicalName] = index;
+        }
+    });
 
+    const requiredCanonicalHeaders = ['bookId', 'testNumber', 'name', 'correctAnswer'];
+    const missingHeaders = requiredCanonicalHeaders.filter(h => headerMap[h] === undefined);
+
+    if (missingHeaders.length > 0) {
+        const reason = `CSV is missing required headers. Could not find a column for: ${missingHeaders.join(', ')}.`;
+        toast({ variant: 'destructive', title: 'Import Failed', description: reason });
+        return { tests: [], skippedRows: lines.length - 1, reason };
+    }
+    
     const testsMap = new Map<string, (Omit<Test, 'id'> & { id?: string })>();
     let skippedRowCount = 0;
     let skipReason = '';
@@ -120,13 +128,13 @@ function ImportTestDialog({
 
         const bookId = data[headerMap.bookId];
         const testNumberStr = data[headerMap.testNumber];
-        const sectionName = data[headerMap.section];
+        const sectionName = data[headerMap.name];
         const correctAnswer = data[headerMap.correctAnswer];
-        const timeInMinutesStr = data[headerMap.timeInMinutes];
+        const timeInMinutesStr = headerMap.timeInMinutes !== undefined ? data[headerMap.timeInMinutes] : undefined;
 
         if (!bookId || !testNumberStr || !sectionName) {
             skippedRowCount++;
-            skipReason = `A required field (book_id, test_number, section) was empty in row ${i + 1}.`;
+            skipReason = `A required field (book_id, test_number, or section) was empty in row ${i + 1}.`;
             continue;
         }
         
@@ -155,7 +163,7 @@ function ImportTestDialog({
                 title: `Imported - ${bookId}`,
                 bookId,
                 testNumber,
-                version: data[headerMap.version] || '0.0.1',
+                version: (headerMap.version !== undefined && data[headerMap.version]) || '0.0.1',
                 importedBy: '', // Will be set later
                 importedAt: '', // Will be set later
                 sections: [],
@@ -167,29 +175,34 @@ function ImportTestDialog({
         // 2. Find or create the section within the test.
         let currentSection = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
         if (!currentSection) {
+            const existingSection = existingTest?.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
             currentSection = {
                 id: sectionName, // Using name as ID for simplicity
                 name: sectionName,
-                questionCount: 0,
-                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : 0,
-                answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
-                answers: [],
+                questionCount: existingSection?.questionCount || 0,
+                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : (existingSection?.timeInMinutes || 0),
+                answerChoices: existingSection?.answerChoices || ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+                answers: existingSection?.answers || [],
             };
             currentTest.sections.push(currentSection);
         }
 
-        // Update section time if a new valid time is found
+        // Update section time if a new valid time is found and current time is 0
         if (timeInMinutes > 0 && currentSection.timeInMinutes === 0) {
             currentSection.timeInMinutes = timeInMinutes;
         }
 
         // 3. If there's a correct answer in this row, add it.
         if (correctAnswer) {
-            currentSection.answers.push(correctAnswer);
+            // To prevent duplicates on re-upload, we only add if it's not already there.
+            // This is a simple check; a more complex app might need to clear answers first.
+            if (!currentSection.answers.includes(correctAnswer)) {
+                currentSection.answers.push(correctAnswer);
+            }
         }
     }
     
-    // Final pass to set question counts
+    // Final pass to set question counts based on the answers collected
     for (const test of testsMap.values()) {
         for(const section of test.sections) {
             section.questionCount = section.answers.length;
