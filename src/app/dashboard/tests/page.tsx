@@ -86,11 +86,10 @@ function ImportTestDialog({
       version: headers.indexOf('version'),
       section: headers.indexOf('section'),
       timeInMinutes: headers.indexOf('time_in_minutes') > -1 ? headers.indexOf('time_in_minutes') : headers.indexOf('section_time'),
-      rowType: headers.indexOf('row_type'),
       correctAnswer: headers.indexOf('correct_answer'),
     };
 
-    const requiredHeaders = ['book_id', 'test_number', 'section'];
+    const requiredHeaders = ['book_id', 'test_number', 'section', 'correct_answer'];
     
     const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
     
