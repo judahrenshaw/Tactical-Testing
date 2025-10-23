@@ -5,7 +5,7 @@ const path = require('path');
 
 // --- CONFIGURATION ---
 // TODO: Replace with the actual UID of the user you want to make an admin.
-const uid = 'REPLACE_WITH_USER_ID'; 
+const uid = 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'; 
 
 // TODO: Replace with the role you want to assign.
 const roleToSet = 'Super Admin'; // Can be 'Super Admin', 'Admin', 'Educator', etc.
