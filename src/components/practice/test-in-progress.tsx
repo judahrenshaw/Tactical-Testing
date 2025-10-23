@@ -28,16 +28,19 @@ interface TestInProgressProps {
 export default function TestInProgress({ test, section, onFinishTest, isInstaGrade, isMockExam = false, examSections = [] }: TestInProgressProps) {
   const { user } = useAuth();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  const sectionsToTake = useMemo(() => isMockExam ? examSections : [section], [isMockExam, examSections, section]);
-
+  
   const answerKey = useMemo(() => {
-    return sectionsToTake.flatMap(sec => sec.answers || []);
-  }, [sectionsToTake]);
+    // For mock exams, combine answer keys. For practice, use the single section's.
+    if (isMockExam && examSections.length > 0) {
+      return examSections.flatMap(sec => sec.answers || []);
+    }
+    return section.answers || [];
+  }, [section, isMockExam, examSections]);
 
   const initialAnswers = useMemo(() => {
+    const sections = isMockExam && examSections.length > 0 ? examSections : [section];
     let qNum = 1;
-    return sectionsToTake.flatMap(sec => 
+    return sections.flatMap(sec => 
         Array.from({ length: sec.questionCount }, () => ({
             questionNumber: qNum++,
             crossedOutAnswers: [],
@@ -47,7 +50,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             isFinal: false,
         }))
     );
-  }, [sectionsToTake]);
+  }, [section, isMockExam, examSections]);
 
 
   const [answers, setAnswers] = useState<AnswerAttempt[]>(initialAnswers);
@@ -60,8 +63,11 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const [isReviewPhase, setIsReviewPhase] = useState(false);
 
   const totalQuestions = useMemo(() => {
-    return sectionsToTake.reduce((sum, sec) => sum + sec.questionCount, 0);
-  }, [sectionsToTake]);
+    if (isMockExam && examSections.length > 0) {
+        return examSections.reduce((sum, sec) => sum + sec.questionCount, 0);
+    }
+    return section.questionCount;
+  }, [section, isMockExam, examSections]);
   
   const questionList = useMemo(() => {
     if (isReviewPhase) {
@@ -74,8 +80,11 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const currentQuestion = useMemo(() => questionList[currentQuestionIndex], [questionList, currentQuestionIndex]);
 
   const currentSectionInfo = useMemo(() => {
+    if (!isMockExam) {
+      return { section, questionNumberInSection: currentQuestion };
+    }
     let questionTally = 0;
-    for (const sec of sectionsToTake) {
+    for (const sec of examSections) {
       if (currentQuestion <= questionTally + sec.questionCount) {
         return {
           section: sec,
@@ -85,8 +94,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       questionTally += sec.questionCount;
     }
     // Fallback, should not be reached
-    return { section: sectionsToTake[0], questionNumberInSection: currentQuestion };
-  }, [currentQuestion, sectionsToTake]);
+    return { section: examSections[0], questionNumberInSection: currentQuestion };
+  }, [currentQuestion, section, isMockExam, examSections]);
 
   useEffect(() => {
     // This effect now only handles the cleanup of the timer.
@@ -178,10 +187,11 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     } else {
         answers.forEach(a => a.isFinal = true); // Lock all answers on final submission
         
+        const sectionsToSummarize = isMockExam ? examSections : [section];
         const summaries: Omit<TestSummaryData, 'id' | 'completedAt'>[] = [];
         let questionOffset = 0;
 
-        for(const sec of sectionsToTake) {
+        for(const sec of sectionsToSummarize) {
             const sectionAnswers = answers.slice(questionOffset, questionOffset + sec.questionCount);
             const sectionAnswerKey = answerKey.slice(questionOffset, questionOffset + sec.questionCount);
 
@@ -208,7 +218,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, sectionsToTake, answerKey, test, isMockExam]);
+  }, [recordTime, answers, isReviewPhase, section, examSections, isMockExam, answerKey, test]);
   
   const handleAutoAdvance = useCallback(() => {
     // Only auto-advance in insta-grade mode and if not on the last question
