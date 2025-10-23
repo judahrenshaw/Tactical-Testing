@@ -8,6 +8,7 @@ import {
   GoogleAuthProvider,
   User as FirebaseUser,
   signInAnonymously,
+  signInWithRedirect,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -189,12 +190,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
     setIsProcessingLogin(true);
     try {
-      const { signIn, getRedirectResult, GoogleAuthProvider } = await import('firebase/auth');
-      
       const provider = new GoogleAuthProvider();
-      // The key change: use signInWithRedirect instead of signInWithPopup
-      await auth.signInWithRedirect(provider);
-      // After the redirect, the result is handled by the useEffect that listens to onAuthStateChanged.
+      // Correct usage: signInWithRedirect(auth, provider)
+      await signInWithRedirect(auth, provider);
+      // The redirect will navigate the user away. The result is handled by the useEffect
+      // that listens to onAuthStateChanged when the user returns to the app.
       
     } catch (error: any) {
         console.error("Google Sign-in Error:", error);
