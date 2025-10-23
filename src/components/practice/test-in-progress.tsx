@@ -196,7 +196,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
     const flaggedQuestions = [...ditQuestions, ...dashQuestions];
     
-    if (flaggedQuestions.length > 0 && !isReviewPhase) {
+    if (flaggedQuestions.length > 0 && !isReviewPhase && !isMockExam) {
         setIsReviewPhase(true);
         // Set review order: DITs first, then DASHes
         const sortedReview = [
@@ -237,15 +237,19 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, sectionsToTake, answerKey, test]);
+  }, [recordTime, answers, isReviewPhase, sectionsToTake, answerKey, test, isMockExam]);
   
   const handleAutoAdvance = useCallback(() => {
-    if (isInstaGrade && currentQuestionIndex < questionList.length - 1) {
+    // Only auto-advance in insta-grade mode and if not on the last question
+    if (isInstaGrade && !isLastQuestion) {
+      if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+      }
       advanceTimerRef.current = setTimeout(() => {
         handleNext();
-      }, 1000);
+      }, 1000); // 1-second delay
     }
-  }, [isInstaGrade, currentQuestionIndex, handleNext, questionList.length]);
+  }, [isInstaGrade, isLastQuestion, handleNext]);
   
   const currentAnswer = answers[currentQuestion - 1];
 
@@ -254,8 +258,10 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       if (event.key === 'Enter') {
         event.preventDefault();
         
-        // Prevent navigation if in mock exam mode and no answer is selected
-        if (isMockExam && !currentAnswer?.selectedAnswer) {
+        const isCorrectInInstaGrade = isInstaGrade && currentAnswer?.selectedAnswer === answerKey[currentQuestion - 1];
+
+        // In insta-grade, "Enter" should not advance on incorrect answers.
+        if(isInstaGrade && !isCorrectInInstaGrade && currentAnswer?.selectedAnswer){
             return;
         }
 
@@ -270,9 +276,9 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleNext, handleFinish, isLastQuestion, isMockExam, currentAnswer]);
+  }, [handleNext, handleFinish, isLastQuestion, isInstaGrade, currentAnswer, answerKey, currentQuestion]);
 
-  if (!currentQuestion) {
+  if (!currentQuestion || !currentAnswer) {
     return <div>Loading test...</div>;
   }
   
@@ -284,13 +290,13 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   
   const finishButtonText = () => {
     const flaggedCount = answers.filter(a => (a.isDit || a.isDash) && !a.isFinal).length;
-    if (isLastQuestion && flaggedCount > 0 && !isReviewPhase) {
+    if (isLastQuestion && flaggedCount > 0 && !isReviewPhase && !isMockExam) {
         return `Review ${flaggedCount} Flagged`;
     }
     return isMockExam ? 'Submit Full Exam' : 'Finish Section';
   }
   
-  const canGoNext = !isMockExam || !!currentAnswer?.selectedAnswer;
+  const canGoNext = isInstaGrade || !isMockExam || !!currentAnswer?.selectedAnswer;
 
   return (
     <div className="flex flex-col items-center min-h-screen bg-muted/40 py-8">

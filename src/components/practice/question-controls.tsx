@@ -27,42 +27,47 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onAdvance, isReviewing }: QuestionControlsProps) {
   const isInstaGrade = !!correctAnswer;
   
-  const isAnswered = answer.isFinal;
-  
-  const feedback = isAnswered && isInstaGrade
+  // In Insta-Grade, an answer is considered "final" for feedback purposes, but not locked.
+  const isAnsweredForFeedback = isInstaGrade && answer.selectedAnswer;
+
+  const feedback = isAnsweredForFeedback
     ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
     : null;
 
   const handleAnswerSelect = (choice: string) => {
-    if (isAnswered && isInstaGrade) return;
+    // Don't allow changing answer if feedback is already 'correct'
+    if (feedback === 'correct') return;
 
     if (isInstaGrade) {
         const isDitOrDash = answer.isDit || answer.isDash;
 
+        // If it's a DIT/DASH question, just select the answer first without making it final.
         if (isDitOrDash && !isReviewing) {
             onAnswerChange(questionNumber, { selectedAnswer: choice });
-            return;
+            return; // Wait for user to hit Enter/Next to confirm.
         }
     
         const isCorrect = choice === correctAnswer;
         
+        // In insta-grade, we mark the answer as "final" to trigger feedback.
         onAnswerChange(questionNumber, { 
             selectedAnswer: choice, 
             isFinal: true 
         });
         
+        // Auto-advance only if correct.
         if (isCorrect) {
           onAdvance();
         }
     } else {
-        // Mock exam mode - just select the answer
+        // Mock exam mode - just select the answer, don't mark as final.
         onAnswerChange(questionNumber, { selectedAnswer: choice });
     }
   };
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (isAnswered && isInstaGrade) return;
+    if (feedback === 'correct') return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -71,12 +76,12 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (isAnswered && isInstaGrade) return;
+    if (feedback === 'correct') return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (isAnswered && isInstaGrade) return;
+    if (feedback === 'correct') return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
   };
   
@@ -92,6 +97,15 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     return 'outline';
   }
 
+  const isButtonDisabled = (choice: string) => {
+    // In Insta-Grade, only disable if the user was correct.
+    if (isInstaGrade) {
+        return feedback === 'correct';
+    }
+    // In Mock-Exam, buttons are never disabled.
+    return false;
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-center gap-2">
@@ -101,7 +115,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDit}
             aria-pressed={answer.isDit}
             className="w-24"
-            disabled={isAnswered && isInstaGrade}
+            disabled={feedback === 'correct'}
         >
             <Circle className={cn("h-5 w-5 mr-2", answer.isDit ? "fill-current" : "")} />
             DIT
@@ -112,7 +126,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDash}
             aria-pressed={answer.isDash}
             className="w-24"
-            disabled={isAnswered && isInstaGrade}
+            disabled={feedback === 'correct'}
         >
             <Minus className="h-5 w-5 mr-2" />
             DASH
@@ -125,12 +139,11 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             variant={getButtonVariant(choice) as any}
             className={cn(
               'h-16 text-xl relative',
-              !(isAnswered && isInstaGrade) && 'hover:bg-neutral-200 dark:hover:bg-neutral-700',
               answer.crossedOutAnswers.includes(choice) && 'text-muted-foreground'
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isAnswered && isInstaGrade}
+            disabled={isButtonDisabled(choice)}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
@@ -145,7 +158,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
           <span className="text-green-600">Correct! Moving to next question...</span>
         )}
         {feedback === 'incorrect' && (
-           <span className="text-destructive">Incorrect</span>
+           <span className="text-destructive">Incorrect. Try again or click Next.</span>
         )}
        </div>
     </div>
