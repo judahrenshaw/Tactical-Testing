@@ -78,7 +78,7 @@ function ImportTestDialog({
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
 
-    const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+    const headers = lines[0].toLowerCase().split(',').map(h => h.trim().replace(/"/g, ''));
     
     const headerMap = {
       bookId: headers.indexOf('book_id'),
@@ -90,7 +90,11 @@ function ImportTestDialog({
       correctAnswer: headers.indexOf('correct_answer'),
     };
 
-    const requiredHeaders = ['book_id', 'test_number', 'section', 'correct_answer'];
+    const requiredHeaders = ['book_id', 'test_number', 'section'];
+    if (headers.indexOf('correct_answer') === -1) {
+        // Only require correct_answer if it's missing entirely. It might be an info-only row.
+    }
+    
     const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
     
     if (missingHeaders.length > 0) {
@@ -105,103 +109,95 @@ function ImportTestDialog({
       return { tests: [], skippedRows: lines.length -1, reason };
     }
 
-
     const testsMap = new Map<string, (Omit<Test, 'id'> & { id?: string })>();
-    const sectionData = new Map<string, { answers: string[], questionCount: number }>();
     let skippedRowCount = 0;
     let skipReason = '';
 
-     for (let i = 1; i < lines.length; i++) {
+    for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
-        if (!line) continue;
-        const data = line.split(',').map(d => d.trim());
-        const rowType = headerMap.rowType > -1 ? data[headerMap.rowType] : 'ANSWER'; 
-
-        if(rowType.toUpperCase() !== 'ANSWER') continue;
+        if (!line) {
+            skippedRowCount++;
+            skipReason = 'Empty line found.';
+            continue;
+        };
+        const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
 
         const bookId = data[headerMap.bookId];
         const testNumberStr = data[headerMap.testNumber];
         const sectionName = data[headerMap.section];
         const correctAnswer = data[headerMap.correctAnswer];
+        const timeInMinutesStr = data[headerMap.timeInMinutes];
 
-        if(!bookId || !testNumberStr || !sectionName || !correctAnswer) continue;
-
-        const sectionKey = `${bookId}_${testNumberStr}_${sectionName}`;
-        if (!sectionData.has(sectionKey)) {
-          sectionData.set(sectionKey, { answers: [], questionCount: 0 });
+        if (!bookId || !testNumberStr || !sectionName) {
+            skippedRowCount++;
+            skipReason = `A required field (book_id, test_number, section) was empty in row ${i + 1}.`;
+            continue;
         }
-        const currentSection = sectionData.get(sectionKey)!;
-        currentSection.answers.push(correctAnswer);
-        currentSection.questionCount++;
-    }
-
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line) {
-        skippedRowCount++;
-        skipReason = 'Empty line found.';
-        continue;
-      };
-      const data = line.split(',').map(d => d.trim());
-
-      const bookId = data[headerMap.bookId];
-      const testNumberStr = data[headerMap.testNumber];
-      const sectionName = data[headerMap.section];
-      const timeInMinutesStr = data[headerMap.timeInMinutes];
-
-      if (!bookId || !testNumberStr || !sectionName || !timeInMinutesStr) {
-        skippedRowCount++;
-        skipReason = 'A required field (book_id, test_number, section, or time) was empty.';
-        continue;
-      }
-
-      const testNumber = parseInt(testNumberStr, 10);
-      const timeInMinutes = parseInt(timeInMinutesStr, 10);
-      const version = data[headerMap.version] || '0.0.1';
-
-      if(isNaN(testNumber) || isNaN(timeInMinutes)) {
-        skippedRowCount++;
-        skipReason = `Invalid number format for test_number or time field in row ${i + 1}.`;
-        continue;
-      }
-      
-      const testMapKey = `${bookId}_${testNumber}`;
-      const sectionMapKey = `${bookId}_${testNumber}_${sectionName}`;
-      
-      const existingTest = existingTests.find(t => t.bookId === bookId && t.testNumber === testNumber);
-
-      if (!testsMap.has(testMapKey)) {
-        const baseTest = existingTest 
-        ? { ...existingTest } // Important: create a copy
-        : {
-            title: `Imported - ${bookId}`,
-            bookId,
-            testNumber,
-            version,
-            importedBy: '', // This will be set in the main component
-            importedAt: '', // This will be set in the main component
-            sections: [],
-          };
-          testsMap.set(testMapKey, baseTest);
-      }
-      
-      const currentTest = testsMap.get(testMapKey)!;
-
-      if (!currentTest.sections.some(s => s.id === sectionName)) {
-        const secData = sectionData.get(sectionMapKey);
         
-        if (secData && secData.questionCount > 0) {
-            const newSection: TestSection = {
-                id: sectionName,
-                name: sectionName,
-                questionCount: secData.questionCount,
-                timeInMinutes,
-                answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
-                answers: secData.answers,
-            };
-            currentTest.sections.push(newSection);
+        const testNumber = parseInt(testNumberStr, 10);
+        if (isNaN(testNumber)) {
+            skippedRowCount++;
+            skipReason = `Invalid number format for test_number in row ${i + 1}.`;
+            continue;
         }
-      }
+
+        const timeInMinutes = timeInMinutesStr ? parseInt(timeInMinutesStr, 10) : 0;
+         if (isNaN(timeInMinutes) && timeInMinutesStr) {
+            skippedRowCount++;
+            skipReason = `Invalid number format for time field in row ${i + 1}.`;
+            continue;
+        }
+
+        const testMapKey = `${bookId}_${testNumber}`;
+        const existingTest = existingTests.find(t => t.bookId === bookId && t.testNumber === testNumber);
+
+        // 1. Find or create the test.
+        if (!testsMap.has(testMapKey)) {
+            const baseTest = existingTest 
+            ? { ...JSON.parse(JSON.stringify(existingTest)) } // Deep copy to avoid mutation issues
+            : {
+                title: `Imported - ${bookId}`,
+                bookId,
+                testNumber,
+                version: data[headerMap.version] || '0.0.1',
+                importedBy: '', // Will be set later
+                importedAt: '', // Will be set later
+                sections: [],
+              };
+            testsMap.set(testMapKey, baseTest);
+        }
+        const currentTest = testsMap.get(testMapKey)!;
+
+        // 2. Find or create the section within the test.
+        let currentSection = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
+        if (!currentSection) {
+            currentSection = {
+                id: sectionName, // Using name as ID for simplicity
+                name: sectionName,
+                questionCount: 0,
+                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : 0,
+                answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+                answers: [],
+            };
+            currentTest.sections.push(currentSection);
+        }
+
+        // Update section time if a new valid time is found
+        if (timeInMinutes > 0 && currentSection.timeInMinutes === 0) {
+            currentSection.timeInMinutes = timeInMinutes;
+        }
+
+        // 3. If there's a correct answer in this row, add it.
+        if (correctAnswer) {
+            currentSection.answers.push(correctAnswer);
+        }
+    }
+    
+    // Final pass to set question counts
+    for (const test of testsMap.values()) {
+        for(const section of test.sections) {
+            section.questionCount = section.answers.length;
+        }
     }
 
     return { tests: Array.from(testsMap.values()), skippedRows: skippedRowCount, reason: skipReason };
