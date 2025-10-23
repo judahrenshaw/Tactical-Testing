@@ -232,7 +232,7 @@ function ImportTestDialog({
         'version': 'version',
         'section': 'name',
         'timeinminutes': 'timeInMinutes', 'sectiontime': 'timeInMinutes', 'section_time': 'timeInMinutes',
-        'correctanswer': 'correctAnswer', 'correct_answer': 'correctAnswer', 'answer': 'correctAnswer',
+        'correctanswer': 'correctAnswer', 'correct_answer': 'correctAnswer', 'answer': 'correctAnswer', 'label': 'correctAnswer',
         'scalecharttype': 'scaleChartType', 'scale_chart_type': 'scaleChartType', 'chart_type': 'scaleChartType',
     };
 
