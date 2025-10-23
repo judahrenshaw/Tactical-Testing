@@ -91,9 +91,6 @@ function ImportTestDialog({
     };
 
     const requiredHeaders = ['book_id', 'test_number', 'section'];
-    if (headers.indexOf('correct_answer') === -1) {
-        // Only require correct_answer if it's missing entirely. It might be an info-only row.
-    }
     
     const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
     
