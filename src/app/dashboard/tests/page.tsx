@@ -571,30 +571,25 @@ export default function TestsPage() {
       <PageHeader
         title="Tests & Scales"
         description="Manage test data and scoring scales for the platform."
-        actions={
-          <div className='flex gap-2'>
-            <Button onClick={() => setIsImportTestOpen(true)} disabled={isLoading}>
-              <FileUp className="mr-2 h-4 w-4" /> Import Tests & Keys
-            </Button>
-            <Button variant="secondary" onClick={() => setIsImportScaleChartOpen(true)} disabled={isLoading}>
-              <Scale className="mr-2 h-4 w-4" /> Import Scale Charts
-            </Button>
-          </div>
-        }
       />
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-      <Tabs defaultValue="tests">
-          <TabsList className="grid w-full grid-cols-2">
+      <Tabs defaultValue="tests" className="space-y-4">
+          <TabsList>
             <TabsTrigger value="tests">Imported Tests</TabsTrigger>
             <TabsTrigger value="charts">Scale Charts</TabsTrigger>
           </TabsList>
           <TabsContent value="tests">
             <Card>
-                <CardHeader>
-                    <CardTitle className="font-headline">Imported Tests</CardTitle>
-                    <CardDescription>
-                    A list of all tests available on the platform.
-                    </CardDescription>
+                <CardHeader className="flex flex-row items-start justify-between">
+                    <div>
+                        <CardTitle className="font-headline">Imported Tests</CardTitle>
+                        <CardDescription>
+                        A list of all tests available on the platform.
+                        </CardDescription>
+                    </div>
+                    <Button onClick={() => setIsImportTestOpen(true)} disabled={isLoading}>
+                      <FileUp className="mr-2 h-4 w-4" /> Import Tests & Keys
+                    </Button>
                 </CardHeader>
                 <CardContent>
                     {isLoading ? (
@@ -672,11 +667,16 @@ export default function TestsPage() {
             </TabsContent>
             <TabsContent value="charts">
                 <Card>
-                    <CardHeader>
-                        <CardTitle className="font-headline">Imported Scale Charts</CardTitle>
-                        <CardDescription>
-                        A list of all scoring scales available on the platform.
-                        </CardDescription>
+                    <CardHeader className="flex flex-row items-start justify-between">
+                        <div>
+                            <CardTitle className="font-headline">Imported Scale Charts</CardTitle>
+                            <CardDescription>
+                            A list of all scoring scales available on the platform.
+                            </CardDescription>
+                        </div>
+                        <Button variant="secondary" onClick={() => setIsImportScaleChartOpen(true)} disabled={isLoading}>
+                            <Scale className="mr-2 h-4 w-4" /> Import Scale Charts
+                        </Button>
                     </CardHeader>
                     <CardContent>
                     {isLoading ? (
