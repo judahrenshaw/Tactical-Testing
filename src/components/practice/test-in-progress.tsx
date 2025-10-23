@@ -259,6 +259,16 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     };
   }, [handleNext, handleFinish, isLastQuestion, isInstaGrade, currentAnswer, answerKey, currentQuestion]);
 
+  // ========= DEBUGGING LOG ===========
+  console.log("--- TestInProgress DEBUG ---");
+  console.log("isMockExam:", isMockExam);
+  console.log("Section Prop:", section);
+  console.log("ExamSections Prop:", examSections);
+  console.log("Answer Key:", answerKey);
+  console.log("Current Question:", currentQuestion);
+  console.log("Current Answer Object:", currentAnswer);
+  // ===================================
+
   if (!currentQuestion || !currentAnswer || !answerKey) {
     return <div>Loading test... If this persists, the answer key may be missing for this test.</div>;
   }
