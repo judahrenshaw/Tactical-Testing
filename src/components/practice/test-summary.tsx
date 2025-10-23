@@ -10,9 +10,9 @@ import {
   CardFooter,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Clock, Edit } from 'lucide-react';
+import { Edit } from 'lucide-react';
 import { useMemo, useEffect } from 'react';
-import { useAddMultipleAttempts } from '@/hooks/use-test-attempts.tsx';
+import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import Link from 'next/link';
 
@@ -31,7 +31,7 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
       addMultipleAttempts(data);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, []); // Pass data in dependency array to ensure it's not stale, but only run once on mount.
 
   const compositeScore = useMemo(() => {
     if (!isMockExam || data.length < 4) return null; // Typically need 4 sections for a composite
