@@ -7,7 +7,6 @@ import {
   signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
-  signInAnonymously,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -46,19 +45,13 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<AppUser, 'id' | 'email' | 'avata
  * Fetches a user profile from Firestore or creates a new one if it doesn't exist.
  * This is the single source of truth for user profile creation.
  */
-const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser, roleOverride?: UserRole): Promise<AppUser> => {
+const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
     let userDoc = await getDoc(userDocRef);
 
     // If the user's document already exists, return it.
     if (userDoc.exists()) {
         const existingData = userDoc.data() as AppUser;
-        // If a role override is provided (for demo login), update the role.
-        if (roleOverride && existingData.role !== roleOverride) {
-            const updatedData = { ...existingData, role: roleOverride };
-            await setDoc(userDocRef, updatedData, { merge: true });
-            return updatedData;
-        }
         return existingData;
     }
 
@@ -68,9 +61,8 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
     const preRegisteredDoc = preRegisteredRef ? await getDoc(preRegisteredRef) : null;
     
     let finalUserData: AppUser;
-
-    // Determine the role: use override first (for demo), then pre-registered role, fallback to 'Student'.
-    const role = roleOverride || (preRegisteredDoc?.data()?.role as UserRole) || 'Student';
+    
+    const role = (preRegisteredDoc?.data()?.role as UserRole) || 'Student';
 
     if (preRegisteredDoc?.exists()) {
         // This is a pre-registered user signing in for the first time.
@@ -94,7 +86,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
         await deleteDoc(preRegisteredRef!);
 
     } else {
-        // This is a brand new user (or an anonymous/demo user).
+        // This is a brand new user.
         const profile = MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student'];
         finalUserData = {
             id: firebaseUser.uid,
@@ -148,8 +140,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setIsProcessingLogin(false);
         }
       } else {
-        // No firebase user, so no app user.
-        setAppUser(null);
+        // No firebase user, so no app user, unless we're in a demo mode.
+        // We check if the current app user is a demo user. If so, preserve it.
+        const isDemoUser = appUser?.id.startsWith('demo-');
+        if (!isDemoUser) {
+            setAppUser(null);
+        }
       }
     };
 
@@ -157,31 +153,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, appUser]);
   
   const login = async (role: UserRole) => {
-    if (!auth || !firestore) {
-        toast({
-          variant: 'destructive',
-          title: 'Service Not Ready',
-          description: 'The authentication service is not available yet. Please wait a moment and try again.'
-        });
-        return;
-    }
     setIsProcessingLogin(true);
-    try {
-        const { user: anonUser } = await signInAnonymously(auth);
-        // The useEffect will now handle the getOrCreateUser logic when the new anonUser is detected.
-        // We pass the role override directly to the getOrCreateUser function.
-        const userProfile = await getOrCreateUser(firestore, anonUser, role);
-        setAppUser(userProfile);
-    } catch (error: any) {
-        console.error("Anonymous Sign-in Error:", error);
-        toast({
-            variant: "destructive",
-            title: "Demo Sign-in Failed",
-            description: error.message || "Missing or insufficient permissions.",
-        });
-    } finally {
-        setIsProcessingLogin(false);
-    }
+    // Create a mock user object for demo purposes without signing in
+    const mockProfile = MOCK_USER_PROFILES[role];
+    const demoUser: AppUser = {
+        id: `demo-${role.toLowerCase().replace(' ','-')}`,
+        name: mockProfile.name,
+        email: `${role.toLowerCase().replace(' ','-')}@example.com`,
+        avatar: `https://picsum.photos/seed/${role}/100/100`,
+        status: 'active',
+        ...mockProfile
+    } as AppUser;
+    
+    setAppUser(demoUser);
+    setIsProcessingLogin(false);
   };
 
   const signInWithGoogle = async () => {
