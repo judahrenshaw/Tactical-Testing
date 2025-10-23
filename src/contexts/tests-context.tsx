@@ -1,16 +1,23 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode } from 'react';
-import type { Test, User } from '@/app/lib/types';
+import type { Test, User, ScaleMapping } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
-import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch, deleteDoc, getDocs, query, where } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+
+type ScaleChartImportData = {
+    testNumber: number;
+    sectionName: string;
+    scale: ScaleMapping[];
+}
 
 interface TestsContextType {
     tests: Test[];
     isLoading: boolean;
     error: Error | null;
     addOrUpdateTests: (testsToProcess: (Omit<Test, 'id'> & { id?: string })[], user: User) => void;
+    addOrUpdateScaleCharts: (charts: ScaleChartImportData[]) => void;
     deleteTest: (testId: string) => void;
 }
 
@@ -42,7 +49,6 @@ export function TestsProvider({ children }: { children: ReactNode }) {
       const batch = writeBatch(firestore);
   
       testsToProcess.forEach((test) => {
-        // If the test object already has an ID, use it. Otherwise, generate one.
         const testId = test.id || `test_${test.bookId}_${test.testNumber}`;
         const testWithIdAndMetadata: Test = {
           ...test,
@@ -51,7 +57,6 @@ export function TestsProvider({ children }: { children: ReactNode }) {
           importedAt: new Date().toISOString(),
         };
         const testRef = doc(firestore, 'tests', testId);
-        // Use merge: true to update existing tests or create new ones.
         batch.set(testRef, testWithIdAndMetadata, { merge: true });
       });
   
@@ -63,6 +68,45 @@ export function TestsProvider({ children }: { children: ReactNode }) {
           });
           errorEmitter.emit('permission-error', contextualError);
       });
+    };
+
+    const addOrUpdateScaleCharts = async (charts: ScaleChartImportData[]) => {
+        if (!firestore) return;
+
+        const batch = writeBatch(firestore);
+
+        for (const chartData of charts) {
+            const testsQuery = query(
+                collection(firestore, 'tests'),
+                where('testNumber', '==', chartData.testNumber)
+            );
+
+            try {
+                const querySnapshot = await getDocs(testsQuery);
+                querySnapshot.forEach(testDoc => {
+                    const test = testDoc.data() as Test;
+                    const updatedSections = test.sections.map(section => {
+                        if (section.name.toLowerCase() === chartData.sectionName.toLowerCase()) {
+                            return { ...section, scaleChart: chartData.scale };
+                        }
+                        return section;
+                    });
+
+                    batch.update(testDoc.ref, { sections: updatedSections });
+                });
+            } catch (e) {
+                console.error("Error fetching tests to update scale charts", e);
+            }
+        }
+
+        batch.commit().catch(e => {
+            const contextualError = new FirestorePermissionError({
+                path: 'batch operation on /tests (for scale charts)',
+                operation: 'update',
+                requestResourceData: { charts: charts.map(c => c.testNumber) }
+            });
+            errorEmitter.emit('permission-error', contextualError);
+        });
     };
   
     const deleteTest = async (testId: string) => {
@@ -87,8 +131,9 @@ export function TestsProvider({ children }: { children: ReactNode }) {
         isLoading: isAuthLoading || isTestsLoading,
         error,
         addOrUpdateTests,
+        addOrUpdateScaleCharts,
         deleteTest
-    }), [tests, isAuthLoading, isTestsLoading, error]);
+    }), [tests, isAuthLoading, isTestsLoading, error, addOrUpdateScaleCharts]);
   
     return (
         <TestsContext.Provider value={contextValue}>

@@ -29,13 +29,19 @@ export interface Admin extends BaseUser {
 
 export type User = Student | Educator | Admin;
 
+export interface ScaleMapping {
+  raw: number;
+  scaled: number;
+}
+
 export interface TestSection {
   id: string; // e.g., 'English', 'Math'
   name: string;
   questionCount: number;
   timeInMinutes: number;
   answerChoices: string[];
-  answers: string[]; // <-- ADDED: To store the actual answer key
+  answers: string[]; 
+  scaleChart?: ScaleMapping[];
 }
 
 export interface Test {

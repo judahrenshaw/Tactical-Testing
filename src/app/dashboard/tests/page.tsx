@@ -35,8 +35,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { FileUp, MoreHorizontal, Upload } from 'lucide-react';
-import type { Test, TestSection, User } from '@/app/lib/types';
+import { FileUp, MoreHorizontal, Upload, Scale } from 'lucide-react';
+import type { Test, TestSection, User, ScaleMapping } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -51,6 +51,133 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useTests } from '@/hooks/use-tests';
 import { Skeleton } from '@/components/ui/skeleton';
+
+type ScaleChartImportData = {
+    testNumber: number;
+    sectionName: string;
+    scale: ScaleMapping[];
+}
+
+function ImportScaleChartDialog({
+    open,
+    onOpenChange,
+    onImport,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onImport: (charts: ScaleChartImportData[]) => void;
+  }) {
+    const { toast } = useToast();
+    const [file, setFile] = useState<File | null>(null);
+    const [isParsing, setIsParsing] = useState(false);
+  
+    const parseScaleChartCSV = (csvText: string): { charts: ScaleChartImportData[], reason: string } => {
+        const lines = csvText.trim().split(/\r\n|\n/);
+        if (lines.length < 2) return { charts: [], reason: "File is empty or contains only a header." };
+
+        const headerSynonyms: Record<string, 'testNumber' | 'sectionName' | 'rawScore' | 'scaledScore'> = {
+            'testnumber': 'testNumber', 'test_number': 'testNumber',
+            'section': 'sectionName', 'section_name': 'sectionName',
+            'raw': 'rawScore', 'raw_score': 'rawScore',
+            'scaled': 'scaledScore', 'scaled_score': 'scaledScore',
+        };
+
+        const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+        const headerMap: Record<string, number> = {};
+        originalHeaders.forEach((header, index) => {
+            const normalizedHeader = header.toLowerCase().replace(/ /g, '_');
+            const canonicalName = headerSynonyms[normalizedHeader];
+            if (canonicalName) {
+                headerMap[canonicalName] = index;
+            }
+        });
+        
+        const requiredHeaders = ['testNumber', 'sectionName', 'rawScore', 'scaledScore'];
+        const missingHeaders = requiredHeaders.filter(h => headerMap[h] === undefined);
+        if (missingHeaders.length > 0) {
+            return { charts: [], reason: `CSV is missing required headers for scale charts: ${missingHeaders.join(', ')}.` };
+        }
+
+        const chartsMap = new Map<string, ScaleChartImportData>();
+
+        for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+            const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
+
+            const testNumber = parseInt(data[headerMap.testNumber], 10);
+            const sectionName = data[headerMap.sectionName];
+            const rawScore = parseInt(data[headerMap.rawScore], 10);
+            const scaledScore = parseInt(data[headerMap.scaledScore], 10);
+
+            if (isNaN(testNumber) || !sectionName || isNaN(rawScore) || isNaN(scaledScore)) {
+                continue; // Skip rows with invalid data
+            }
+
+            const mapKey = `${testNumber}_${sectionName}`;
+            if (!chartsMap.has(mapKey)) {
+                chartsMap.set(mapKey, {
+                    testNumber,
+                    sectionName,
+                    scale: [],
+                });
+            }
+            chartsMap.get(mapKey)!.scale.push({ raw: rawScore, scaled: scaledScore });
+        }
+        return { charts: Array.from(chartsMap.values()), reason: '' };
+    };
+
+    const handleImport = () => {
+        if (!file) return;
+        setIsParsing(true);
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const text = e.target?.result as string;
+                const { charts, reason } = parseScaleChartCSV(text);
+                if (charts.length > 0) {
+                    onImport(charts);
+                    toast({ title: 'Import Successful', description: `${charts.length} scale charts processed.` });
+                    onOpenChange(false);
+                    setFile(null);
+                } else {
+                    toast({ variant: 'destructive', title: 'Import Failed', description: reason || 'No valid scale chart data found.' });
+                }
+            } catch (error) {
+                toast({ variant: 'destructive', title: 'Import Failed', description: 'Could not parse the scale chart CSV.' });
+            } finally {
+                setIsParsing(false);
+            }
+        };
+        reader.readAsText(file);
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Import Scale Charts</DialogTitle>
+                    <DialogDescription>
+                        Upload a CSV with `test_number`, `section`, `raw_score`, and `scaled_score` columns.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                        <Label htmlFor="scale-chart-file">Scale Chart CSV File</Label>
+                        <Input id="scale-chart-file" type="file" accept=".csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+                    <Button onClick={handleImport} disabled={!file || isParsing}>
+                        {isParsing ? 'Parsing...' : 'Import Charts'}
+                        <Upload className="ml-2 h-4 w-4" />
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 function ImportTestDialog({
   open,
@@ -78,26 +205,21 @@ function ImportTestDialog({
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
     
-    // Create a mapping from various possible header names to a canonical name
     const headerSynonyms: Record<string, keyof Test & keyof TestSection | 'correctAnswer'> = {
-        'bookid': 'bookId',
-        'book_id': 'bookId',
-        'testnumber': 'testNumber',
-        'test_number': 'testNumber',
+        'bookid': 'bookId', 'book_id': 'bookId',
+        'testid': 'bookId', 'test_id': 'bookId',
+        'testnumber': 'testNumber', 'test_number': 'testNumber',
         'version': 'version',
         'section': 'name',
-        'timeinminutes': 'timeInMinutes',
-        'sectiontime': 'timeInMinutes',
-        'section_time': 'timeInMinutes',
-        'correctanswer': 'correctAnswer',
-        'correct_answer': 'correctAnswer'
+        'timeinminutes': 'timeInMinutes', 'sectiontime': 'timeInMinutes', 'section_time': 'timeInMinutes',
+        'correctanswer': 'correctAnswer', 'correct_answer': 'correctAnswer', 'answer': 'correctAnswer',
     };
 
-    const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+    const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, '').toLowerCase());
     const headerMap: Record<string, number> = {};
     
     originalHeaders.forEach((header, index) => {
-        const normalizedHeader = header.toLowerCase().replace(/ /g, '_');
+        const normalizedHeader = header.replace(/ /g, '_');
         const canonicalName = headerSynonyms[normalizedHeader];
         if (canonicalName) {
             headerMap[canonicalName] = index;
@@ -108,8 +230,7 @@ function ImportTestDialog({
     const missingHeaders = requiredCanonicalHeaders.filter(h => headerMap[h] === undefined);
 
     if (missingHeaders.length > 0) {
-        const reason = `CSV is missing required headers. Could not find a column for: ${missingHeaders.join(', ')}.`;
-        toast({ variant: 'destructive', title: 'Import Failed', description: reason });
+        const reason = `CSV is missing required headers for tests/keys. Could not find a column for: ${missingHeaders.join(', ')}.`;
         return { tests: [], skippedRows: lines.length - 1, reason };
     }
     
@@ -155,54 +276,49 @@ function ImportTestDialog({
         const testMapKey = `${bookId}_${testNumber}`;
         const existingTest = existingTests.find(t => t.bookId === bookId && t.testNumber === testNumber);
 
-        // 1. Find or create the test.
         if (!testsMap.has(testMapKey)) {
             const baseTest = existingTest 
-            ? { ...JSON.parse(JSON.stringify(existingTest)) } // Deep copy to avoid mutation issues
+            ? { ...JSON.parse(JSON.stringify(existingTest)) }
             : {
-                title: `Imported - ${bookId}`,
+                title: `Test ${testNumber}`,
                 bookId,
                 testNumber,
-                version: (headerMap.version !== undefined && data[headerMap.version]) || '0.0.1',
-                importedBy: '', // Will be set later
-                importedAt: '', // Will be set later
+                version: (headerMap.version !== undefined && data[headerMap.version]) || '1.0.0',
+                importedBy: '',
+                importedAt: '',
                 sections: [],
               };
+            if(existingTest) {
+                baseTest.sections.forEach((s: TestSection) => s.answers = []);
+            }
             testsMap.set(testMapKey, baseTest);
         }
         const currentTest = testsMap.get(testMapKey)!;
 
-        // 2. Find or create the section within the test.
         let currentSection = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
         if (!currentSection) {
             const existingSection = existingTest?.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
             currentSection = {
-                id: sectionName, // Using name as ID for simplicity
+                id: sectionName,
                 name: sectionName,
                 questionCount: existingSection?.questionCount || 0,
                 timeInMinutes: timeInMinutes > 0 ? timeInMinutes : (existingSection?.timeInMinutes || 0),
                 answerChoices: existingSection?.answerChoices || ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
-                answers: existingSection?.answers || [],
+                answers: [],
+                scaleChart: existingSection?.scaleChart || [],
             };
             currentTest.sections.push(currentSection);
         }
 
-        // Update section time if a new valid time is found and current time is 0
         if (timeInMinutes > 0 && currentSection.timeInMinutes === 0) {
             currentSection.timeInMinutes = timeInMinutes;
         }
 
-        // 3. If there's a correct answer in this row, add it.
         if (correctAnswer) {
-            // To prevent duplicates on re-upload, we only add if it's not already there.
-            // This is a simple check; a more complex app might need to clear answers first.
-            if (!currentSection.answers.includes(correctAnswer)) {
-                currentSection.answers.push(correctAnswer);
-            }
+            currentSection.answers.push(correctAnswer);
         }
     }
     
-    // Final pass to set question counts based on the answers collected
     for (const test of testsMap.values()) {
         for(const section of test.sections) {
             section.questionCount = section.answers.length;
@@ -228,7 +344,9 @@ function ImportTestDialog({
     reader.onload = (e) => {
       try {
         const text = e.target?.result as string;
+        console.log("Raw CSV Text:", text); // Checkpoint 1
         const { tests: testsToImport, skippedRows, reason } = parseCSV(text);
+        console.log("Parsed Test Objects:", JSON.stringify(testsToImport, null, 2)); // Checkpoint 2
 
         if (testsToImport.length > 0) {
             onImport(testsToImport);
@@ -277,9 +395,9 @@ function ImportTestDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Import New Test</DialogTitle>
+          <DialogTitle>Import Tests & Answer Keys</DialogTitle>
           <DialogDescription>
-            Upload a CSV file to add or update test sections, answer keys, and scoring scales.
+            Upload a CSV file to add or update test sections and answer keys.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
@@ -368,19 +486,24 @@ function TestDetailsDialog({
   }
 
 export default function TestsPage() {
-  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isImportTestOpen, setIsImportTestOpen] = useState(false);
+  const [isImportScaleChartOpen, setIsImportScaleChartOpen] = useState(false);
   const [testToDelete, setTestToDelete] = useState<Test | null>(null);
   const [testToView, setTestToView] = useState<Test | null>(null);
   const { user } = useAuth();
-  const { tests, isLoading, addOrUpdateTests, deleteTest } = useTests();
+  const { tests, isLoading, addOrUpdateTests, deleteTest, addOrUpdateScaleCharts } = useTests();
 
-  const handleImport = (testsToImport: (Omit<Test, 'id'> & { id?: string })[]) => {
+  const handleImportTests = (testsToImport: (Omit<Test, 'id'> & { id?: string })[]) => {
     if (user) {
       addOrUpdateTests(testsToImport, user);
     } else {
       console.error("Cannot import: User is not authenticated.");
     }
   };
+
+  const handleImportScaleCharts = (charts: ScaleChartImportData[]) => {
+    addOrUpdateScaleCharts(charts);
+  }
 
   const handleDeleteClick = (test: Test) => {
     setTestToDelete(test);
@@ -401,9 +524,14 @@ export default function TestsPage() {
         title="Tests"
         description="Manage and import test data for the platform."
         actions={
-          <Button onClick={() => setIsImportOpen(true)} disabled={isLoading}>
-            <FileUp className="mr-2 h-4 w-4" /> Import New Test
-          </Button>
+          <div className='flex gap-2'>
+            <Button onClick={() => setIsImportTestOpen(true)} disabled={isLoading}>
+              <FileUp className="mr-2 h-4 w-4" /> Import Tests & Keys
+            </Button>
+            <Button variant="secondary" onClick={() => setIsImportScaleChartOpen(true)} disabled={isLoading}>
+              <Scale className="mr-2 h-4 w-4" /> Import Scale Charts
+            </Button>
+          </div>
         }
       />
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
@@ -488,10 +616,15 @@ export default function TestsPage() {
         </Card>
       </div>
       <ImportTestDialog
-        open={isImportOpen}
-        onOpenChange={setIsImportOpen}
-        onImport={handleImport}
+        open={isImportTestOpen}
+        onOpenChange={setIsImportTestOpen}
+        onImport={handleImportTests}
         existingTests={tests}
+      />
+      <ImportScaleChartDialog
+        open={isImportScaleChartOpen}
+        onOpenChange={setIsImportScaleChartOpen}
+        onImport={handleImportScaleCharts}
       />
       <DeleteTestDialog
         test={testToDelete}
