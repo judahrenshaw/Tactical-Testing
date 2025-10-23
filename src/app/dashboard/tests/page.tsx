@@ -60,7 +60,7 @@ function ImportScaleChartDialog({
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onImport: (charts: ScaleChart[]) => void;
+    onImport: (charts: Omit<ScaleChart, 'id'>[]) => void;
   }) {
     const { toast } = useToast();
     const [chartType, setChartType] = useState<'old' | 'new' | ''>('');
@@ -98,25 +98,34 @@ function ImportScaleChartDialog({
         for (let i = 1; i < lines.length; i++) {
             const line = lines[i].trim();
             if (!line) continue;
+            
             const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
 
             const sectionName = data[headerMap.sectionName];
-            const rawScore = parseInt(data[headerMap.rawScore], 10);
-            const scaledScore = parseInt(data[headerMap.scaledScore], 10);
 
-            if (!sectionName || isNaN(rawScore) || isNaN(scaledScore)) {
+            // Handle ranges in raw score, e.g., "74-75"
+            const rawScoreParts = data[headerMap.rawScore].split('-').map(s => parseInt(s.trim(), 10));
+            const scaledScore = parseInt(data[headerMap.scaledScore], 10);
+            
+            if (!sectionName || rawScoreParts.some(isNaN) || isNaN(scaledScore)) {
+                console.warn(`Skipping invalid line in scale chart CSV: ${line}`);
                 continue; // Skip rows with invalid data
             }
 
-            const mapKey = `${type}_${sectionName}`;
-            if (!chartsMap.has(mapKey)) {
-                chartsMap.set(mapKey, {
-                    type: type,
-                    sectionName: sectionName,
-                    scale: [],
-                });
+            const startRaw = rawScoreParts[0];
+            const endRaw = rawScoreParts.length > 1 ? rawScoreParts[1] : startRaw;
+
+            for (let raw = startRaw; raw <= endRaw; raw++) {
+                const mapKey = `${type}_${sectionName}`;
+                if (!chartsMap.has(mapKey)) {
+                    chartsMap.set(mapKey, {
+                        type: type,
+                        sectionName: sectionName,
+                        scale: [],
+                    });
+                }
+                chartsMap.get(mapKey)!.scale.push({ raw: raw, scaled: scaledScore });
             }
-            chartsMap.get(mapKey)!.scale.push({ raw: rawScore, scaled: scaledScore });
         }
         return { charts: Array.from(chartsMap.values()), reason: '' };
     };
@@ -127,15 +136,14 @@ function ImportScaleChartDialog({
             return;
         }
         setIsParsing(true);
-        let allCharts: ScaleChart[] = [];
+        let allCharts: Omit<ScaleChart, 'id'>[] = [];
 
         for (const file of Array.from(files)) {
             try {
                 const text = await file.text();
                 const { charts, reason } = parseScaleChartCSV(text, chartType);
                 if (charts.length > 0) {
-                    const chartsWithIds = charts.map(c => ({...c, id: `${c.type}_${c.sectionName}`}));
-                    allCharts.push(...chartsWithIds);
+                    allCharts.push(...charts);
                 } else if (reason) {
                     toast({ variant: 'destructive', title: `Import Failed for ${file.name}`, description: reason });
                 }
@@ -146,7 +154,7 @@ function ImportScaleChartDialog({
         
         if (allCharts.length > 0) {
             onImport(allCharts);
-            toast({ title: 'Import Successful', description: `${allCharts.length} scale charts from ${files.length} file(s) processed.` });
+            toast({ title: 'Import Successful', description: `${allCharts.length} scale chart types from ${files.length} file(s) processed.` });
             onOpenChange(false);
             setFiles(null);
             setChartType('');
@@ -207,21 +215,14 @@ function ImportTestDialog({
   existingTests: Test[];
 }) {
   const { toast, toasts } = useToast();
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<FileList | null>(null);
   const [isParsing, setIsParsing] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setFile(e.target.files[0]);
-    }
-  };
 
   const parseCSV = (csvText: string): { tests: (Omit<Test, 'id'> & { id?: string })[], skippedRows: number, reason: string } => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
     
-    const headerSynonyms: Record<string, keyof Test & keyof TestSection | 'correctAnswer'> = {
+    const headerSynonyms: Record<string, keyof Test | keyof TestSection | 'correctAnswer'> = {
         'bookid': 'bookId', 'book_id': 'bookId',
         'testid': 'bookId', 'test_id': 'bookId',
         'testnumber': 'testNumber', 'test_number': 'testNumber',
@@ -229,6 +230,7 @@ function ImportTestDialog({
         'section': 'name',
         'timeinminutes': 'timeInMinutes', 'sectiontime': 'timeInMinutes', 'section_time': 'timeInMinutes',
         'correctanswer': 'correctAnswer', 'correct_answer': 'correctAnswer', 'answer': 'correctAnswer',
+        'scalecharttype': 'scaleChartType', 'scale_chart_type': 'scaleChartType', 'chart_type': 'scaleChartType',
     };
 
     const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, '').toLowerCase());
@@ -268,6 +270,7 @@ function ImportTestDialog({
         const sectionName = data[headerMap.name];
         const correctAnswer = data[headerMap.correctAnswer];
         const timeInMinutesStr = headerMap.timeInMinutes !== undefined ? data[headerMap.timeInMinutes] : undefined;
+        const scaleChartType = headerMap.scaleChartType !== undefined ? data[headerMap.scaleChartType] : 'old';
 
         if (!bookId || !testNumberStr || !sectionName) {
             skippedRowCount++;
@@ -303,7 +306,7 @@ function ImportTestDialog({
                 importedBy: '',
                 importedAt: '',
                 sections: [],
-                scaleChartType: 'old',
+                scaleChartType: scaleChartType as 'old' | 'new',
               };
             if(existingTest) {
                 baseTest.sections.forEach((s: TestSection) => s.answers = []);
@@ -311,6 +314,9 @@ function ImportTestDialog({
             testsMap.set(testMapKey, baseTest);
         }
         const currentTest = testsMap.get(testMapKey)!;
+        
+        // Ensure scale chart type is consistent for the test
+        currentTest.scaleChartType = scaleChartType as 'old' | 'new';
 
         let currentSection = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
         if (!currentSection) {
@@ -345,66 +351,64 @@ function ImportTestDialog({
   };
   
 
-  const handleImport = () => {
-    if (!file) {
+  const handleImport = async () => {
+    if (!files || files.length === 0) {
       toast({
         variant: 'destructive',
-        title: 'No file selected',
-        description: 'Please choose a CSV file to import.',
+        title: 'No files selected',
+        description: 'Please choose one or more CSV files to import.',
       });
       return;
     }
 
     setIsParsing(true);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const text = e.target?.result as string;
-        console.log("Raw CSV Text:", text); // Checkpoint 1
-        const { tests: testsToImport, skippedRows, reason } = parseCSV(text);
-        console.log("Parsed Test Objects:", JSON.stringify(testsToImport, null, 2)); // Checkpoint 2
+    let allTestsToImport: (Omit<Test, 'id'> & { id?: string })[] = [];
+    let totalSkippedRows = 0;
+    let lastSkipReason = '';
 
-        if (testsToImport.length > 0) {
-            onImport(testsToImport);
-            let description = `${testsToImport.length} test book(s) have been processed.`;
+    for (const file of Array.from(files)) {
+        try {
+            const text = await file.text();
+            const { tests, skippedRows, reason } = parseCSV(text);
+            if (tests.length > 0) {
+                allTestsToImport.push(...tests);
+            }
             if (skippedRows > 0) {
-              description += ` ${skippedRows} rows were skipped. Reason: ${reason}`;
+                totalSkippedRows += skippedRows;
+                lastSkipReason = reason;
             }
+        } catch (error) {
+            console.error(`Failed to parse file ${file.name}:`, error);
             toast({
-              title: 'Import Successful',
-              description,
-            });
-            onOpenChange(false);
-            setFile(null);
-        } else {
-             if (!toasts.some(t => t.variant === 'destructive' && t.title === 'Import Failed')) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Import Failed',
-                    description: reason || 'No valid test data could be parsed from the file.',
-                });
-            }
+                variant: 'destructive',
+                title: `Import Failed for ${file.name}`,
+                description: 'The selected CSV file could not be parsed. Please check the format.',
+              });
         }
-      } catch (error) {
-        console.error('Failed to parse CSV:', error);
-        toast({
-          variant: 'destructive',
-          title: 'Import Failed',
-          description: 'The selected CSV file could not be parsed. Please check the format.',
-        });
-      } finally {
-        setIsParsing(false);
-      }
-    };
-    reader.onerror = () => {
-        toast({
-            variant: 'destructive',
-            title: 'File Read Error',
-            description: 'Could not read the selected file.',
-          });
-        setIsParsing(false);
     }
-    reader.readAsText(file);
+
+    if (allTestsToImport.length > 0) {
+        onImport(allTestsToImport);
+        let description = `${allTestsToImport.length} test book(s) have been processed from ${files.length} file(s).`;
+        if (totalSkippedRows > 0) {
+          description += ` ${totalSkippedRows} rows were skipped. Last reason: ${lastSkipReason}`;
+        }
+        toast({
+          title: 'Import Successful',
+          description,
+        });
+        onOpenChange(false);
+        setFiles(null);
+    } else {
+         if (!toasts.some(t => t.variant === 'destructive' && t.title === 'Import Failed')) {
+            toast({
+                variant: 'destructive',
+                title: 'Import Failed',
+                description: 'No valid test data could be parsed from the selected files.',
+            });
+        }
+    }
+    setIsParsing(false);
   };
 
   return (
@@ -413,20 +417,20 @@ function ImportTestDialog({
         <DialogHeader>
           <DialogTitle>Import Tests & Answer Keys</DialogTitle>
           <DialogDescription>
-            Upload a CSV file to add or update test sections and answer keys.
+            Upload one or more CSV files to add or update test sections and answer keys.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
-            <Label htmlFor="test-file">Test CSV File</Label>
-            <Input id="test-file" type="file" accept=".csv" onChange={handleFileChange} ref={fileInputRef} />
+            <Label htmlFor="test-file">Test CSV File(s)</Label>
+            <Input id="test-file" type="file" accept=".csv" multiple onChange={(e) => setFiles(e.target.files)} />
           </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleImport} disabled={!file || isParsing}>
+          <Button onClick={handleImport} disabled={!files || isParsing}>
             {isParsing ? 'Parsing...' : 'Import'}
             <Upload className="ml-2 h-4 w-4" />
           </Button>
@@ -507,7 +511,7 @@ export default function TestsPage() {
   const [testToDelete, setTestToDelete] = useState<Test | null>(null);
   const [testToView, setTestToView] = useState<Test | null>(null);
   const { user } = useAuth();
-  const { tests, isLoading, addOrUpdateTests, deleteTest, addOrUpdateScaleCharts } = useTests();
+  const { tests, isLoading, addOrUpdateTests, addOrUpdateScaleCharts, deleteTest } = useTests();
 
   const handleImportTests = (testsToImport: (Omit<Test, 'id'> & { id?: string })[]) => {
     if (user) {
@@ -517,7 +521,7 @@ export default function TestsPage() {
     }
   };
 
-  const handleImportScaleCharts = (charts: ScaleChart[]) => {
+  const handleImportScaleCharts = (charts: Omit<ScaleChart, 'id'>[]) => {
     addOrUpdateScaleCharts(charts);
   }
 
