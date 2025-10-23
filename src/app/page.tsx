@@ -45,6 +45,10 @@ export default function LoginPage() {
     // The useEffect above will handle the redirect
   };
 
+  const handleGoogleSignIn = async () => {
+    await signInWithGoogle();
+  };
+
   if (isAuthLoading && !isAuthenticated) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
@@ -78,7 +82,7 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button variant="outline" className="w-full" type="button" onClick={signInWithGoogle}>
+            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
               <GoogleIcon />
               Sign in with Google
             </Button>

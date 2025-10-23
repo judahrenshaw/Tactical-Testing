@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { User as AppUser, UserRole, Student } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
-  signInWithPopup,
+  signInWithCredential,
   GoogleAuthProvider,
   User as FirebaseUser,
   signInAnonymously,
@@ -186,14 +186,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    const provider = new GoogleAuthProvider();
+  
     setIsProcessingLogin(true);
     try {
-      // The useEffect will handle user creation/syncing after the popup succeeds.
-      await signInWithPopup(auth, provider);
+      const { signIn, getRedirectResult, GoogleAuthProvider } = await import('firebase/auth');
+      
+      const provider = new GoogleAuthProvider();
+      // The key change: use signInWithRedirect instead of signInWithPopup
+      await auth.signInWithRedirect(provider);
+      // After the redirect, the result is handled by the useEffect that listens to onAuthStateChanged.
+      
     } catch (error: any) {
         console.error("Google Sign-in Error:", error);
-        // We only show a toast for errors other than the user closing the popup.
         if (error.code !== 'auth/popup-closed-by-user') {
              toast({
                 variant: "destructive",
@@ -201,9 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 description: error.message || "An unknown error occurred.",
             });
         }
-    } finally {
-        // The useEffect will manage setting isProcessingLogin to false
-        // after it syncs the new user, so we don't need to do it here.
+        setIsProcessingLogin(false);
     }
   };
   
