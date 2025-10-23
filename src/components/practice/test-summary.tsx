@@ -29,11 +29,9 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
   useEffect(() => {
     // This effect runs once when the component mounts to add all attempts.
     if (data && data.length > 0) {
-      const attemptsToSave = data.map(attempt => ({ ...attempt, isMockExam }));
-      addMultipleAttempts(attemptsToSave);
+      addMultipleAttempts(data);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, addMultipleAttempts, isMockExam]);
+  }, [data, addMultipleAttempts]);
 
   const compositeScore = useMemo(() => {
     if (!isMockExam || data.length < 4) return null; // Typically need 4 sections for a composite
@@ -49,7 +47,7 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
 
   const { test } = firstAttempt;
   const title = isMockExam ? `Mock Exam Completed: ${test.title}` : `Section Completed: ${test.title} - ${firstAttempt.sectionName}`;
-  const description = isMockExam ? "Here's a summary of your performance across all sections." : "Here's a summary of your performance in this practice session.";
+  const description = isMockOmit exam ? "Here's a summary of your performance across all sections." : "Here's a summary of your performance in this practice session.";
 
 
   return (

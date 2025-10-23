@@ -8,6 +8,7 @@ import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
 import DesmosCalculator from './desmos-calculator';
+import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
 
 // This is a placeholder for a real scoring curve.
 // In a real app, this would come from a JSON file for the specific test.
@@ -198,6 +199,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
                 totalTime,
                 rawScore: correctCount,
                 scaledScore,
+                isMockExam
             });
 
             questionOffset += sec.questionCount;
