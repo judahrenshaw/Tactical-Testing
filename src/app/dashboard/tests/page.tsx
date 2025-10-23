@@ -236,7 +236,7 @@ function ImportTestDialog({
     };
 
     const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, '').toLowerCase());
-    const headerMap: Record<string, number> = {};
+    const headerMap: Partial<Record<keyof Test | keyof TestSection | 'correctAnswer', number>> = {};
     
     originalHeaders.forEach((header, index) => {
         const normalizedHeader = header.replace(/ /g, '_');
@@ -246,7 +246,7 @@ function ImportTestDialog({
         }
     });
 
-    const requiredCanonicalHeaders = ['bookId', 'testNumber', 'name', 'correctAnswer'];
+    const requiredCanonicalHeaders: (keyof typeof headerMap)[] = ['bookId', 'testNumber', 'name', 'correctAnswer'];
     const missingHeaders = requiredCanonicalHeaders.filter(h => headerMap[h] === undefined);
 
     if (missingHeaders.length > 0) {
@@ -263,9 +263,9 @@ function ImportTestDialog({
         const line = lines[i].trim();
         if (!line) continue;
         const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
-        const bookId = data[headerMap.bookId];
-        const testNumberStr = data[headerMap.testNumber];
-        const sectionName = data[headerMap.name];
+        const bookId = data[headerMap.bookId!];
+        const testNumberStr = data[headerMap.testNumber!];
+        const sectionName = data[headerMap.name!];
         if (bookId && testNumberStr && sectionName) {
             sectionsInCsv.add(`${bookId}_${testNumberStr}_${sectionName.toLowerCase()}`);
         }
@@ -280,10 +280,10 @@ function ImportTestDialog({
         };
         const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
 
-        const bookId = data[headerMap.bookId];
-        const testNumberStr = data[headerMap.testNumber];
-        const sectionName = data[headerMap.name];
-        const correctAnswer = data[headerMap.correctAnswer];
+        const bookId = data[headerMap.bookId!];
+        const testNumberStr = data[headerMap.testNumber!];
+        const sectionName = data[headerMap.name!];
+        const correctAnswer = data[headerMap.correctAnswer!];
         const timeInMinutesStr = headerMap.timeInMinutes !== undefined ? data[headerMap.timeInMinutes] : undefined;
         const scaleChartType = headerMap.scaleChartType !== undefined ? data[headerMap.scaleChartType] : 'old';
 
