@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { User as AppUser, UserRole, Student } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
-  signInWithRedirect,
+  signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
   signInAnonymously,
@@ -189,13 +189,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     setIsProcessingLogin(true);
     try {
-      // This will navigate the user away and then back to the app.
-      // The useEffect hook will handle the user creation/syncing on return.
-      await signInWithRedirect(auth, provider);
+      // The useEffect will handle user creation/syncing after the popup succeeds.
+      await signInWithPopup(auth, provider);
     } catch (error: any) {
         console.error("Google Sign-in Error:", error);
-        // This catch block might not even be hit for redirect flows,
-        // as errors often happen on the redirect page. But it's good to have.
+        // We only show a toast for errors other than the user closing the popup.
         if (error.code !== 'auth/popup-closed-by-user') {
              toast({
                 variant: "destructive",
@@ -203,10 +201,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 description: error.message || "An unknown error occurred.",
             });
         }
-        setIsProcessingLogin(false); // Make sure to stop loading on error
+    } finally {
+        // The useEffect will manage setting isProcessingLogin to false
+        // after it syncs the new user, so we don't need to do it here.
     }
-    // For a redirect flow, the page unloads, so the finally block won't run here.
-    // The loading state is reset by the useEffect when the user returns.
   };
   
   const logout = () => {
