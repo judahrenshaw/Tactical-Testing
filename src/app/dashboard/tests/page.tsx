@@ -36,7 +36,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { FileUp, MoreHorizontal, Upload, Scale } from 'lucide-react';
-import type { Test, TestSection, User, ScaleMapping } from '@/app/lib/types';
+import type { Test, TestSection, User, ScaleChart } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -51,12 +51,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useTests } from '@/hooks/use-tests';
 import { Skeleton } from '@/components/ui/skeleton';
-
-type ScaleChartImportData = {
-    testNumber: number;
-    sectionName: string;
-    scale: ScaleMapping[];
-}
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 function ImportScaleChartDialog({
     open,
@@ -65,23 +60,23 @@ function ImportScaleChartDialog({
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onImport: (charts: ScaleChartImportData[]) => void;
+    onImport: (charts: ScaleChart[]) => void;
   }) {
     const { toast } = useToast();
-    const [file, setFile] = useState<File | null>(null);
+    const [chartType, setChartType] = useState<'old' | 'new' | ''>('');
+    const [files, setFiles] = useState<FileList | null>(null);
     const [isParsing, setIsParsing] = useState(false);
   
-    const parseScaleChartCSV = (csvText: string): { charts: ScaleChartImportData[], reason: string } => {
+    const parseScaleChartCSV = (csvText: string, type: 'old' | 'new'): { charts: Omit<ScaleChart, 'id'>[], reason: string } => {
         const lines = csvText.trim().split(/\r\n|\n/);
         if (lines.length < 2) return { charts: [], reason: "File is empty or contains only a header." };
 
-        const headerSynonyms: Record<string, 'testNumber' | 'sectionName' | 'rawScore' | 'scaledScore'> = {
-            'testnumber': 'testNumber', 'test_number': 'testNumber',
+        const headerSynonyms: Record<string, 'sectionName' | 'rawScore' | 'scaledScore'> = {
             'section': 'sectionName', 'section_name': 'sectionName',
             'raw': 'rawScore', 'raw_score': 'rawScore',
             'scaled': 'scaledScore', 'scaled_score': 'scaledScore',
         };
-
+        
         const originalHeaders = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
         const headerMap: Record<string, number> = {};
         originalHeaders.forEach((header, index) => {
@@ -92,33 +87,32 @@ function ImportScaleChartDialog({
             }
         });
         
-        const requiredHeaders = ['testNumber', 'sectionName', 'rawScore', 'scaledScore'];
+        const requiredHeaders = ['sectionName', 'rawScore', 'scaledScore'];
         const missingHeaders = requiredHeaders.filter(h => headerMap[h] === undefined);
         if (missingHeaders.length > 0) {
             return { charts: [], reason: `CSV is missing required headers for scale charts: ${missingHeaders.join(', ')}.` };
         }
 
-        const chartsMap = new Map<string, ScaleChartImportData>();
+        const chartsMap = new Map<string, Omit<ScaleChart, 'id'>>();
 
         for (let i = 1; i < lines.length; i++) {
             const line = lines[i].trim();
             if (!line) continue;
             const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
 
-            const testNumber = parseInt(data[headerMap.testNumber], 10);
             const sectionName = data[headerMap.sectionName];
             const rawScore = parseInt(data[headerMap.rawScore], 10);
             const scaledScore = parseInt(data[headerMap.scaledScore], 10);
 
-            if (isNaN(testNumber) || !sectionName || isNaN(rawScore) || isNaN(scaledScore)) {
+            if (!sectionName || isNaN(rawScore) || isNaN(scaledScore)) {
                 continue; // Skip rows with invalid data
             }
 
-            const mapKey = `${testNumber}_${sectionName}`;
+            const mapKey = `${type}_${sectionName}`;
             if (!chartsMap.has(mapKey)) {
                 chartsMap.set(mapKey, {
-                    testNumber,
-                    sectionName,
+                    type: type,
+                    sectionName: sectionName,
                     scale: [],
                 });
             }
@@ -127,29 +121,39 @@ function ImportScaleChartDialog({
         return { charts: Array.from(chartsMap.values()), reason: '' };
     };
 
-    const handleImport = () => {
-        if (!file) return;
+    const handleImport = async () => {
+        if (!files || files.length === 0 || !chartType) {
+            toast({ variant: 'destructive', title: 'Import Failed', description: 'Please select a chart type and at least one CSV file.' });
+            return;
+        }
         setIsParsing(true);
-        const reader = new FileReader();
-        reader.onload = (e) => {
+        let allCharts: ScaleChart[] = [];
+
+        for (const file of Array.from(files)) {
             try {
-                const text = e.target?.result as string;
-                const { charts, reason } = parseScaleChartCSV(text);
+                const text = await file.text();
+                const { charts, reason } = parseScaleChartCSV(text, chartType);
                 if (charts.length > 0) {
-                    onImport(charts);
-                    toast({ title: 'Import Successful', description: `${charts.length} scale charts processed.` });
-                    onOpenChange(false);
-                    setFile(null);
-                } else {
-                    toast({ variant: 'destructive', title: 'Import Failed', description: reason || 'No valid scale chart data found.' });
+                    const chartsWithIds = charts.map(c => ({...c, id: `${c.type}_${c.sectionName}`}));
+                    allCharts.push(...chartsWithIds);
+                } else if (reason) {
+                    toast({ variant: 'destructive', title: `Import Failed for ${file.name}`, description: reason });
                 }
             } catch (error) {
-                toast({ variant: 'destructive', title: 'Import Failed', description: 'Could not parse the scale chart CSV.' });
-            } finally {
-                setIsParsing(false);
+                toast({ variant: 'destructive', title: `Import Failed for ${file.name}`, description: 'Could not parse the scale chart CSV.' });
             }
-        };
-        reader.readAsText(file);
+        }
+        
+        if (allCharts.length > 0) {
+            onImport(allCharts);
+            toast({ title: 'Import Successful', description: `${allCharts.length} scale charts from ${files.length} file(s) processed.` });
+            onOpenChange(false);
+            setFiles(null);
+            setChartType('');
+        } else {
+             toast({ variant: 'destructive', title: 'Import Failed', description: 'No valid scale chart data found in the selected files.' });
+        }
+        setIsParsing(false);
     };
 
     return (
@@ -158,18 +162,30 @@ function ImportScaleChartDialog({
                 <DialogHeader>
                     <DialogTitle>Import Scale Charts</DialogTitle>
                     <DialogDescription>
-                        Upload a CSV with `test_number`, `section`, `raw_score`, and `scaled_score` columns.
+                        Select the type of chart (e.g., old or new) and upload CSV files with `section`, `raw_score`, and `scaled_score` columns.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                     <div className="grid gap-2">
-                        <Label htmlFor="scale-chart-file">Scale Chart CSV File</Label>
-                        <Input id="scale-chart-file" type="file" accept=".csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                        <Label htmlFor="chart-type">Chart Type</Label>
+                         <Select value={chartType} onValueChange={(value: 'old' | 'new' | '') => setChartType(value)}>
+                            <SelectTrigger id="chart-type">
+                                <SelectValue placeholder="Select chart type..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="old">Old Tests</SelectItem>
+                                <SelectItem value="new">New Tests</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="grid gap-2">
+                        <Label htmlFor="scale-chart-file">Scale Chart CSV File(s)</Label>
+                        <Input id="scale-chart-file" type="file" accept=".csv" multiple onChange={(e) => setFiles(e.target.files)} />
                     </div>
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-                    <Button onClick={handleImport} disabled={!file || isParsing}>
+                    <Button onClick={handleImport} disabled={!files || !chartType || isParsing}>
                         {isParsing ? 'Parsing...' : 'Import Charts'}
                         <Upload className="ml-2 h-4 w-4" />
                     </Button>
@@ -287,6 +303,7 @@ function ImportTestDialog({
                 importedBy: '',
                 importedAt: '',
                 sections: [],
+                scaleChartType: 'old',
               };
             if(existingTest) {
                 baseTest.sections.forEach((s: TestSection) => s.answers = []);
@@ -305,7 +322,6 @@ function ImportTestDialog({
                 timeInMinutes: timeInMinutes > 0 ? timeInMinutes : (existingSection?.timeInMinutes || 0),
                 answerChoices: existingSection?.answerChoices || ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
                 answers: [],
-                scaleChart: existingSection?.scaleChart || [],
             };
             currentTest.sections.push(currentSection);
         }
@@ -501,7 +517,7 @@ export default function TestsPage() {
     }
   };
 
-  const handleImportScaleCharts = (charts: ScaleChartImportData[]) => {
+  const handleImportScaleCharts = (charts: ScaleChart[]) => {
     addOrUpdateScaleCharts(charts);
   }
 
@@ -556,7 +572,7 @@ export default function TestsPage() {
                   <TableHead>Title</TableHead>
                   <TableHead>Test No.</TableHead>
                   <TableHead>Book ID</TableHead>
-                  <TableHead>Version</TableHead>
+                  <TableHead>Chart Type</TableHead>
                   <TableHead>Sections</TableHead>
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -571,7 +587,9 @@ export default function TestsPage() {
                     <TableCell>
                       <Badge variant="outline">{test.bookId}</Badge>
                     </TableCell>
-                    <TableCell>{test.version}</TableCell>
+                    <TableCell>
+                        <Badge variant="secondary">{test.scaleChartType}</Badge>
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {test.sections.map((section) => (
