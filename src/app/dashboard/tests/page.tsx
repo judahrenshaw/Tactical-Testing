@@ -56,10 +56,12 @@ function ImportTestDialog({
   open,
   onOpenChange,
   onImport,
+  existingTests,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onImport: (tests: Omit<Test, 'id'>[]) => void;
+  onImport: (tests: (Omit<Test, 'id'> & { id?: string })[]) => void;
+  existingTests: Test[];
 }) {
   const { toast, toasts } = useToast();
   const [file, setFile] = useState<File | null>(null);
@@ -72,7 +74,7 @@ function ImportTestDialog({
     }
   };
 
-  const parseCSV = (csvText: string): { tests: Omit<Test, 'id'>[], skippedRows: number, reason: string } => {
+  const parseCSV = (csvText: string): { tests: (Omit<Test, 'id'> & { id?: string })[], skippedRows: number, reason: string } => {
     const lines = csvText.trim().split(/\r\n|\n/);
     if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
 
@@ -103,7 +105,7 @@ function ImportTestDialog({
     }
 
 
-    const testsMap = new Map<string, Omit<Test, 'id'>>();
+    const testsMap = new Map<string, (Omit<Test, 'id'> & { id?: string })>();
     const questionCounts = new Map<string, number>();
     let skippedRowCount = 0;
     let skipReason = '';
@@ -158,17 +160,22 @@ function ImportTestDialog({
       
       const testMapKey = `${bookId}_${testNumber}`;
       const sectionMapKey = `${bookId}_${testNumber}_${sectionName}`;
+      
+      const existingTest = existingTests.find(t => t.bookId === bookId && t.testNumber === testNumber);
 
       if (!testsMap.has(testMapKey)) {
-        testsMap.set(testMapKey, {
-          title: `Imported - ${bookId}`,
-          bookId,
-          testNumber,
-          version,
-          importedBy: '', // This will be set in the main component
-          importedAt: '', // This will be set in the main component
-          sections: [],
-        });
+        const baseTest = existingTest 
+        ? { ...existingTest } // Important: create a copy
+        : {
+            title: `Imported - ${bookId}`,
+            bookId,
+            testNumber,
+            version,
+            importedBy: '', // This will be set in the main component
+            importedAt: '', // This will be set in the main component
+            sections: [],
+          };
+          testsMap.set(testMapKey, baseTest);
       }
       
       const currentTest = testsMap.get(testMapKey)!;
@@ -322,7 +329,7 @@ export default function TestsPage() {
   const { user } = useAuth();
   const { tests, isLoading, addOrUpdateTests, deleteTest } = useTests();
 
-  const handleImport = (testsToImport: Omit<Test, 'id'>[]) => {
+  const handleImport = (testsToImport: (Omit<Test, 'id'> & { id?: string })[]) => {
     if (user) {
       addOrUpdateTests(testsToImport, user);
     } else {
@@ -433,6 +440,7 @@ export default function TestsPage() {
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         onImport={handleImport}
+        existingTests={tests}
       />
       <DeleteTestDialog
         test={testToDelete}

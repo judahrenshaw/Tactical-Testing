@@ -10,7 +10,7 @@ interface TestsContextType {
     tests: Test[];
     isLoading: boolean;
     error: Error | null;
-    addOrUpdateTests: (testsToProcess: Omit<Test, 'id'>[], user: User) => void;
+    addOrUpdateTests: (testsToProcess: (Omit<Test, 'id'> & { id?: string })[], user: User) => void;
     deleteTest: (testId: string) => void;
 }
 
@@ -29,7 +29,7 @@ export function TestsProvider({ children }: { children: ReactNode }) {
 
     const tests = useMemo(() => data || [], [data]);
   
-    const addOrUpdateTests = (testsToProcess: Omit<Test, 'id'>[], user: User) => {
+    const addOrUpdateTests = (testsToProcess: (Omit<Test, 'id'> & { id?: string })[], user: User) => {
       if (!firestore) {
         console.error("Firestore service not available.");
         return;
@@ -42,7 +42,8 @@ export function TestsProvider({ children }: { children: ReactNode }) {
       const batch = writeBatch(firestore);
   
       testsToProcess.forEach((test) => {
-        const testId = `test_${test.bookId}_${test.testNumber}`;
+        // If the test object already has an ID, use it. Otherwise, generate one.
+        const testId = test.id || `test_${test.bookId}_${test.testNumber}`;
         const testWithIdAndMetadata: Test = {
           ...test,
           id: testId,
@@ -50,6 +51,7 @@ export function TestsProvider({ children }: { children: ReactNode }) {
           importedAt: new Date().toISOString(),
         };
         const testRef = doc(firestore, 'tests', testId);
+        // Use merge: true to update existing tests or create new ones.
         batch.set(testRef, testWithIdAndMetadata, { merge: true });
       });
   
