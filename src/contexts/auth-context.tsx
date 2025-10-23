@@ -180,38 +180,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = () => {
     if (!auth) {
-        toast({ variant: 'destructive', title: 'Authentication service is not ready.' });
-        return;
+      toast({ variant: 'destructive', title: 'Authentication service not ready.' });
+      return;
     }
     setIsProcessingLogin(true);
     const provider = new GoogleAuthProvider();
 
+    // The key is to call signInWithPopup immediately and handle the result in a promise chain.
+    // This function is now synchronous and does not use async/await before the popup call.
     signInWithPopup(auth, provider)
-        .catch((error) => {
-            // Check for the specific popup blocked error
-            if (error.code === 'auth/popup-blocked-by-browser') {
-                toast({
-                    title: "Popup Blocked",
-                    description: "Your browser blocked the login popup. Trying a different method. Please follow the new tab.",
-                    variant: "default",
-                });
-                // Fallback to redirect method
-                signInWithRedirect(auth, provider);
-            } else if (error.code !== 'auth/cancelled-popup-request' && error.code !== 'auth/popup-closed-by-user') {
-                // Handle other errors, but ignore when the user intentionally closes the popup
-                console.error("Google Sign-in Error:", error);
-                toast({
-                    variant: "destructive",
-                    title: "Google Sign-in Failed",
-                    description: error.message || "An unknown error occurred.",
-                });
-            }
-        })
-        .finally(() => {
-            // This will run after the popup attempt, but before the redirect completes.
-            // The isProcessingLogin state will be handled by the useEffect hook upon successful login.
-            setIsProcessingLogin(false);
-        });
+      .then(result => {
+        // The getOrCreateUser logic will be handled by the main useEffect hook
+        // which observes changes to the firebaseUser.
+        // No need to call it here.
+      })
+      .catch(error => {
+        // We handle specific, known errors gracefully.
+        if (error.code === 'auth/popup-blocked-by-browser') {
+            toast({
+                title: "Pop-up Blocked",
+                description: "Your browser blocked the login pop-up. Please allow pop-ups for this site and try again.",
+                variant: "destructive",
+            });
+        } else if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+            // This is not really an error, the user just closed the window. We can ignore it.
+            console.log("Sign-in popup closed by user.");
+        } else {
+            // For all other errors, we show a generic message.
+            console.error("Google Sign-in Error:", error);
+            toast({
+                variant: "destructive",
+                title: "Google Sign-in Failed",
+                description: error.message || "An unknown error occurred.",
+            });
+        }
+      })
+      .finally(() => {
+        // Set processing to false. If login was successful, the useEffect will
+        // briefly set it back to true while it syncs the user profile.
+        setIsProcessingLogin(false);
+      });
   };
   
   const logout = () => {
