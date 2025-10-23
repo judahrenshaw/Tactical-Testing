@@ -258,6 +258,19 @@ function ImportTestDialog({
     let skippedRowCount = 0;
     let skipReason = '';
 
+    const sectionsInCsv = new Set<string>();
+     for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const data = line.split(',').map(d => d.trim().replace(/"/g, ''));
+        const bookId = data[headerMap.bookId];
+        const testNumberStr = data[headerMap.testNumber];
+        const sectionName = data[headerMap.name];
+        if (bookId && testNumberStr && sectionName) {
+            sectionsInCsv.add(`${bookId}_${testNumberStr}_${sectionName.toLowerCase()}`);
+        }
+     }
+
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) {
@@ -310,25 +323,31 @@ function ImportTestDialog({
                 sections: [],
                 scaleChartType: scaleChartType as 'old' | 'new',
               };
+            
             if(existingTest) {
-                baseTest.sections.forEach((s: TestSection) => s.answers = []);
+                // IMPORTANT FIX: Only clear answers for sections that are actually in the new CSV.
+                baseTest.sections.forEach((s: TestSection) => {
+                    const sectionCsvKey = `${bookId}_${testNumber}_${s.name.toLowerCase()}`;
+                    if (sectionsInCsv.has(sectionCsvKey)) {
+                        s.answers = [];
+                    }
+                });
             }
             testsMap.set(testMapKey, baseTest);
         }
         const currentTest = testsMap.get(testMapKey)!;
         
-        // Ensure scale chart type is consistent for the test
         currentTest.scaleChartType = scaleChartType as 'old' | 'new';
 
         let currentSection = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
         if (!currentSection) {
-            const existingSection = existingTest?.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
+            const existingSectionOnDisk = existingTest?.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
             currentSection = {
                 id: sectionName,
                 name: sectionName,
-                questionCount: existingSection?.questionCount || 0,
-                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : (existingSection?.timeInMinutes || 0),
-                answerChoices: existingSection?.answerChoices || ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+                questionCount: existingSectionOnDisk?.questionCount || 0,
+                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : (existingSectionOnDisk?.timeInMinutes || 0),
+                answerChoices: existingSectionOnDisk?.answerChoices || ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
                 answers: [],
             };
             currentTest.sections.push(currentSection);
