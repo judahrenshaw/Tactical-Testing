@@ -10,7 +10,7 @@ import {
   CardFooter,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Edit, ArrowLeft } from 'lucide-react';
+import { Edit } from 'lucide-react';
 import { useMemo, useEffect } from 'react';
 import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
@@ -18,21 +18,17 @@ import { useRouter } from 'next/navigation';
 
 interface TestSummaryProps {
   data: Omit<TestSummaryData, 'id' | 'completedAt'>[]; // Array for one or more sections
-  onStartNewTest?: () => void; // Optional for detail view
+  onStartNewTest: () => void;
   isMockExam?: boolean;
-  isReview?: boolean; // New prop to indicate if it's a review page
 }
 
-export default function TestSummary({ data, onStartNewTest, isMockExam = false, isReview = false }: TestSummaryProps) {
+export default function TestSummary({ data, onStartNewTest, isMockExam = false }: TestSummaryProps) {
   const addMultipleAttempts = useAddMultipleAttempts();
   const router = useRouter();
 
   useEffect(() => {
-    // Only save the attempt if it's a new test, not a review of an old one.
-    if (!isReview && data && data.length > 0) {
-      addMultipleAttempts(data);
-    }
-  }, [isReview, data, addMultipleAttempts]);
+    addMultipleAttempts(data);
+  }, [data, addMultipleAttempts]);
 
   const compositeScore = useMemo(() => {
     if (!isMockExam || data.length < 4) return null; // Typically need 4 sections for a composite
@@ -48,15 +44,11 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false, 
 
   const { test } = firstAttempt;
   
-  const title = isReview 
-    ? `Test Review: ${test.title}` 
-    : isMockExam 
+  const title = isMockExam 
     ? `Mock Exam Completed: ${test.title}` 
     : `Section Completed: ${test.title} - ${firstAttempt.sectionName}`;
     
-  const description = isReview
-    ? "Reviewing your performance for the test attempt below."
-    : isMockExam
+  const description = isMockExam 
     ? "Here's a summary of your performance across all sections." 
     : "Here's a summary of your performance in this practice session.";
 
@@ -109,22 +101,13 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false, 
           </div>
         </CardContent>
         <CardFooter className="flex-col sm:flex-row gap-2 justify-end">
-            {isReview ? (
-                <Button variant="outline" onClick={() => router.push('/dashboard/results')}>
-                    <ArrowLeft className="mr-2 h-4 w-4" />
-                    Back to All Results
-                </Button>
-            ) : (
-                <>
-                    <Button variant="outline" onClick={() => router.push('/dashboard/results')}>
-                        View All Results
-                    </Button>
-                    <Button onClick={onStartNewTest}>
-                        <Edit className="mr-2 h-4 w-4" />
-                        Start Another Session
-                    </Button>
-                </>
-            )}
+            <Button variant="outline" onClick={() => router.push('/dashboard/results')}>
+                View All Results
+            </Button>
+            <Button onClick={onStartNewTest}>
+                <Edit className="mr-2 h-4 w-4" />
+                Start Another Session
+            </Button>
         </CardFooter>
       </Card>
     </div>
