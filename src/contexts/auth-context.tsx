@@ -52,7 +52,14 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
 
     // If the user's document already exists, return it.
     if (userDoc.exists()) {
-        return userDoc.data() as AppUser;
+        const existingData = userDoc.data() as AppUser;
+        // If a role override is provided (for demo login), update the role.
+        if (roleOverride && existingData.role !== roleOverride) {
+            const updatedData = { ...existingData, role: roleOverride };
+            await setDoc(userDocRef, updatedData, { merge: true });
+            return updatedData;
+        }
+        return existingData;
     }
 
     // User document does NOT exist. We need to create it.
@@ -74,7 +81,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
             id: firebaseUser.uid,
             name: firebaseUser.displayName || preRegisteredData.name || 'New User',
             email: firebaseUser.email!, // Email must exist for pre-registration to be found
-            avatar: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+            avatar: `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
             role: role,
             status: 'active',
             // Merge defaults for the role with the specific pre-registered data.
@@ -178,6 +185,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signInWithGoogle = async () => {
+    if (!auth) {
+        toast({
+          variant: 'destructive',
+          title: 'Service Not Ready',
+          description: 'The authentication service is not available yet.'
+        });
+        return;
+    }
     setIsProcessingLogin(true);
     const provider = new GoogleAuthProvider();
     try {
@@ -206,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   
   const logout = () => {
-    if (auth.currentUser) {
+    if (auth && auth.currentUser) {
         auth.signOut();
     }
     setAppUser(null);
