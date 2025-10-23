@@ -2,7 +2,7 @@
 import { useMemo, useCallback } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
-import type { Test, User } from '@/app/lib/types';
+import type { Test, User, TestSection } from '@/app/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
@@ -11,11 +11,8 @@ export function useTests() {
     const firestore = useFirestore();
     const { user: authUser, isAuthLoading } = useAuth();
 
-    const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
-
     const testsCollectionRef = useMemoFirebase(() => {
-        if (!firestore) return null; // Don't query if firestore is not ready
-        // For non-admins, we still fetch. Security rules will enforce read access.
+        if (!firestore) return null;
         return collection(firestore, 'tests');
     }, [firestore]);
 
@@ -24,34 +21,32 @@ export function useTests() {
     const tests = useMemo(() => data || [], [data]);
 
     const addOrUpdateTests = useCallback((testsToProcess: (Omit<Test, 'id'> & { id?: string })[], user: User) => {
-        if (!firestore) {
-          console.error("Firestore service not available.");
-          return;
-        }
-        if (!user) {
-          console.error("User object is not available at the time of import.");
+        if (!firestore || !user) {
+          console.error("Firestore service or user is not available.");
           return;
         }
         
         const batch = writeBatch(firestore);
     
-        testsToProcess.forEach((test) => {
-          const testId = test.id || `test_${test.bookId}_${test.testNumber}`;
-          const testWithIdAndMetadata: Test = {
-            ...test,
+        testsToProcess.forEach((parsedTest) => {
+          const testId = parsedTest.id || `test_${parsedTest.bookId}_${parsedTest.testNumber}`;
+          const testRef = doc(firestore, 'tests', testId);
+    
+          const finalTestData: Test = {
+            ...parsedTest,
             id: testId,
             importedBy: user.id,
             importedAt: new Date().toISOString(),
           } as Test;
-          const testRef = doc(firestore, 'tests', testId);
-          batch.set(testRef, testWithIdAndMetadata, { merge: true });
+    
+          batch.set(testRef, finalTestData, { merge: true });
         });
     
         batch.commit().catch(e => {
             const contextualError = new FirestorePermissionError({
                 path: 'batch operation on /tests',
                 operation: 'write',
-                requestResourceData: { tests: testsToProcess.map(t => t.bookId) }
+                requestResourceData: { testBookIds: testsToProcess.map(t => t.bookId) }
             });
             errorEmitter.emit('permission-error', contextualError);
         });
