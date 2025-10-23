@@ -129,14 +129,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const syncUser = async () => {
-      if (isFirebaseUserLoading || !firestore || !auth) {
+      if (isFirebaseUserLoading || !firestore || !auth || isProcessingLogin) {
         return;
       }
       
       if (firebaseUser) {
+        // Avoid re-fetching if the user is already in state and matches the firebase user
         if(appUser && appUser.id === firebaseUser.uid) return;
         
-        setIsProcessingLogin(true);
         try {
             const userProfile = await getOrCreateUser(firestore, firebaseUser);
             setAppUser(userProfile);
@@ -149,8 +149,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               description: errorMessage,
             });
             setAppUser(null);
-        } finally {
-            setIsProcessingLogin(false);
         }
       } else {
         setAppUser(null);
@@ -158,7 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     syncUser();
-  }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, appUser]);
+  }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, appUser, isProcessingLogin]);
   
   const login = useCallback(async (role: UserRole) => {
     if (!auth || !firestore) {
@@ -175,8 +173,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsProcessingLogin(true);
     try {
       // Sign in with the permanent demo account credentials
-      await signInWithEmailAndPassword(auth, demoCredentials.email, demoCredentials.password);
-      // The useEffect hook will now handle syncing the user profile automatically
+      const userCredential = await signInWithEmailAndPassword(auth, demoCredentials.email, demoCredentials.password);
+      // Explicitly fetch/create the user profile with the correct role override
+      const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
+      setAppUser(userProfile);
+
     } catch (error: any) {
       console.error("Demo User Sign-in Error:", error);
       
@@ -191,9 +192,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         description: description,
         duration: 9000,
       });
-      setIsProcessingLogin(false);
+    } finally {
+        setIsProcessingLogin(false);
     }
-    // No need to call setAppUser or setIsProcessingLogin(false) here, the useEffect handles it.
   }, [auth, firestore, toast]);
 
   const signInWithGoogle = async () => {
@@ -208,7 +209,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsProcessingLogin(true);
     const provider = new GoogleAuthProvider();
     try {
-      await signInWithPopup(auth, provider);
+      const userCredential = await signInWithPopup(auth, provider);
+      const userProfile = await getOrCreateUser(firestore, userCredential.user);
+      setAppUser(userProfile);
     } catch (error: any) {
         if (error.code === 'auth/popup-blocked-by-browser' || error.code === 'auth/cancelled-popup-request') {
              toast({
@@ -247,7 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     signInWithGoogle,
     logout,
-  }), [appUser, isAuthLoading, login]);
+  }), [appUser, isAuthLoading, login, signInWithGoogle, logout]);
 
   return (
     <AuthContext.Provider value={contextValue}>
