@@ -1,149 +1,125 @@
 /**
- * @fileOverview Firestore Security Rules for Adaptive Prep Prototyping.
+ * @file Firebase Security Rules for Adaptive Prep Firestore.
  *
  * Core Philosophy:
- * This ruleset prioritizes secure authorization based on user identity and role, while adopting a flexible approach to data validation to facilitate rapid prototyping. Strict ownership and role-based access control are enforced.
+ * This ruleset enforces a user-ownership model for personal data while providing open read access to shared resources.
+ * Administrative privileges are managed through custom claims on the user's auth token.
  *
  * Data Structure:
- * - Users: Data is organized primarily around user documents stored in `/users/{userId}`. Subcollections such as `/users/{userId}/attempts/{attemptId}` are used to store user-specific data.
- * - Tests: Test definitions are stored in the top-level `/tests/{testId}` collection.
- * - Other Collections: Other collections like `ScaleChart` are readable by anyone.
+ * - User profiles are stored under `/users/{userId}`.
+ * - User-specific data (e.g., test attempts) is nested under their respective user ID.
+ * - Shared resources (e.g., test definitions, scale charts) are stored in top-level collections.
  *
  * Key Security Decisions:
- * - User Listing Disallowed: Listing all users is explicitly denied to prevent information exposure.
- * - Role-Based Administration: Administrative actions on test definitions are restricted to users with the 'Admin' or 'Super Admin' role claim.
- * - Default Security Posture: In cases of ambiguity or missing ownership fields, the rules default to a secure, restrictive posture, explicitly denying access and adding `// TODO` flags to highlight areas needing further refinement.
+ * - Users can only read and write their own profiles and related data.
+ * - Only admins and super admins can create, update, or delete test definitions.
+ * - Public read access is granted to the 'scaleCharts' collection.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the current user is signed in.
-     * @return {boolean} True if the user is signed in, false otherwise.
+     * @description Checks if the request is authenticated.
      */
     function isSignedIn() {
       return request.auth != null;
     }
 
     /**
-     * @description Checks if the current user is the owner of the resource.
-     * @param {string} userId The user ID to compare against the request's auth UID.
-     * @return {boolean} True if the user is the owner, false otherwise.
+     * @description Checks if the user's ID matches the requested user ID.
      */
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return request.auth.uid == userId;
     }
 
     /**
-     * @description Checks if the current user is the owner of the resource and the resource exists.
-     * @param {string} userId The user ID to compare against the resource's data.
-     * @return {boolean} True if the user is the owner and the resource exists, false otherwise.
+     * @description Checks if the user is an existing owner of a document.
      */
-    function isExistingOwner(userId, resourceId) {
-      return isOwner(userId) && resource.data.id == resourceId;
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
     }
 
     /**
-     * @description Checks if the current user has the specified role.
-     * @param {string} role The role to check for (e.g., 'Admin', 'Super Admin').
-     * @return {boolean} True if the user has the role, false otherwise.
-     */
-    function hasRole(role) {
-        return isSignedIn() && request.auth.token.role == role;
-    }
-
-    /**
-     * @description Checks if the current user has an admin role.
-     * @return {boolean} True if the user has an admin role, false otherwise.
+     * @description Checks if the user has the 'Admin' or 'Super Admin' role.
      */
     function isAdmin() {
-      return hasRole('Admin') || hasRole('Super Admin');
-    }
-
-    /**
-     * @description Rule for the root.
-     * @path /
-     * @allow (get) User with valid auth can read the root.
-     * @deny (create) No one can create at the root.
-     * @principle Secures the root of the database, requiring authentication for read access and disallowing write access.
-     */
-    match / {
-        allow get: if isSignedIn();
-        allow list: if false;
-        allow create: if false;
-        allow update: if false;
-        allow delete: if false;
+      return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
     }
 
     /**
      * @description Rules for user profiles.
      * @path /users/{userId}
-     * @allow (create) User can create their own profile.
-     * @allow (get) User can read their own profile.
-     * @allow (update) User can update their own profile.
-     * @deny (delete) User cannot delete their profile.
-     * @deny (create) User cannot create other user profiles.
-     * @principle Enforces user-ownership for profiles.
+     * @allow (create) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can create their profile.
+     * @allow (get) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can read their profile.
+     * @allow (update) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can update their profile.
+     * @deny (create) User 'OtherUserId' cannot create a profile for 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'.
+     * @deny (get) User 'OtherUserId' cannot read profile 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'.
+     * @deny (update) User 'OtherUserId' cannot update profile 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'.
+     * @deny (delete) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' cannot delete their profile.
+     * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
-        allow get: if isOwner(userId);
-        allow list: if false;
-        allow create: if isOwner(userId) && request.auth.uid == userId;
-        allow update: if isOwner(userId);
-        allow delete: if false;
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if false;
     }
 
     /**
-     * @description Rules for student attempts.
+     * @description Rules for student test attempts.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) User can create their own attempt.
-     * @allow (get) User can read their own attempt.
-     * @allow (update) User can update their own attempt.
-     * @deny (delete) User cannot delete their attempt.
-     * @deny (create) User cannot create other user attempts.
-     * @principle Enforces user-ownership for student attempts.
+     * @allow (create) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can create an attempt under their profile.
+     * @allow (get) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can read their attempt.
+     * @allow (update) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can update their attempt.
+     * @allow (list) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' can list all attempts under their profile.
+     * @deny (create) User 'OtherUserId' cannot create an attempt for user 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'.
+     * @deny (get) User 'OtherUserId' cannot read attempt 'attemptId' under profile 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'.
+     * @deny (update) User 'OtherUserId' cannot update attempt 'attemptId' under profile 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2'.
+     * @deny (delete) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' cannot delete their attempts.
+     * @principle Restricts access to a user's own test attempts.
      */
     match /users/{userId}/attempts/{attemptId} {
-        allow get: if isOwner(userId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId);
-        allow update: if isOwner(userId);
-        allow delete: if false;
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == resource.data.studentId;
+      allow delete: if false;
     }
 
     /**
-     * @description Rules for tests.
+     * @description Rules for test definitions.
      * @path /tests/{testId}
-     * @allow (get) Any signed-in user can read tests.
-     * @allow (create) Only admins can create tests.
-     * @allow (update) Only admins can update tests.
-     * @deny (delete) Only admins can delete tests.
-     * @principle Restricts test creation, updates, and deletion to administrators.
+     * @allow (get) Any signed-in user can read a test.
+     * @allow (create) Only admins and super admins can create a test.
+     * @allow (update) Only admins and super admins can update a test.
+     * @deny (create) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' (not an admin) cannot create a test.
+     * @deny (update) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' (not an admin) cannot update a test.
+     * @deny (delete) User 'KzQhtx3VQVT9sqlMRWcZnRzNrtv2' (not an admin) cannot delete a test.
+     * @principle Restricts write access to admins and super admins.
      */
     match /tests/{testId} {
-        allow get: if isSignedIn();
-        allow list: if isSignedIn();
-        allow create: if isAdmin();
-        allow update: if isAdmin();
-        allow delete: if isAdmin();
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isAdmin();
+      allow update: if isAdmin() && resource != null;
+      allow delete: if isAdmin() && resource != null;
     }
-
-      /**
-       * @description Rules for scale charts.
-       * @path /scaleCharts/{scaleChartId}
-       * @allow (get) Any user can read scale charts.
-       * @deny (create) No one can create scale charts.
-       * @deny (update) No one can update scale charts.
-       * @deny (delete) No one can delete scale charts.
-       * @principle Allows public read access to scale charts, but restricts all write operations.
-       */
-      match /scaleCharts/{scaleChartId} {
-        allow get: if true;
-        allow list: if true;
-        allow create: if false;
-        allow update: if false;
-        allow delete: if false;
-      }
+   /**
+     * @description Rules for scale charts.
+     * @path /scaleCharts/{scaleChartId}
+     * @allow (get) Any user can read a scale chart.
+     * @allow (list) Any user can list scale charts.
+     * @deny (create) No one can create, update, or delete scale charts (explicitly denied).
+     * @principle Public read access to scale charts, no write access granted.
+     */
+    match /scaleCharts/{scaleChartId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
   }
 }
