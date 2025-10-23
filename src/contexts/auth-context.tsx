@@ -2,14 +2,12 @@
 import type { ReactNode } from 'react';
 import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { User as AppUser, UserRole, Student } from '@/app/lib/types';
-import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth, useFirebaseApp } from '@/firebase';
+import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
   signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
   signInAnonymously,
-  initializeAuth,
-  browserSessionPersistence,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -108,8 +106,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { user: firebaseUser, isUserLoading: isFirebaseUserLoading } = useFirebaseUser();
-  let auth = useFirebaseAuth();
-  const firebaseApp = useFirebaseApp();
+  const auth = useFirebaseAuth();
   const firestore = useFirestore();
   const { toast } = useToast();
   const [appUser, setAppUser] = useState<AppUser | null>(null);
@@ -180,24 +177,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signInWithGoogle = () => {
-    if (!firebaseApp) {
-      toast({ variant: 'destructive', title: 'Firebase not initialized.' });
-      return;
-    }
-    // Re-initialize auth with session persistence to fix popup issues in iframes.
-    const auth = initializeAuth(firebaseApp, {
-        persistence: browserSessionPersistence
-    });
-    
+  const signInWithGoogle = async () => {
     setIsProcessingLogin(true);
     const provider = new GoogleAuthProvider();
-
-    signInWithPopup(auth, provider)
-      .then(result => {
-        // Success. The useEffect hook will handle user profile creation/syncing.
-      })
-      .catch(error => {
+    try {
+      await signInWithPopup(auth, provider);
+      // On success, the useEffect hook will handle the user profile creation/syncing.
+    } catch (error: any) {
         if (error.code === 'auth/popup-blocked-by-browser' || error.code === 'auth/cancelled-popup-request') {
              toast({
                 title: "Login Pop-up was blocked",
@@ -213,11 +199,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 duration: 5000,
             });
         }
-        console.error("DIAGNOSTICS: signInWithPopup FAILED.", error);
-      })
-      .finally(() => {
-        setIsProcessingLogin(false);
-      });
+        console.error("Google Sign-in Error:", error);
+    } finally {
+      setIsProcessingLogin(false);
+    }
   };
   
   const logout = () => {

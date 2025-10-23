@@ -15,7 +15,6 @@ import { useAuth, type UserRole } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
-import { getAuth, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
 function GoogleIcon() {
   return (
@@ -49,25 +48,6 @@ export default function LoginPage() {
   const handleGoogleSignIn = async () => {
     await signInWithGoogle();
   };
-
-  const handleDirectSignIn = () => {
-    console.log('Direct Sign-in Test button clicked.');
-    try {
-      const auth = getAuth();
-      const provider = new GoogleAuthProvider();
-      console.log('Calling signInWithPopup directly...');
-      signInWithPopup(auth, provider)
-        .then((result) => {
-          console.log('Direct Sign-in SUCCEEDED:', result);
-        })
-        .catch((error) => {
-          console.error('Direct Sign-in FAILED:', error.code, error.message);
-        });
-    } catch (error) {
-      console.error('Direct Sign-in threw an exception:', error);
-    }
-  };
-
 
   if (isAuthLoading && !isAuthenticated) {
     return (
@@ -105,9 +85,6 @@ export default function LoginPage() {
             <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
               <GoogleIcon />
               Sign in with Google
-            </Button>
-            <Button variant="destructive" className="w-full" type="button" onClick={handleDirectSignIn}>
-              Direct Sign-in Test
             </Button>
           </CardContent>
           <CardFooter className="flex flex-col gap-4">
