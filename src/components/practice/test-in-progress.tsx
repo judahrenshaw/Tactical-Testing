@@ -40,18 +40,54 @@ interface TestInProgressProps {
 export default function TestInProgress({ test, section, onFinishTest, isInstaGrade, isMockExam = false, examSections = [] }: TestInProgressProps) {
   const { user } = useAuth();
   const { tests } = useTests();
-  const [answers, setAnswers] = useState<AnswerAttempt[]>([]);
+  const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const sectionsToTake = useMemo(() => isMockExam ? examSections : [section], [isMockExam, examSections, section]);
+
+  // Generate answer keys and initial answers state using useMemo to prevent re-creation on every render
+  const { answerKey, initialAnswers } = useMemo(() => {
+    const fullAnswerKey: string[] = [];
+    const initialAnswersSetup: AnswerAttempt[] = [];
+    let qNum = 1;
+
+    // Pre-populate mock answer keys if they don't exist
+    for (const currentTest of tests) {
+        for (const sec of currentTest.sections) {
+            const keyId = `${currentTest.id}_${sec.id}`;
+            if (!MOCK_ANSWER_KEYS[keyId]) {
+                 const choices = sec.answerChoices.slice(0, sec.name === 'Math' ? 5 : 4);
+                 const evenChoices = sec.name === 'Math' ? ['F', 'G', 'H', 'J', 'K'] : ['F', 'G', 'H', 'J'];
+                 MOCK_ANSWER_KEYS[keyId] = generateAnswerKey(sec.questionCount, choices, evenChoices);
+            }
+        }
+    }
+
+    for (const sec of sectionsToTake) {
+        const key = MOCK_ANSWER_KEYS[`${test.id}_${sec.id}`] || [];
+        fullAnswerKey.push(...key);
+        for (let i = 0; i < sec.questionCount; i++) {
+            initialAnswersSetup.push({
+                questionNumber: qNum++,
+                crossedOutAnswers: [],
+                isDit: false,
+                isDash: false,
+                timeSpent: 0,
+                isFinal: false,
+            });
+        }
+    }
+    return { answerKey: fullAnswerKey, initialAnswers: initialAnswersSetup };
+  }, [tests, sectionsToTake, test.id]);
+
+
+  const [answers, setAnswers] = useState<AnswerAttempt[]>(initialAnswers);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [startTime, setStartTime] = useState(0);
-  const [questionStartTime, setQuestionStartTime] = useState(0);
+  const [startTime] = useState(Date.now());
+  const [questionStartTime, setQuestionStartTime] = useState(Date.now());
   const [isFinished, setIsFinished] = useState(false);
   const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'>[] | null>(null);
-  const [answerKey, setAnswerKey] = useState<string[]>([]);
-  const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
   const [isReviewPhase, setIsReviewPhase] = useState(false);
-
-  const sectionsToTake = isMockExam ? examSections : [section];
 
   const totalQuestions = useMemo(() => {
     return sectionsToTake.reduce((sum, sec) => sum + sec.questionCount, 0);
@@ -82,50 +118,14 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     return { section: sectionsToTake[0], questionNumberInSection: currentQuestion };
   }, [currentQuestion, sectionsToTake]);
 
-
   useEffect(() => {
-    const fullAnswerKey: string[] = [];
-    const initialAnswers: AnswerAttempt[] = [];
-    let qNum = 1;
-
-    for (const currentTest of tests) {
-        for (const sec of currentTest.sections) {
-            const keyId = `${currentTest.id}_${sec.id}`;
-            if (!MOCK_ANSWER_KEYS[keyId]) {
-                 const choices = sec.answerChoices.slice(0, sec.name === 'Math' ? 5 : 4);
-                 const evenChoices = sec.name === 'Math' ? ['F', 'G', 'H', 'J', 'K'] : ['F', 'G', 'H', 'J'];
-                 MOCK_ANSWER_KEYS[keyId] = generateAnswerKey(sec.questionCount, choices, evenChoices);
-            }
-        }
-    }
-
-    for (const sec of sectionsToTake) {
-        const key = MOCK_ANSWER_KEYS[`${test.id}_${sec.id}`] || [];
-        fullAnswerKey.push(...key);
-        for (let i = 0; i < sec.questionCount; i++) {
-            initialAnswers.push({
-                questionNumber: qNum++,
-                crossedOutAnswers: [],
-                isDit: false,
-                isDash: false,
-                timeSpent: 0,
-                isFinal: false,
-            });
-        }
-    }
-
-    setAnswerKey(fullAnswerKey);
-    setAnswers(initialAnswers);
-    
-    setStartTime(Date.now());
-    setQuestionStartTime(Date.now());
-
+    // This effect now only handles the cleanup of the timer.
     return () => {
       if (advanceTimerRef.current) {
         clearTimeout(advanceTimerRef.current);
       }
     }
-  }, [section, test.id, sectionsToTake, tests]);
+  }, []);
 
   const recordTime = useCallback(() => {
     const now = Date.now();
