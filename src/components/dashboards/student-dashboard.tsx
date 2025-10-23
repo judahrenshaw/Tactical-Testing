@@ -17,7 +17,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
 import { useUsers } from '@/hooks/use-users';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
     English: 42.0,
@@ -77,6 +77,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
+  const router = useRouter();
   
   const user = useMemo(() => {
     if (studentId) {
@@ -115,9 +116,9 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
         description={isOwnDashboard ? "Ready for your next session? Let's get started." : `Viewing analytics for ${user?.name}.`}
         actions={
           isOwnDashboard ? (
-          <Button asChild>
-            <Link href="/dashboard/practice"><BookOpenCheck />Start Practice Test</Link>
-          </Button>
+          <Button onClick={() => router.push('/dashboard/practice')}>
+              <BookOpenCheck />Start Practice Test
+            </Button>
           ) : undefined
         }
       />

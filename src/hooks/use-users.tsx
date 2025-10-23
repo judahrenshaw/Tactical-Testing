@@ -1,8 +1,8 @@
 'use client';
-import { createContext, useContext, useMemo, ReactNode, useEffect, useState } from 'react';
-import type { User, Educator } from '@/app/lib/types';
+import { createContext, useContext, useMemo, ReactNode, useCallback } from 'react';
+import type { User } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
-import { collection, doc, setDoc, deleteDoc, getDocs, query, where, documentId } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
@@ -23,90 +23,30 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
     const { user: authUser, isAuthLoading } = useAuth();
     
-    const [users, setUsers] = useState<User[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<Error | null>(null);
+    // Only admins should fetch all users. Other roles will get an empty array 
+    // and rely on specific queries if they need to see other users (e.g. an educator fetching their students).
+    const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
 
     const usersCollectionRef = useMemoFirebase(() => {
-        if (!firestore || !authUser) return null;
-        // Admins and Super Admins fetch everyone
-        if (authUser?.role === 'Admin' || authUser?.role === 'Super Admin') {
-            return collection(firestore, 'users');
-        }
-        // Educators do not fetch everyone here.
-        return null; 
-    }, [firestore, authUser]);
+        if (!firestore || !shouldFetchAll) return null;
+        return collection(firestore, 'users');
+    }, [firestore, shouldFetchAll]);
 
-    const { data: allUsers, isLoading: isAdminLoading, error: adminError } = useCollection<User>(usersCollectionRef);
+    const { data: allUsers, isLoading: isUsersLoading, error } = useCollection<User>(usersCollectionRef);
 
-    useEffect(() => {
-        const fetchEducatorData = async () => {
-            if (!firestore || !authUser || authUser.role !== 'Educator') {
-                return;
-            }
+    // If the current user is not an admin, the 'users' list will just be themselves.
+    const users = useMemo(() => {
+        if (shouldFetchAll) return allUsers || [];
+        if (authUser) return [authUser];
+        return [];
+    }, [shouldFetchAll, allUsers, authUser]);
 
-            setIsLoading(true);
-            const educatorUser = authUser as Educator;
-            const studentIds = educatorUser.assignedStudentIds;
-
-            if (!studentIds || studentIds.length === 0) {
-                // Still include the educator themselves in the user list
-                setUsers([authUser]);
-                setIsLoading(false);
-                return;
-            }
-            
-            try {
-                // Fetch assigned student documents
-                const studentsQuery = query(collection(firestore, 'users'), where(documentId(), 'in', studentIds));
-                
-                const studentsSnapshot = await getDocs(studentsQuery);
-
-                const studentDocs = studentsSnapshot.docs.map(d => d.data() as User);
-                
-                // Combine self and students
-                setUsers([...studentDocs, authUser]);
-                setError(null);
-
-            } catch (e) {
-                 const contextualError = new FirestorePermissionError({
-                    path: `users/{assigned_student_ids}`,
-                    operation: 'list',
-                });
-                setError(contextualError);
-                errorEmitter.emit('permission-error', contextualError);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        if (isAuthLoading) {
-            setIsLoading(true);
-            return;
-        }
-
-        if (authUser?.role === 'Admin' || authUser?.role === 'Super Admin') {
-            setUsers(allUsers || []);
-            setIsLoading(isAdminLoading);
-            setError(adminError);
-        } else if (authUser?.role === 'Educator') {
-            fetchEducatorData();
-        } else if (authUser?.role === 'Student') {
-            // Students only need to know about themselves
-            setUsers(authUser ? [authUser] : []);
-            setIsLoading(false);
-        } else {
-            // No user or unknown role
-            setUsers([]);
-            setIsLoading(false);
-        }
-
-    }, [authUser, allUsers, isAdminLoading, adminError, isAuthLoading, firestore]);
+    const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
 
-    const addUser = (newUser: Partial<User>) => {
-        if (!firestore || !authUser || !newUser.id) {
-            console.error("Firestore not available, user not authenticated, or user ID is missing");
+    const addUser = useCallback((newUser: Partial<User>) => {
+        if (!firestore || !newUser.id) {
+            console.error("Firestore not available or user ID is missing for new user");
             return;
         }
         
@@ -119,11 +59,11 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             });
             errorEmitter.emit('permission-error', contextualError);
         });
-    };
+    }, [firestore]);
 
-    const updateUser = (updatedUser: User) => {
-        if (!firestore || !authUser) {
-          console.error("Firestore not available or user not authenticated");
+    const updateUser = useCallback((updatedUser: User) => {
+        if (!firestore) {
+          console.error("Firestore not available");
           return;
         }
         const userRef = doc(firestore, 'users', updatedUser.id);
@@ -135,11 +75,11 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             });
             errorEmitter.emit('permission-error', contextualError);
         });
-      };
+      }, [firestore]);
     
-      const deleteUser = (userId: string) => {
-        if (!firestore || !authUser) {
-          console.error("Firestore not available or user not authenticated");
+      const deleteUser = useCallback((userId: string) => {
+        if (!firestore) {
+          console.error("Firestore not available");
           return;
         }
         const userRef = doc(firestore, 'users', userId);
@@ -150,7 +90,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             });
             errorEmitter.emit('permission-error', contextualError);
         });
-      };
+      }, [firestore]);
 
     const contextValue = useMemo(() => ({
         users,
@@ -159,7 +99,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         addUser,
         updateUser,
         deleteUser,
-    }), [users, isLoading, error]);
+    }), [users, isLoading, error, addUser, updateUser, deleteUser]);
 
     return (
         <UsersContext.Provider value={contextValue}>
