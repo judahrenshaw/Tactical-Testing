@@ -222,10 +222,18 @@ function ImportTestDialog({
   const [files, setFiles] = useState<FileList | null>(null);
   const [isParsing, setIsParsing] = useState(false);
 
-  const parseCSV = (csvText: string): { tests: (Omit<Test, 'id'> & { id?: string })[], skippedRows: number, reason: string } => {
+  const parseCSV = (
+    csvText: string,
+    batchTests: Map<string, (Omit<Test, 'id'> & { id?: string })>
+  ): {
+    testsMap: Map<string, (Omit<Test, 'id'> & { id?: string })>;
+    skippedRows: number;
+    reason: string;
+  } => {
     const lines = csvText.trim().split(/\r\n|\n/);
-    if (lines.length < 2) return { tests: [], skippedRows: 0, reason: "File is empty or contains only a header." };
-    
+    if (lines.length < 2)
+      return { testsMap: batchTests, skippedRows: 0, reason: 'File is empty or contains only a header.' };
+  
     const headerSynonyms: Record<string, keyof Test | keyof TestSection | 'correctAnswer'> = {
         'bookid': 'bookId', 'book_id': 'bookId',
         'testid': 'bookId', 'test_id': 'bookId',
@@ -253,10 +261,9 @@ function ImportTestDialog({
 
     if (missingHeaders.length > 0) {
         const reason = `CSV is missing required headers for tests/keys. Could not find a column for: ${missingHeaders.join(', ')}.`;
-        return { tests: [], skippedRows: lines.length - 1, reason };
+        return { testsMap: batchTests, skippedRows: lines.length - 1, reason };
     }
     
-    const testsMap = new Map<string, (Omit<Test, 'id'> & { id?: string })>();
     let skippedRowCount = 0;
     let skipReason = '';
 
@@ -310,46 +317,47 @@ function ImportTestDialog({
         }
 
         const testMapKey = `${bookId}_${testNumber}`;
-        const existingTest = existingTests.find(t => t.bookId === bookId && t.testNumber === testNumber);
-
-        if (!testsMap.has(testMapKey)) {
-            const baseTest = existingTest 
-            ? { ...JSON.parse(JSON.stringify(existingTest)) }
-            : {
-                title: `Test ${testNumber}`,
-                bookId,
-                testNumber,
-                version: (headerMap.version !== undefined && data[headerMap.version]) || '1.0.0',
-                importedBy: '',
-                importedAt: '',
-                sections: [],
-                scaleChartType: scaleChartType as 'old' | 'new',
-              };
-            
-            if(existingTest) {
-                // IMPORTANT FIX: Only clear answers for sections that are actually in the new CSV.
-                baseTest.sections.forEach((s: TestSection) => {
-                    const sectionCsvKey = `${bookId}_${testNumber}_${s.name.toLowerCase()}`;
-                    if (sectionsInCsv.has(sectionCsvKey)) {
-                        s.answers = [];
-                    }
-                });
-            }
-            testsMap.set(testMapKey, baseTest);
-        }
-        const currentTest = testsMap.get(testMapKey)!;
+        const existingTestInBatch = batchTests.get(testMapKey);
+        const existingTestOnDisk = existingTests.find(t => t.bookId === bookId && t.testNumber === testNumber);
         
+        let currentTest = existingTestInBatch || (existingTestOnDisk ? JSON.parse(JSON.stringify(existingTestOnDisk)) : undefined);
+        
+        if (!currentTest) {
+          currentTest = {
+            title: `Test ${testNumber}`,
+            bookId,
+            testNumber,
+            version: (headerMap.version !== undefined && data[headerMap.version]) || '1.0.0',
+            importedBy: '',
+            importedAt: '',
+            sections: [],
+            scaleChartType: scaleChartType as 'old' | 'new',
+          };
+        }
+        
+        // Ensure answers for sections in THIS CSV are cleared to avoid duplication
+        const sectionInCsvKey = `${bookId}_${testNumber}_${sectionName.toLowerCase()}`;
+        if (sectionsInCsv.has(sectionInCsvKey)) {
+            const sectionToClear = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
+            if (sectionToClear) {
+                sectionToClear.answers = [];
+            }
+        }
+        
+        if (!batchTests.has(testMapKey)) {
+          batchTests.set(testMapKey, currentTest);
+        }
+
         currentTest.scaleChartType = scaleChartType as 'old' | 'new';
 
         let currentSection = currentTest.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
         if (!currentSection) {
-            const existingSectionOnDisk = existingTest?.sections.find(s => s.name.toLowerCase() === sectionName.toLowerCase());
             currentSection = {
                 id: sectionName,
                 name: sectionName,
-                questionCount: existingSectionOnDisk?.questionCount || 0,
-                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : (existingSectionOnDisk?.timeInMinutes || 0),
-                answerChoices: existingSectionOnDisk?.answerChoices || ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+                questionCount: 0,
+                timeInMinutes: timeInMinutes > 0 ? timeInMinutes : 0,
+                answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
                 answers: [],
             };
             currentTest.sections.push(currentSection);
@@ -364,13 +372,13 @@ function ImportTestDialog({
         }
     }
     
-    for (const test of testsMap.values()) {
+    for (const test of batchTests.values()) {
         for(const section of test.sections) {
             section.questionCount = section.answers.length;
         }
     }
 
-    return { tests: Array.from(testsMap.values()), skippedRows: skippedRowCount, reason: skipReason };
+    return { testsMap: batchTests, skippedRows: skippedRowCount, reason: skipReason };
   };
   
 
@@ -385,17 +393,15 @@ function ImportTestDialog({
     }
 
     setIsParsing(true);
-    let allTestsToImport: (Omit<Test, 'id'> & { id?: string })[] = [];
+    let cumulativeTestsMap = new Map<string, (Omit<Test, 'id'> & { id?: string })>();
     let totalSkippedRows = 0;
     let lastSkipReason = '';
 
     for (const file of Array.from(files)) {
         try {
             const text = await file.text();
-            const { tests, skippedRows, reason } = parseCSV(text);
-            if (tests.length > 0) {
-                allTestsToImport.push(...tests);
-            }
+            // Pass the cumulative map to the parser. The parser will modify it by reference.
+            const { testsMap, skippedRows, reason } = parseCSV(text, cumulativeTestsMap);
             if (skippedRows > 0) {
                 totalSkippedRows += skippedRows;
                 lastSkipReason = reason;
@@ -409,6 +415,8 @@ function ImportTestDialog({
               });
         }
     }
+
+    const allTestsToImport = Array.from(cumulativeTestsMap.values());
 
     if (allTestsToImport.length > 0) {
         onImport(allTestsToImport);
