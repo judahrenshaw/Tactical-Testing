@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback } from 'react';
 import type { ScaleChart, Test } from '@/app/lib/types';
-import { useFirestore, useCollection, useMemoFirebase, useAuth as useFirebaseAuth } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
@@ -19,16 +19,14 @@ const ScaleChartsContext = createContext<ScaleChartsContextType | null>(null);
 
 export function ScaleChartsProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
-    const { user: authUser, isAuthLoading } = useFirebaseAuth();
+    const { user: authUser, isAuthLoading } = useAuth();
     
-    // Only admins should fetch all charts globally.
-    // Other roles will fetch them on the pages where they are needed.
     const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
 
     const chartsCollectionRef = useMemoFirebase(() => {
       if (!firestore || !shouldFetchAll) return null;
       return collection(firestore, 'scaleCharts');
-    }, [firestore, shouldFetchAll]);
+    }, [firestore, shouldFetchAll, authUser]); // Added authUser to dependency array
   
     const { data, isLoading: isChartsLoading, error } = useCollection<ScaleChart>(chartsCollectionRef);
 
@@ -76,9 +74,7 @@ export function ScaleChartsProvider({ children }: { children: ReactNode }) {
     }, [firestore]);
 
     const getChartForTest = useCallback((test: Test, sectionName: string): ScaleChart | undefined => {
-        if (!test) return undefined;
-        // This function will still work because admins will have all charts loaded.
-        // For students, we will need to ensure charts are loaded where needed if this doesn't work.
+        if (!test || scaleCharts.length === 0) return undefined;
         const chartId = `${test.scaleChartType}_${sectionName}`;
         return scaleCharts.find(c => c.id === chartId);
     }, [scaleCharts]);
