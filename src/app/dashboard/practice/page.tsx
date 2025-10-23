@@ -20,15 +20,25 @@ import { useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useTests } from '@/hooks/use-tests';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 
-export default function PracticePage() {
-  const { tests, isLoading } = useTests();
+function PracticePageContent() {
+  const firestore = useFirestore();
+  
+  const testsCollectionRef = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'tests');
+  }, [firestore]);
+
+  const { data: tests, isLoading } = useCollection<Test>(testsCollectionRef);
+
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [selectedSection, setSelectedSection] = useState<TestSection | null>(null);
   const [isTestStarted, setIsTestStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
-    const test = tests.find((t) => t.id === testId) || null;
+    const test = tests?.find((t) => t.id === testId) || null;
     setSelectedTest(test);
     setSelectedSection(null);
   };
@@ -85,7 +95,7 @@ export default function PracticePage() {
                   <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  {tests.map((test) => (
+                  {tests?.map((test) => (
                     <SelectItem key={test.id} value={test.id}>
                       {test.title} - Test {test.testNumber}
                     </SelectItem>
@@ -134,4 +144,9 @@ export default function PracticePage() {
       </div>
     </div>
   );
+}
+
+
+export default function PracticePage() {
+    return <PracticePageContent />
 }

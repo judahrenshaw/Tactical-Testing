@@ -21,18 +21,26 @@ import type { Test } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
-import { useTests } from '@/hooks/use-tests';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 
 const SECTION_ORDER = ['English', 'Math', 'Reading', 'Science', 'Writing'];
 
-export default function MockExamPage() {
+function MockExamPageContent() {
   const { user } = useAuth();
-  const { tests, isLoading } = useTests();
+  const firestore = useFirestore();
+
+  const testsCollectionRef = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'tests');
+  }, [firestore]);
+
+  const { data: tests, isLoading } = useCollection<Test>(testsCollectionRef);
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [isExamStarted, setIsExamStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
-    const test = tests.find((t) => t.id === testId) || null;
+    const test = tests?.find((t) => t.id === testId) || null;
     setSelectedTest(test);
   };
 
@@ -106,7 +114,7 @@ export default function MockExamPage() {
                   <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  {tests.map((test) => (
+                  {tests?.map((test) => (
                     <SelectItem key={test.id} value={test.id}>
                       {test.title} - Test {test.testNumber}
                     </SelectItem>
@@ -128,4 +136,9 @@ export default function MockExamPage() {
       </div>
     </div>
   );
+}
+
+
+export default function MockExamPage() {
+    return <MockExamPageContent />;
 }

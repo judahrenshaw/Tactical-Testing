@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback } from 'react';
-import type { Test, User, ScaleChart as ScaleChartData } from '@/app/lib/types';
-import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
+import type { Test, User } from '@/app/lib/types';
+import { useFirestore, useCollection, useMemoFirebase, useAuth as useFirebaseAuth } from '@/firebase';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
@@ -12,7 +12,6 @@ interface TestsContextType {
     isLoading: boolean;
     error: Error | null;
     addOrUpdateTests: (testsToProcess: (Omit<Test, 'id'> & { id?: string })[], user: User) => void;
-    addOrUpdateScaleCharts: (charts: Omit<ScaleChartData, 'id'>[]) => void;
     deleteTest: (testId: string) => void;
 }
 
@@ -20,12 +19,16 @@ const TestsContext = createContext<TestsContextType | null>(null);
 
 export function TestsProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
-    const { isAuthLoading } = useAuth();
+    const { user: authUser, isAuthLoading } = useFirebaseAuth();
     
+    // Only admins should fetch all tests globally.
+    // Other roles will fetch them on the pages where they are needed.
+    const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
+
     const testsCollectionRef = useMemoFirebase(() => {
-      if (!firestore) return null;
+      if (!firestore || !shouldFetchAll) return null;
       return collection(firestore, 'tests');
-    }, [firestore]);
+    }, [firestore, shouldFetchAll]);
   
     const { data, isLoading: isTestsLoading, error } = useCollection<Test>(testsCollectionRef);
 
@@ -64,27 +67,6 @@ export function TestsProvider({ children }: { children: ReactNode }) {
           errorEmitter.emit('permission-error', contextualError);
       });
     }, [firestore]);
-
-    const addOrUpdateScaleCharts = useCallback((charts: Omit<ScaleChartData, 'id'>[]) => {
-        if (!firestore) return;
-
-        const batch = writeBatch(firestore);
-
-        charts.forEach(chartData => {
-            const chartId = `${chartData.type}_${chartData.sectionName}`;
-            const chartRef = doc(firestore, 'scaleCharts', chartId);
-            batch.set(chartRef, chartData, { merge: true });
-        });
-
-        batch.commit().catch(e => {
-            const contextualError = new FirestorePermissionError({
-                path: 'batch operation on /scaleCharts',
-                operation: 'write',
-                requestResourceData: { charts: charts.map(c => `${c.type}_${c.sectionName}`) }
-            });
-            errorEmitter.emit('permission-error', contextualError);
-        });
-    }, [firestore]);
   
     const deleteTest = useCallback(async (testId: string) => {
       if (!firestore) {
@@ -108,9 +90,8 @@ export function TestsProvider({ children }: { children: ReactNode }) {
         isLoading: isAuthLoading || isTestsLoading,
         error,
         addOrUpdateTests,
-        addOrUpdateScaleCharts,
         deleteTest
-    }), [tests, isAuthLoading, isTestsLoading, error, addOrUpdateTests, addOrUpdateScaleCharts, deleteTest]);
+    }), [tests, isAuthLoading, isTestsLoading, error, addOrUpdateTests, deleteTest]);
   
     return (
         <TestsContext.Provider value={contextValue}>
