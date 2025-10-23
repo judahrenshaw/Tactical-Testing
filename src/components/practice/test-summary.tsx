@@ -14,7 +14,7 @@ import { Edit } from 'lucide-react';
 import { useMemo, useEffect } from 'react';
 import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 interface TestSummaryProps {
   data: Omit<TestSummaryData, 'id' | 'completedAt'>[]; // Now an array
@@ -24,6 +24,7 @@ interface TestSummaryProps {
 
 export default function TestSummary({ data, onStartNewTest, isMockExam = false }: TestSummaryProps) {
   const addMultipleAttempts = useAddMultipleAttempts();
+  const router = useRouter();
 
   useEffect(() => {
     // This effect runs once when the component mounts to add all attempts.
@@ -32,7 +33,7 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
       addMultipleAttempts(attemptsToSave);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Pass data in dependency array to ensure it's not stale, but only run once on mount.
+  }, []); // Empty dependency array ensures this runs only once on mount.
 
   const compositeScore = useMemo(() => {
     if (!isMockExam || data.length < 4) return null; // Typically need 4 sections for a composite
@@ -99,8 +100,8 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
           </div>
         </CardContent>
         <CardFooter className="flex-col sm:flex-row gap-2 justify-end">
-           <Button variant="outline" asChild>
-              <Link href="/dashboard/results">View All Results</Link>
+           <Button variant="outline" onClick={() => router.push('/dashboard/results')}>
+              View All Results
           </Button>
           <Button onClick={onStartNewTest}>
             <Edit className="mr-2 h-4 w-4" />
