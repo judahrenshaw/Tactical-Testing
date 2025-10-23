@@ -21,21 +21,13 @@ import type { Test } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { useTests } from '@/hooks/use-tests';
 
 const SECTION_ORDER = ['English', 'Math', 'Reading', 'Science', 'Writing'];
 
 function MockExamPageContent() {
   const { user } = useAuth();
-  const firestore = useFirestore();
-
-  const testsCollectionRef = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collection(firestore, 'tests');
-  }, [firestore]);
-
-  const { data: tests, isLoading } = useCollection<Test>(testsCollectionRef);
+  const { tests, isLoading } = useTests();
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [isExamStarted, setIsExamStarted] = useState(false);
 

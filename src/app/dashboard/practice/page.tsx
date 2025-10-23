@@ -20,18 +20,9 @@ import { useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useTests } from '@/hooks/use-tests';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
 
 function PracticePageContent() {
-  const firestore = useFirestore();
-  
-  const testsCollectionRef = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collection(firestore, 'tests');
-  }, [firestore]);
-
-  const { data: tests, isLoading } = useCollection<Test>(testsCollectionRef);
+  const { tests, isLoading } = useTests();
 
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [selectedSection, setSelectedSection] = useState<TestSection | null>(null);
