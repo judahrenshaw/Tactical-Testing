@@ -1,6 +1,7 @@
-// Use ES module imports
-import admin from 'firebase-admin';
-import { readFile } from 'fs/promises';
+// Use CommonJS imports
+const admin = require('firebase-admin');
+const fs = require('fs');
+const path = require('path');
 
 // --- CONFIGURATION ---
 // TODO: Replace with the actual UID of the user you want to make an admin.
@@ -13,9 +14,8 @@ const roleToSet = 'Super Admin'; // Can be 'Super Admin', 'Admin', 'Educator', e
 
 // Load the service account key from a local file.
 // Ensure the path is correct.
-const serviceAccount = JSON.parse(
-  await readFile(new URL('./service-account.json', import.meta.url))
-);
+const serviceAccountPath = path.resolve(__dirname, './service-account.json');
+const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
 
 // Initialize the Firebase Admin SDK.
 admin.initializeApp({
