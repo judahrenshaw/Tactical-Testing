@@ -401,7 +401,19 @@
     "providers": [
       "google",
       "email"
-    ]
+    ],
+    "customClaims": {
+      "role": {
+        "type": "string",
+        "enum": [
+          "Super Admin",
+          "Admin",
+          "Educator",
+          "Student"
+        ],
+        "description": "Application-specific role for the user, embedded in their auth token for efficient security rule checks."
+      }
+    }
   },
   "firestore": {
     "/users/{userId}": {
@@ -420,7 +432,7 @@
       "schema": {
         "$ref": "#/entities/Test"
       },
-      "description": "Stores test definitions. All authenticated users can read tests, but only users with an 'Admin' or 'Super Admin' role can write to this collection."
+      "description": "Stores test definitions. All authenticated users can read tests, but only users with an 'Admin' or 'Super Admin' role claim on their auth token can write to this collection."
     }
   }
 }
