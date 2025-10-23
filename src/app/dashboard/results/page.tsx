@@ -25,7 +25,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useTestAttempts, useDeleteAttempt } from '@/hooks/use-test-attempts';
 import ClientOnly from '@/components/client-only';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import type { TestSummaryData } from '@/app/lib/types';
 import {
   AlertDialog,
@@ -37,6 +37,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Skeleton } from '@/components/ui/skeleton';
+import Link from 'next/link';
 
 function DeleteAttemptDialog({
   attempt,
@@ -77,10 +80,142 @@ function DeleteAttemptDialog({
   );
 }
 
+function ResultsTable({
+  attempts,
+  onDeleteClick,
+  isMockExam,
+}: {
+  attempts: TestSummaryData[];
+  onDeleteClick: (attempt: TestSummaryData) => void;
+  isMockExam: boolean;
+}) {
+  if (attempts.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 py-16 text-center">
+        <h3 className="font-headline text-lg">No Attempts Yet</h3>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Complete a {isMockExam ? 'mock exam' : 'practice section'} to see your results here.
+        </p>
+        <Button asChild className="mt-4">
+            <Link href={isMockExam ? '/dashboard/mock-exam' : '/dashboard/practice'}>
+                Start a New Session
+            </Link>
+        </Button>
+      </div>
+    );
+  }
+
+  // Group mock exams by completion date
+  const groupedMockExams = useMemo(() => {
+    if (!isMockExam) return [];
+    const groups: Record<string, TestSummaryData[]> = {};
+    attempts.forEach(attempt => {
+      const dateKey = new Date(attempt.completedAt).toISOString().split('T')[0];
+      if (!groups[dateKey]) {
+        groups[dateKey] = [];
+      }
+      groups[dateKey].push(attempt);
+    });
+    return Object.values(groups);
+  }, [attempts, isMockExam]);
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Test</TableHead>
+          <TableHead>Section</TableHead>
+          <TableHead>Date</TableHead>
+          <TableHead>Scaled Score</TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {isMockExam ? (
+            groupedMockExams.map((group, index) => (
+                group.map((attempt, attemptIndex) => (
+                    <TableRow key={attempt.id}>
+                        {attemptIndex === 0 && (
+                            <TableCell rowSpan={group.length} className="font-medium align-top pt-4">
+                                {attempt.test.title} - Test {attempt.test.testNumber}
+                            </TableCell>
+                        )}
+                        <TableCell>{attempt.sectionName}</TableCell>
+                        <TableCell>{new Date(attempt.completedAt).toLocaleDateString()}</TableCell>
+                        <TableCell>{attempt.scaledScore}</TableCell>
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button aria-haspopup="true" size="icon" variant="ghost">
+                                <MoreHorizontal className="h-4 w-4" />
+                                <span className="sr-only">Toggle menu</span>
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem>View Details</DropdownMenuItem>
+                              <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10" onClick={() => onDeleteClick(attempt)}>
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                  </TableRow>
+                ))
+            ))
+        ) : (
+            attempts.map((attempt) => (
+              <TableRow key={attempt.id}>
+                <TableCell className="font-medium">
+                  {attempt.test.title} - Test {attempt.test.testNumber}
+                </TableCell>
+                <TableCell>{attempt.sectionName}</TableCell>
+                <TableCell>
+                  {new Date(attempt.completedAt).toLocaleDateString()}
+                </TableCell>
+                <TableCell>{attempt.scaledScore}</TableCell>
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button aria-haspopup="true" size="icon" variant="ghost">
+                        <MoreHorizontal className="h-4 w-4" />
+                        <span className="sr-only">Toggle menu</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem>View Details</DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10" onClick={() => onDeleteClick(attempt)}>
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
 function ResultsPageContent() {
   const { attempts, isLoading } = useTestAttempts();
-  const deleteAttempt  = useDeleteAttempt();
+  const deleteAttempt = useDeleteAttempt();
   const [attemptToDelete, setAttemptToDelete] = useState<TestSummaryData | null>(null);
+
+  const { practiceAttempts, mockExamAttempts } = useMemo(() => {
+    const practice: TestSummaryData[] = [];
+    const mock: TestSummaryData[] = [];
+    attempts.forEach(attempt => {
+      if (attempt.isMockExam) {
+        mock.push(attempt);
+      } else {
+        practice.push(attempt);
+      }
+    });
+    return { practiceAttempts: practice, mockExamAttempts: mock };
+  }, [attempts]);
 
   const handleDeleteClick = (attempt: TestSummaryData) => {
     setAttemptToDelete(attempt);
@@ -91,16 +226,13 @@ function ResultsPageContent() {
     setAttemptToDelete(null);
   };
 
-
   if (isLoading) {
     return (
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 space-y-4">
+        <Skeleton className="h-10 w-64" />
         <Card>
-          <CardHeader>
-            <CardTitle className="font-headline">Loading Results...</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="h-48 w-full animate-pulse rounded-lg bg-muted"></div>
+          <CardContent className="pt-6">
+            <div className="h-64 w-full animate-pulse rounded-lg bg-muted"></div>
           </CardContent>
         </Card>
       </div>
@@ -110,75 +242,46 @@ function ResultsPageContent() {
   return (
     <>
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-headline">Completed Sections</CardTitle>
-            <CardDescription>
-              A history of all your completed practice sections.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {attempts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 py-16 text-center">
-                <h3 className="font-headline text-lg">No Attempts Yet</h3>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Complete a practice section to see your results here.
-                </p>
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Test</TableHead>
-                    <TableHead>Section</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Scaled Score</TableHead>
-                    <TableHead>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {attempts.map((attempt) => (
-                    <TableRow key={attempt.id}>
-                      <TableCell className="font-medium">
-                        {attempt.test.title} - Test {attempt.test.testNumber}
-                      </TableCell>
-                      <TableCell>{attempt.sectionName}</TableCell>
-                      <TableCell>
-                        {new Date(attempt.completedAt).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell>{attempt.scaledScore}</TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              aria-haspopup="true"
-                              size="icon"
-                              variant="ghost"
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Toggle menu</span>
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem>View Details</DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                              onClick={() => handleDeleteClick(attempt)}
-                            >
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+        <Tabs defaultValue="practice">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="practice">Practice Sections</TabsTrigger>
+            <TabsTrigger value="mock_exams">Mock Exams</TabsTrigger>
+          </TabsList>
+          <TabsContent value="practice">
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-headline">Practice Sections</CardTitle>
+                <CardDescription>
+                  Results from your individual section practice sessions.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResultsTable
+                  attempts={practiceAttempts}
+                  onDeleteClick={handleDeleteClick}
+                  isMockExam={false}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="mock_exams">
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-headline">Mock Exams</CardTitle>
+                <CardDescription>
+                  Results from your full-length mock exams.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResultsTable
+                  attempts={mockExamAttempts}
+                  onDeleteClick={handleDeleteClick}
+                  isMockExam={true}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
       <DeleteAttemptDialog
         attempt={attemptToDelete}

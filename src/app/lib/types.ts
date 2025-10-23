@@ -96,4 +96,5 @@ export interface TestSummaryData {
     // This will be calculated from the answer key
     rawScore: number;
     scaledScore: number;
+    isMockExam?: boolean;
 }

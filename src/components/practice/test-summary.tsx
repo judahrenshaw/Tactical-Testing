@@ -28,7 +28,8 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
   useEffect(() => {
     // This effect runs once when the component mounts to add all attempts.
     if (data && data.length > 0) {
-      addMultipleAttempts(data);
+      const attemptsToSave = data.map(attempt => ({ ...attempt, isMockExam }));
+      addMultipleAttempts(attemptsToSave);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Pass data in dependency array to ensure it's not stale, but only run once on mount.
