@@ -324,9 +324,41 @@ function DeleteTestDialog({
   );
 }
 
+function TestDetailsDialog({
+    test,
+    open,
+    onOpenChange,
+  }: {
+    test: Test | null;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) {
+    if (!test) return null;
+  
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Test Details: {test.title} - Test {test.testNumber}</DialogTitle>
+            <DialogDescription>
+              Viewing the raw data for the selected test as it exists in the database.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-y-auto rounded-md bg-muted p-4">
+            <pre className="text-xs">{JSON.stringify(test, null, 2)}</pre>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => onOpenChange(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
 export default function TestsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [testToDelete, setTestToDelete] = useState<Test | null>(null);
+  const [testToView, setTestToView] = useState<Test | null>(null);
   const { user } = useAuth();
   const { tests, isLoading, addOrUpdateTests, deleteTest } = useTests();
 
@@ -341,6 +373,10 @@ export default function TestsPage() {
   const handleDeleteClick = (test: Test) => {
     setTestToDelete(test);
   };
+  
+  const handleViewDetailsClick = (test: Test) => {
+    setTestToView(test);
+  }
 
   const confirmDelete = (testId: string) => {
     deleteTest(testId);
@@ -419,7 +455,9 @@ export default function TestsPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem>Edit</DropdownMenuItem>
-                          <DropdownMenuItem>View Details</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleViewDetailsClick(test)}>
+                            View Details
+                          </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="text-destructive focus:text-destructive focus:bg-destructive/10"
                             onClick={() => handleDeleteClick(test)}
@@ -448,6 +486,11 @@ export default function TestsPage() {
         open={!!testToDelete}
         onOpenChange={() => setTestToDelete(null)}
         onDelete={confirmDelete}
+      />
+       <TestDetailsDialog
+        test={testToView}
+        open={!!testToView}
+        onOpenChange={() => setTestToView(null)}
       />
     </div>
   );
