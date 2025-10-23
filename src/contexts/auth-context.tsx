@@ -1,12 +1,13 @@
 'use client';
 import type { ReactNode } from 'react';
-import { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
 import type { User as AppUser, UserRole, Student } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
   signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
+  signInAnonymously,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -45,13 +46,19 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<AppUser, 'id' | 'email' | 'avata
  * Fetches a user profile from Firestore or creates a new one if it doesn't exist.
  * This is the single source of truth for user profile creation.
  */
-const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser> => {
+const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser, roleOverride?: UserRole): Promise<AppUser> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
     let userDoc = await getDoc(userDocRef);
 
     // If the user's document already exists, return it.
     if (userDoc.exists()) {
         const existingData = userDoc.data() as AppUser;
+        // If a role override is provided (for demo users), ensure it's set
+        if (roleOverride && existingData.role !== roleOverride) {
+            const updatedData = { ...existingData, role: roleOverride };
+            await setDoc(userDocRef, updatedData, { merge: true });
+            return updatedData;
+        }
         return existingData;
     }
 
@@ -62,31 +69,25 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
     
     let finalUserData: AppUser;
     
-    const role = (preRegisteredDoc?.data()?.role as UserRole) || 'Student';
+    const role = roleOverride || (preRegisteredDoc?.data()?.role as UserRole) || 'Student';
 
     if (preRegisteredDoc?.exists()) {
-        // This is a pre-registered user signing in for the first time.
-        // We will move their data from the email-keyed doc to the UID-keyed doc.
         const preRegisteredData = preRegisteredDoc.data() as Partial<AppUser>;
-
         finalUserData = {
             id: firebaseUser.uid,
             name: firebaseUser.displayName || preRegisteredData.name || 'New User',
-            email: firebaseUser.email!, // Email must exist for pre-registration to be found
+            email: firebaseUser.email!,
             avatar: `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
             role: role,
             status: 'active',
-            // Merge defaults for the role with the specific pre-registered data.
             ...(MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student']),
             ...preRegisteredData,
         } as AppUser;
 
         await setDoc(userDocRef, finalUserData);
-        // Clean up the temporary pre-registration document that was keyed by email.
         await deleteDoc(preRegisteredRef!);
 
     } else {
-        // This is a brand new user.
         const profile = MOCK_USER_PROFILES[role] || MOCK_USER_PROFILES['Student'];
         finalUserData = {
             id: firebaseUser.uid,
@@ -97,6 +98,10 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
             status: 'active',
             ...profile,
         } as AppUser;
+        // For anonymous users, add a display name if there isn't one
+        if (firebaseUser.isAnonymous && !finalUserData.name) {
+            finalUserData.name = MOCK_USER_PROFILES[role]?.name || 'Demo User';
+        }
         await setDoc(userDocRef, finalUserData);
     }
     return finalUserData;
@@ -113,13 +118,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const syncUser = async () => {
-      // If firebase auth is still loading, or we don't have our services, wait.
       if (isFirebaseUserLoading || !firestore || !auth) {
         return;
       }
       
       if (firebaseUser) {
-        // If we already have an appUser and the UID matches, no need to re-sync
         if(appUser && appUser.id === firebaseUser.uid) return;
         
         setIsProcessingLogin(true);
@@ -134,40 +137,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               title: "Profile Sync Failed",
               description: errorMessage,
             });
-            // Don't sign out, just clear the local user so they can try again
             setAppUser(null);
         } finally {
             setIsProcessingLogin(false);
         }
       } else {
-        // No firebase user, so no app user, unless we're in a demo mode.
-        // We check if the current app user is a demo user. If so, preserve it.
-        const isDemoUser = appUser?.id.startsWith('demo-');
-        if (!isDemoUser) {
-            setAppUser(null);
-        }
+        setAppUser(null);
       }
     };
 
     syncUser();
   }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, appUser]);
   
-  const login = async (role: UserRole) => {
+  const login = useCallback(async (role: UserRole) => {
+    if (!auth || !firestore) {
+        toast({ variant: 'destructive', title: 'Service not ready' });
+        return;
+    }
     setIsProcessingLogin(true);
-    // Create a mock user object for demo purposes without signing in
-    const mockProfile = MOCK_USER_PROFILES[role];
-    const demoUser: AppUser = {
-        id: `demo-${role.toLowerCase().replace(' ','-')}`,
-        name: mockProfile.name,
-        email: `${role.toLowerCase().replace(' ','-')}@example.com`,
-        avatar: `https://picsum.photos/seed/${role}/100/100`,
-        status: 'active',
-        ...mockProfile
-    } as AppUser;
-    
-    setAppUser(demoUser);
-    setIsProcessingLogin(false);
-  };
+    try {
+        const userCredential = await signInAnonymously(auth);
+        const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
+        setAppUser(userProfile);
+    } catch(error) {
+        console.error("Anonymous Sign-in Error:", error);
+        toast({ variant: "destructive", title: "Demo Login Failed" });
+    } finally {
+        setIsProcessingLogin(false);
+    }
+  }, [auth, firestore, toast]);
 
   const signInWithGoogle = async () => {
     if (!auth) {
@@ -182,7 +180,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      // On success, the useEffect hook will handle the user profile creation/syncing.
     } catch (error: any) {
         if (error.code === 'auth/popup-blocked-by-browser' || error.code === 'auth/cancelled-popup-request') {
              toast({
@@ -207,6 +204,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const logout = () => {
     if (auth && auth.currentUser) {
+        const isAnon = auth.currentUser.isAnonymous;
+        // Also delete the user from firestore if they were an anonymous demo user
+        if (isAnon && firestore) {
+            deleteDoc(doc(firestore, 'users', auth.currentUser.uid));
+        }
         auth.signOut();
     }
     setAppUser(null);
@@ -221,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     signInWithGoogle,
     logout,
-  }), [appUser, isAuthLoading]);
+  }), [appUser, isAuthLoading, login]);
 
   return (
     <AuthContext.Provider value={contextValue}>
