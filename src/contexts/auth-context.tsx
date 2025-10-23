@@ -7,7 +7,7 @@ import {
   signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
-  signInAnonymously,
+  signInWithEmailAndPassword,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -27,11 +27,11 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 const MOCK_USER_PROFILES: Record<UserRole, Omit<AppUser, 'id' | 'email' | 'avatar' | 'status'>> = {
-  'Super Admin': { name: 'Alex Johnson', role: 'Super Admin' },
-  'Admin': { name: 'Maria Garcia', role: 'Admin' },
-  'Educator': { name: 'David Smith', role: 'Educator', assignedStudentIds: ['student-1', 'student-2'] },
+  'Super Admin': { name: 'Alex Johnson (Super Admin)', role: 'Super Admin' },
+  'Admin': { name: 'Maria Garcia (Admin)', role: 'Admin' },
+  'Educator': { name: 'David Smith (Educator)', role: 'Educator', assignedStudentIds: ['student-demo-id'] },
   'Student': { 
-      name: 'Emily White', 
+      name: 'Emily White (Student)', 
       role: 'Student', 
       accommodations: {
           timeMultiplier: 1.5,
@@ -39,6 +39,15 @@ const MOCK_USER_PROFILES: Record<UserRole, Omit<AppUser, 'id' | 'email' | 'avata
           optionalWriting: true,
       },
   },
+};
+
+// --- Permanent Demo User Credentials ---
+// These accounts must exist in your Firebase Authentication project.
+const DEMO_USERS = {
+    'Student': { email: 'student@example.com', password: 'password' },
+    'Educator': { email: 'educator@example.com', password: 'password' },
+    'Admin': { email: 'admin@example.com', password: 'password' },
+    'Super Admin': { email: 'superadmin@example.com', password: 'password' },
 };
 
 
@@ -98,10 +107,12 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser,
             status: 'active',
             ...profile,
         } as AppUser;
-        // For anonymous users, add a display name if there isn't one
-        if (firebaseUser.isAnonymous && !finalUserData.name) {
-            finalUserData.name = MOCK_USER_PROFILES[role]?.name || 'Demo User';
+        
+        // This is a demo user being created for the first time
+        if (Object.values(DEMO_USERS).some(du => du.email === firebaseUser.email)) {
+            finalUserData.name = profile.name;
         }
+
         await setDoc(userDocRef, finalUserData);
     }
     return finalUserData;
@@ -151,20 +162,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const login = useCallback(async (role: UserRole) => {
     if (!auth || !firestore) {
-        toast({ variant: 'destructive', title: 'Service not ready' });
+      toast({ variant: 'destructive', title: 'Service not ready', description: 'Authentication services are initializing.' });
+      return;
+    }
+
+    const demoCredentials = DEMO_USERS[role];
+    if (!demoCredentials) {
+        toast({ variant: 'destructive', title: 'Invalid Role', description: 'Could not find credentials for the selected demo role.' });
         return;
     }
+
     setIsProcessingLogin(true);
     try {
-        const userCredential = await signInAnonymously(auth);
-        const userProfile = await getOrCreateUser(firestore, userCredential.user, role);
-        setAppUser(userProfile);
-    } catch(error) {
-        console.error("Anonymous Sign-in Error:", error);
-        toast({ variant: "destructive", title: "Demo Login Failed" });
-    } finally {
-        setIsProcessingLogin(false);
+      // Sign in with the permanent demo account credentials
+      await signInWithEmailAndPassword(auth, demoCredentials.email, demoCredentials.password);
+      // The useEffect hook will now handle syncing the user profile automatically
+    } catch (error: any) {
+      console.error("Demo User Sign-in Error:", error);
+      
+      let description = "Could not sign in as the demo user. Please try again.";
+      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+          description = `The demo user for '${role}' is not set up in Firebase Authentication. Please create a user with the email '${demoCredentials.email}'.`;
+      }
+      
+      toast({
+        variant: "destructive",
+        title: "Demo Login Failed",
+        description: description,
+        duration: 9000,
+      });
+      setIsProcessingLogin(false);
     }
+    // No need to call setAppUser or setIsProcessingLogin(false) here, the useEffect handles it.
   }, [auth, firestore, toast]);
 
   const signInWithGoogle = async () => {
@@ -203,12 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   
   const logout = () => {
-    if (auth && auth.currentUser) {
-        const isAnon = auth.currentUser.isAnonymous;
-        // Also delete the user from firestore if they were an anonymous demo user
-        if (isAnon && firestore) {
-            deleteDoc(doc(firestore, 'users', auth.currentUser.uid));
-        }
+    if (auth) {
         auth.signOut();
     }
     setAppUser(null);
