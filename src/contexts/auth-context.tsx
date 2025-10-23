@@ -4,11 +4,10 @@ import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import type { User as AppUser, UserRole, Student } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
-  signInWithCredential,
+  signInWithPopup,
   GoogleAuthProvider,
   User as FirebaseUser,
   signInAnonymously,
-  signInWithRedirect,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc, Firestore, deleteDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -21,7 +20,7 @@ export interface AuthContextType {
   user: AppUser | null;
   isAuthLoading: boolean;
   login: (role: UserRole) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => void; // Changed to be synchronous
   logout: () => void;
 }
 
@@ -178,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = () => {
     if (!auth || !firestore) {
       toast({
         variant: 'destructive',
@@ -187,26 +186,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-  
+
     setIsProcessingLogin(true);
-    try {
-      const provider = new GoogleAuthProvider();
-      // Correct usage: signInWithRedirect(auth, provider)
-      await signInWithRedirect(auth, provider);
-      // The redirect will navigate the user away. The result is handled by the useEffect
-      // that listens to onAuthStateChanged when the user returns to the app.
-      
-    } catch (error: any) {
-        console.error("Google Sign-in Error:", error);
+    const provider = new GoogleAuthProvider();
+
+    // Call signInWithPopup immediately. Do not use async/await here.
+    // Handle the result with .then() and .catch() to avoid popup blockers.
+    signInWithPopup(auth, provider)
+      .then(result => {
+        // The `useEffect` hook that listens to `onAuthStateChanged` (via useFirebaseUser)
+        // will automatically handle the user profile creation/fetching.
+        // We don't need to explicitly call getOrCreateUser here.
+        // The UI will update once the user state changes.
+      })
+      .catch((error) => {
+        // Only show a toast for errors that are not the user closing the popup.
         if (error.code !== 'auth/popup-closed-by-user') {
-             toast({
-                variant: "destructive",
-                title: "Google Sign-in Failed",
-                description: error.message || "An unknown error occurred.",
-            });
+          console.error("Google Sign-in Error:", error);
+          toast({
+            variant: "destructive",
+            title: "Google Sign-in Failed",
+            description: error.message || "An unknown error occurred.",
+          });
         }
+      })
+      .finally(() => {
+        // Set processing to false. The useEffect will handle the rest.
         setIsProcessingLogin(false);
-    }
+      });
   };
   
   const logout = () => {
