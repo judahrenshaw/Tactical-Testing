@@ -34,6 +34,13 @@ export interface ScaleMapping {
   scaled: number;
 }
 
+export interface ScaleChart {
+  id: string;
+  type: 'old' | 'new';
+  sectionName: string;
+  scale: ScaleMapping[];
+}
+
 export interface TestSection {
   id: string; // e.g., 'English', 'Math'
   name: string;
@@ -41,7 +48,6 @@ export interface TestSection {
   timeInMinutes: number;
   answerChoices: string[];
   answers: string[]; 
-  scaleChart?: ScaleMapping[];
 }
 
 export interface Test {
@@ -53,6 +59,7 @@ export interface Test {
   sections: TestSection[];
   importedBy: string;
   importedAt: string;
+  scaleChartType: 'old' | 'new';
 }
 
 export interface ScoreTrend {

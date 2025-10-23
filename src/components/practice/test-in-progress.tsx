@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { Test, TestSection, AnswerAttempt, TestSummaryData, ScaleMapping } from '@/app/lib/types';
+import type { Test, TestSection, AnswerAttempt, TestSummaryData, ScaleMapping, ScaleChart } from '@/app/lib/types';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import TestSummary from './test-summary';
@@ -9,12 +9,13 @@ import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
 import DesmosCalculator from './desmos-calculator';
 import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
+import { useScaleCharts } from '@/hooks/use-scale-charts';
 
-const getScaledScore = (rawScore: number, scaleChart?: ScaleMapping[]): number => {
-    if (!scaleChart || scaleChart.length === 0) return 1; // Default to lowest score if no chart
+const getScaledScore = (rawScore: number, scaleChart: ScaleChart | undefined): number => {
+    if (!scaleChart || scaleChart.scale.length === 0) return 1; // Default to lowest score if no chart
     // Find the closest raw score in the chart if exact match not found
-    let closest = scaleChart[0];
-    for (const mapping of scaleChart) {
+    let closest = scaleChart.scale[0];
+    for (const mapping of scaleChart.scale) {
         if (mapping.raw === rawScore) {
             return mapping.scaled;
         }
@@ -37,6 +38,7 @@ interface TestInProgressProps {
 
 export default function TestInProgress({ test, section, onFinishTest, isInstaGrade, isMockExam = false, examSections = [] }: TestInProgressProps) {
   const { user } = useAuth();
+  const { getChartForTest } = useScaleCharts();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   
   const sectionsToTake = useMemo(() => isMockExam && examSections.length > 0 ? examSections : [section], [isMockExam, examSections, section]);
@@ -189,7 +191,9 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             }, 0);
             
             const totalTime = sectionAnswers.reduce((sum, ans) => sum + ans.timeSpent, 0);
-            const scaledScore = getScaledScore(correctCount, sec.scaleChart);
+            
+            const scaleChartForSection = getChartForTest(test, sec.name);
+            const scaledScore = getScaledScore(correctCount, scaleChartForSection);
 
             summaries.push({
                 test,
@@ -207,7 +211,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test]);
+  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest]);
   
   const handleAutoAdvance = useCallback(() => {
     if (isInstaGrade && !isLastQuestion) {

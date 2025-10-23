@@ -36,7 +36,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { FileUp, MoreHorizontal, Upload, Scale } from 'lucide-react';
-import type { Test, TestSection, User, ScaleChart } from '@/app/lib/types';
+import type { Test, TestSection, User, ScaleChart, ScaleMapping } from '@/app/lib/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -52,6 +52,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useTests } from '@/hooks/use-tests';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useScaleCharts } from '@/hooks/use-scale-charts';
 
 function ImportScaleChartDialog({
     open,
@@ -440,62 +442,68 @@ function ImportTestDialog({
   );
 }
 
-function DeleteTestDialog({
-  test,
-  open,
-  onOpenChange,
-  onDelete,
-}: {
-  test: Test | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onDelete: (testId: string) => void;
-}) {
-  if (!test) return null;
-
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This action cannot be undone. This will permanently delete the test{' '}
-            <span className="font-semibold">{test.title} (Test {test.testNumber})</span> and all of its associated sections and attempts.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => onDelete(test.id)}>
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function TestDetailsDialog({
-    test,
+function DeleteDialog<T extends { id: string, title?: string, name?: string, type?: string, sectionName?: string }>({
+    item,
     open,
     onOpenChange,
+    onDelete,
+    itemType,
+    title,
   }: {
-    test: Test | null;
+    item: T | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onDelete: (id: string) => void;
+    itemType: string;
+    title: string;
   }) {
-    if (!test) return null;
+    if (!item) return null;
+  
+    return (
+      <AlertDialog open={open} onOpenChange={onOpenChange}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the {itemType}{' '}
+              <span className="font-semibold">{title}</span>.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onDelete(item.id)}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    );
+}
+
+function DetailsDialog({
+    item,
+    open,
+    onOpenChange,
+    title
+  }: {
+    item: object | null;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    title: string;
+  }) {
+    if (!item) return null;
   
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Test Details: {test.title} - Test {test.testNumber}</DialogTitle>
+            <DialogTitle>Details: {title}</DialogTitle>
             <DialogDescription>
-              Viewing the raw data for the selected test as it exists in the database.
+              Viewing the raw data for the selected item as it exists in the database.
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-[60vh] overflow-y-auto rounded-md bg-muted p-4">
-            <pre className="text-xs">{JSON.stringify(test, null, 2)}</pre>
+            <pre className="text-xs">{JSON.stringify(item, null, 2)}</pre>
           </div>
           <DialogFooter>
             <Button onClick={() => onOpenChange(false)}>Close</Button>
@@ -508,10 +516,15 @@ function TestDetailsDialog({
 export default function TestsPage() {
   const [isImportTestOpen, setIsImportTestOpen] = useState(false);
   const [isImportScaleChartOpen, setIsImportScaleChartOpen] = useState(false);
-  const [testToDelete, setTestToDelete] = useState<Test | null>(null);
-  const [testToView, setTestToView] = useState<Test | null>(null);
+  
+  const [itemToView, setItemToView] = useState<object | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id: string, title?: string, type?: string, sectionName?: string } | null>(null);
+  
+  const [dialogType, setDialogType] = useState<'test' | 'scaleChart' | null>(null);
+
   const { user } = useAuth();
-  const { tests, isLoading, addOrUpdateTests, addOrUpdateScaleCharts, deleteTest } = useTests();
+  const { tests, isLoading: isTestsLoading, addOrUpdateTests, deleteTest } = useTests();
+  const { scaleCharts, isLoading: isChartsLoading, addOrUpdateScaleCharts, deleteScaleChart } = useScaleCharts();
 
   const handleImportTests = (testsToImport: (Omit<Test, 'id'> & { id?: string })[]) => {
     if (user) {
@@ -525,24 +538,39 @@ export default function TestsPage() {
     addOrUpdateScaleCharts(charts);
   }
 
-  const handleDeleteClick = (test: Test) => {
-    setTestToDelete(test);
+  const handleDeleteClick = (item: any, type: 'test' | 'scaleChart') => {
+    setItemToDelete(item);
+    setDialogType(type);
   };
   
-  const handleViewDetailsClick = (test: Test) => {
-    setTestToView(test);
+  const handleViewDetailsClick = (item: any, type: 'test' | 'scaleChart') => {
+    setItemToView(item);
+    setDialogType(type);
   }
 
-  const confirmDelete = (testId: string) => {
-    deleteTest(testId);
-    setTestToDelete(null);
+  const confirmDelete = (itemId: string) => {
+    if (dialogType === 'test') {
+        deleteTest(itemId);
+    } else if (dialogType === 'scaleChart') {
+        deleteScaleChart(itemId);
+    }
+    setItemToDelete(null);
+    setDialogType(null);
   };
+
+  const closeDialogs = () => {
+    setItemToDelete(null);
+    setItemToView(null);
+    setDialogType(null);
+  }
+
+  const isLoading = isTestsLoading || isChartsLoading;
 
   return (
     <div className="flex-1 space-y-4">
       <PageHeader
-        title="Tests"
-        description="Manage and import test data for the platform."
+        title="Tests & Scales"
+        description="Manage test data and scoring scales for the platform."
         actions={
           <div className='flex gap-2'>
             <Button onClick={() => setIsImportTestOpen(true)} disabled={isLoading}>
@@ -555,88 +583,160 @@ export default function TestsPage() {
         }
       />
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-headline">Imported Tests</CardTitle>
-            <CardDescription>
-              A list of all tests available on the platform.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-                <div className="space-y-4">
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                </div>
-            ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Test No.</TableHead>
-                  <TableHead>Book ID</TableHead>
-                  <TableHead>Chart Type</TableHead>
-                  <TableHead>Sections</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tests.map((test) => (
-                  <TableRow key={test.id}>
-                    <TableCell className="font-medium">{test.title}</TableCell>
-                    <TableCell>{test.testNumber}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{test.bookId}</Badge>
-                    </TableCell>
-                    <TableCell>
-                        <Badge variant="secondary">{test.scaleChartType}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {test.sections.map((section) => (
-                          <Badge key={section.id} variant="secondary">
-                            {section.name}
-                          </Badge>
+      <Tabs defaultValue="tests">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="tests">Imported Tests</TabsTrigger>
+            <TabsTrigger value="charts">Scale Charts</TabsTrigger>
+          </TabsList>
+          <TabsContent value="tests">
+            <Card>
+                <CardHeader>
+                    <CardTitle className="font-headline">Imported Tests</CardTitle>
+                    <CardDescription>
+                    A list of all tests available on the platform.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {isLoading ? (
+                        <div className="space-y-4">
+                            <Skeleton className="h-12 w-full" />
+                            <Skeleton className="h-12 w-full" />
+                            <Skeleton className="h-12 w-full" />
+                        </div>
+                    ) : (
+                    <Table>
+                    <TableHeader>
+                        <TableRow>
+                        <TableHead>Title</TableHead>
+                        <TableHead>Test No.</TableHead>
+                        <TableHead>Book ID</TableHead>
+                        <TableHead>Chart Type</TableHead>
+                        <TableHead>Sections</TableHead>
+                        <TableHead>
+                            <span className="sr-only">Actions</span>
+                        </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {tests.map((test) => (
+                        <TableRow key={test.id}>
+                            <TableCell className="font-medium">{test.title}</TableCell>
+                            <TableCell>{test.testNumber}</TableCell>
+                            <TableCell>
+                            <Badge variant="outline">{test.bookId}</Badge>
+                            </TableCell>
+                            <TableCell>
+                                <Badge variant="secondary">{test.scaleChartType}</Badge>
+                            </TableCell>
+                            <TableCell>
+                            <div className="flex flex-wrap gap-1">
+                                {test.sections.map((section) => (
+                                <Badge key={section.id} variant="secondary">
+                                    {section.name}
+                                </Badge>
+                                ))}
+                            </div>
+                            </TableCell>
+                            <TableCell>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                <Button
+                                    aria-haspopup="true"
+                                    size="icon"
+                                    variant="ghost"
+                                >
+                                    <MoreHorizontal className="h-4 w-4" />
+                                    <span className="sr-only">Toggle menu</span>
+                                </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => handleViewDetailsClick(test, 'test')}>
+                                    View Details
+                                </DropdownMenuItem>
+                                <DropdownMenuItem 
+                                    className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                                    onClick={() => handleDeleteClick(test, 'test')}
+                                >
+                                    Delete
+                                </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            </TableCell>
+                        </TableRow>
                         ))}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            aria-haspopup="true"
-                            size="icon"
-                            variant="ghost"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Toggle menu</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem>Edit</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleViewDetailsClick(test)}>
-                            View Details
-                          </DropdownMenuItem>
-                          <DropdownMenuItem 
-                            className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                            onClick={() => handleDeleteClick(test)}
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            )}
-          </CardContent>
-        </Card>
+                    </TableBody>
+                    </Table>
+                    )}
+                </CardContent>
+                </Card>
+            </TabsContent>
+            <TabsContent value="charts">
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="font-headline">Imported Scale Charts</CardTitle>
+                        <CardDescription>
+                        A list of all scoring scales available on the platform.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                    {isLoading ? (
+                        <div className="space-y-4">
+                            <Skeleton className="h-12 w-full" />
+                            <Skeleton className="h-12 w-full" />
+                            <Skeleton className="h-12 w-full" />
+                        </div>
+                    ) : (
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                            <TableHead>Type</TableHead>
+                            <TableHead>Section</TableHead>
+                            <TableHead>Total Points</TableHead>
+                            <TableHead>
+                                <span className="sr-only">Actions</span>
+                            </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {scaleCharts.map((chart) => (
+                            <TableRow key={chart.id}>
+                                <TableCell>
+                                <Badge variant={chart.type === 'new' ? 'default' : 'secondary'}>{chart.type}</Badge>
+                                </TableCell>
+                                <TableCell className="font-medium">{chart.sectionName}</TableCell>
+                                <TableCell>{chart.scale.length}</TableCell>
+                                <TableCell>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                    <Button aria-haspopup="true" size="icon" variant="ghost">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                        <span className="sr-only">Toggle menu</span>
+                                    </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => handleViewDetailsClick(chart, 'scaleChart')}>
+                                        View Details
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                                        onClick={() => handleDeleteClick(chart, 'scaleChart')}
+                                    >
+                                        Delete
+                                    </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                </TableCell>
+                            </TableRow>
+                            ))}
+                        </TableBody>
+                        </Table>
+                    )}
+                    </CardContent>
+                </Card>
+            </TabsContent>
+      </Tabs>
       </div>
+
       <ImportTestDialog
         open={isImportTestOpen}
         onOpenChange={setIsImportTestOpen}
@@ -648,16 +748,19 @@ export default function TestsPage() {
         onOpenChange={setIsImportScaleChartOpen}
         onImport={handleImportScaleCharts}
       />
-      <DeleteTestDialog
-        test={testToDelete}
-        open={!!testToDelete}
-        onOpenChange={() => setTestToDelete(null)}
+      <DeleteDialog
+        item={itemToDelete}
+        open={!!itemToDelete}
+        onOpenChange={closeDialogs}
         onDelete={confirmDelete}
+        itemType={dialogType === 'test' ? 'Test' : 'Scale Chart'}
+        title={dialogType === 'test' ? (itemToDelete as Test)?.title || '' : `${(itemToDelete as ScaleChart)?.type} - ${(itemToDelete as ScaleChart)?.sectionName}` || ''}
       />
-       <TestDetailsDialog
-        test={testToView}
-        open={!!testToView}
-        onOpenChange={() => setTestToView(null)}
+       <DetailsDialog
+        item={itemToView}
+        open={!!itemToView}
+        onOpenChange={closeDialogs}
+        title={dialogType === 'test' ? (itemToView as Test)?.title || '' : `${(itemToView as ScaleChart)?.type} - ${(itemToView as ScaleChart)?.sectionName}` || ''}
       />
     </div>
   );
