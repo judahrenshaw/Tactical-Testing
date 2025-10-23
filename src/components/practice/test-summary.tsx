@@ -33,7 +33,7 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
       addMultipleAttempts(attemptsToSave);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Empty dependency array ensures this runs only once on mount.
+  }, [data, addMultipleAttempts, isMockExam]);
 
   const compositeScore = useMemo(() => {
     if (!isMockExam || data.length < 4) return null; // Typically need 4 sections for a composite
