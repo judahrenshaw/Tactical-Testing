@@ -35,6 +35,7 @@ export interface TestSection {
   questionCount: number;
   timeInMinutes: number;
   answerChoices: string[];
+  answers: string[]; // <-- ADDED: To store the actual answer key
 }
 
 export interface Test {

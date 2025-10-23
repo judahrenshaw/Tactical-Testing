@@ -8,24 +8,11 @@ import TestSummary from './test-summary';
 import QuestionControls from './question-controls';
 import { useAuth } from '@/contexts/auth-context';
 import DesmosCalculator from './desmos-calculator';
-import { useTests } from '@/hooks/use-tests';
 
 // This is a placeholder for a real scoring curve.
 // In a real app, this would come from a JSON file for the specific test.
 const MOCK_SCORE_SCALE: Record<number, number> = {
     75: 36, 74: 35, 73: 34, 72: 33, 71: 32, 70: 32, 69: 31, 68: 30, 67: 29, 66: 28, 65: 27, 64: 26, 63: 26, 62: 25, 61: 25, 60: 24, 59: 24, 58: 23, 57: 23, 56: 22, 55: 21, 54: 21, 53: 20, 52: 20, 51: 20, 50: 19, 49: 19, 48: 18, 47: 18, 46: 17, 45: 17, 44: 16, 43: 16, 42: 15, 41: 15, 40: 15, 39: 14, 38: 14, 37: 13, 36: 13, 35: 12, 34: 12, 33: 11, 32: 11, 31: 11, 30: 10, 29: 10, 28: 9, 27: 9, 26: 8, 25: 8, 24: 7, 23: 7, 22: 7, 21: 6, 20: 6, 19: 5, 18: 5, 17: 4, 16: 4, 15: 3, 14: 3, 13: 3, 12: 2, 11: 2, 10: 1, 9: 1, 8: 1, 7: 1, 6: 1, 5: 1, 4: 1, 3: 1, 2: 1, 1: 1, 0: 1
-};
-
-// Placeholder for answer keys. In a real app, this would be fetched from a secure source.
-const MOCK_ANSWER_KEYS: Record<string, string[]> = {};
-
-const generateAnswerKey = (length: number, choices: string[], evenChoices: string[]) => {
-    return Array.from({ length }, (_, i) => {
-      const questionNumber = i + 1;
-      const isEven = questionNumber % 2 === 0;
-      const currentChoices = isEven ? evenChoices : choices;
-      return currentChoices[i % currentChoices.length];
-    });
 };
 
 interface TestInProgressProps {
@@ -39,45 +26,27 @@ interface TestInProgressProps {
 
 export default function TestInProgress({ test, section, onFinishTest, isInstaGrade, isMockExam = false, examSections = [] }: TestInProgressProps) {
   const { user } = useAuth();
-  const { tests } = useTests();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const sectionsToTake = useMemo(() => isMockExam ? examSections : [section], [isMockExam, examSections, section]);
 
-  // Generate answer keys and initial answers state using useMemo to prevent re-creation on every render
-  const { answerKey, initialAnswers } = useMemo(() => {
-    const fullAnswerKey: string[] = [];
-    const initialAnswersSetup: AnswerAttempt[] = [];
+  const answerKey = useMemo(() => {
+    return sectionsToTake.flatMap(sec => sec.answers || []);
+  }, [sectionsToTake]);
+
+  const initialAnswers = useMemo(() => {
     let qNum = 1;
-
-    // Pre-populate mock answer keys if they don't exist
-    for (const currentTest of tests) {
-        for (const sec of currentTest.sections) {
-            const keyId = `${currentTest.id}_${sec.id}`;
-            if (!MOCK_ANSWER_KEYS[keyId]) {
-                 const choices = sec.answerChoices.slice(0, sec.name === 'Math' ? 5 : 4);
-                 const evenChoices = sec.name === 'Math' ? ['F', 'G', 'H', 'J', 'K'] : ['F', 'G', 'H', 'J'];
-                 MOCK_ANSWER_KEYS[keyId] = generateAnswerKey(sec.questionCount, choices, evenChoices);
-            }
-        }
-    }
-
-    for (const sec of sectionsToTake) {
-        const key = MOCK_ANSWER_KEYS[`${test.id}_${sec.id}`] || [];
-        fullAnswerKey.push(...key);
-        for (let i = 0; i < sec.questionCount; i++) {
-            initialAnswersSetup.push({
-                questionNumber: qNum++,
-                crossedOutAnswers: [],
-                isDit: false,
-                isDash: false,
-                timeSpent: 0,
-                isFinal: false,
-            });
-        }
-    }
-    return { answerKey: fullAnswerKey, initialAnswers: initialAnswersSetup };
-  }, [tests, sectionsToTake, test.id]);
+    return sectionsToTake.flatMap(sec => 
+        Array.from({ length: sec.questionCount }, () => ({
+            questionNumber: qNum++,
+            crossedOutAnswers: [],
+            isDit: false,
+            isDash: false,
+            timeSpent: 0,
+            isFinal: false,
+        }))
+    );
+  }, [sectionsToTake]);
 
 
   const [answers, setAnswers] = useState<AnswerAttempt[]>(initialAnswers);
@@ -278,8 +247,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     };
   }, [handleNext, handleFinish, isLastQuestion, isInstaGrade, currentAnswer, answerKey, currentQuestion]);
 
-  if (!currentQuestion || !currentAnswer) {
-    return <div>Loading test...</div>;
+  if (!currentQuestion || !currentAnswer || !answerKey) {
+    return <div>Loading test... If this persists, the answer key may be missing for this test.</div>;
   }
   
   if (isFinished && summaryData) {

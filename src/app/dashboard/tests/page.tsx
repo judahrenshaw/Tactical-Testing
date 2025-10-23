@@ -86,10 +86,11 @@ function ImportTestDialog({
       version: headers.indexOf('version'),
       section: headers.indexOf('section'),
       timeInMinutes: headers.indexOf('time_in_minutes') > -1 ? headers.indexOf('time_in_minutes') : headers.indexOf('section_time'),
-      rowType: headers.indexOf('row_type'), 
+      rowType: headers.indexOf('row_type'),
+      correctAnswer: headers.indexOf('correct_answer'),
     };
 
-    const requiredHeaders = ['book_id', 'test_number', 'section'];
+    const requiredHeaders = ['book_id', 'test_number', 'section', 'correct_answer'];
     const missingHeaders = requiredHeaders.filter(h => headerMap[h as keyof typeof headerMap] === -1);
     
     if (missingHeaders.length > 0) {
@@ -106,7 +107,7 @@ function ImportTestDialog({
 
 
     const testsMap = new Map<string, (Omit<Test, 'id'> & { id?: string })>();
-    const questionCounts = new Map<string, number>();
+    const sectionData = new Map<string, { answers: string[], questionCount: number }>();
     let skippedRowCount = 0;
     let skipReason = '';
 
@@ -121,11 +122,17 @@ function ImportTestDialog({
         const bookId = data[headerMap.bookId];
         const testNumberStr = data[headerMap.testNumber];
         const sectionName = data[headerMap.section];
+        const correctAnswer = data[headerMap.correctAnswer];
 
-        if(!bookId || !testNumberStr || !sectionName) continue;
+        if(!bookId || !testNumberStr || !sectionName || !correctAnswer) continue;
 
         const sectionKey = `${bookId}_${testNumberStr}_${sectionName}`;
-        questionCounts.set(sectionKey, (questionCounts.get(sectionKey) || 0) + 1);
+        if (!sectionData.has(sectionKey)) {
+          sectionData.set(sectionKey, { answers: [], questionCount: 0 });
+        }
+        const currentSection = sectionData.get(sectionKey)!;
+        currentSection.answers.push(correctAnswer);
+        currentSection.questionCount++;
     }
 
     for (let i = 1; i < lines.length; i++) {
@@ -181,15 +188,16 @@ function ImportTestDialog({
       const currentTest = testsMap.get(testMapKey)!;
 
       if (!currentTest.sections.some(s => s.id === sectionName)) {
-        const questionCount = questionCounts.get(sectionMapKey) || 0;
+        const secData = sectionData.get(sectionMapKey);
         
-        if (questionCount > 0) {
+        if (secData && secData.questionCount > 0) {
             const newSection: TestSection = {
                 id: sectionName,
                 name: sectionName,
-                questionCount: questionCount,
+                questionCount: secData.questionCount,
                 timeInMinutes,
                 answerChoices: ['A', 'B', 'C', 'D', 'E'].slice(0, sectionName === 'Math' ? 5 : 4),
+                answers: secData.answers,
             };
             currentTest.sections.push(newSection);
         }
