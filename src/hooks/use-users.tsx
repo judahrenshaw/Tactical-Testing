@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useMemo, ReactNode, useCallback } from 'react';
+import { createContext, useContext, useMemo, ReactNode, useCallback, useState } from 'react';
 import type { User, Invitation, UserRole } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
@@ -16,6 +16,9 @@ interface UsersContextType {
     addUser: (invitation: Invitation) => void;
     updateUser: (user: User) => void;
     deleteUser: (userId: string) => void;
+    invitationToResend: Invitation | null;
+    confirmResend: () => void;
+    cancelResend: () => void;
 }
 
 const UsersContext = createContext<UsersContextType | null>(null);
@@ -25,6 +28,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
     const { toast } = useToast();
     const { user: authUser, isAuthLoading } = useAuth();
+    const [invitationToResend, setInvitationToResend] = useState<Invitation | null>(null);
     
     // Only admins should fetch all users. Other roles will get an empty array 
     // and rely on specific queries if they need to see other users (e.g. an educator fetching their students).
@@ -46,28 +50,12 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
     const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
-
-    const addUser = useCallback((invitation: Invitation) => {
-        if (!firestore || !invitation.email) {
-            console.error("Firestore not available or invitation email is missing");
-            return;
-        }
-
-        // Check if user already exists
-        const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
-        if (userExists) {
-            toast({
-                variant: 'destructive',
-                title: 'User Already Exists',
-                description: `An account with the email ${invitation.email} already exists.`,
-            });
-            return; // Stop the process
-        }
-
+    const sendInvitationEmail = useCallback((invitation: Invitation) => {
+        if (!firestore) return;
+        
         const currentUrl = new URL(window.location.href);
         const signInLink = `${currentUrl.origin}?email=${encodeURIComponent(invitation.email)}`;
 
-        // This is the correct logic: create an email document and let the extension handle it.
         createMail(firestore, {
             to: invitation.email,
             template: {
@@ -76,12 +64,46 @@ export function UsersProvider({ children }: { children: ReactNode }) {
                     name: invitation.name,
                     role: invitation.role,
                     signInLink: signInLink,
-                    ...invitation // Pass all invitation data to the template
+                    ...invitation
                 }
             }
         });
+    }, [firestore]);
 
-    }, [firestore, users, toast]);
+
+    const addUser = useCallback((invitation: Invitation) => {
+        if (!firestore || !invitation.email) {
+            console.error("Firestore not available or invitation email is missing");
+            return;
+        }
+
+        const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
+        if (userExists) {
+            setInvitationToResend(invitation);
+        } else {
+            sendInvitationEmail(invitation);
+            toast({
+                title: 'Invitation Sent',
+                description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
+            });
+        }
+
+    }, [firestore, users, toast, sendInvitationEmail]);
+
+    const confirmResend = () => {
+        if (invitationToResend) {
+            sendInvitationEmail(invitationToResend);
+            toast({
+                title: 'Invitation Resent',
+                description: `A new invitation email has been sent to ${invitationToResend.email}.`,
+            });
+            setInvitationToResend(null);
+        }
+    };
+
+    const cancelResend = () => {
+        setInvitationToResend(null);
+    }
 
     const updateUser = useCallback((updatedUser: User) => {
         if (!firestore) {
@@ -123,7 +145,10 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         addUser,
         updateUser,
         deleteUser,
-    }), [users, isLoading, error, addUser, updateUser, deleteUser]);
+        invitationToResend,
+        confirmResend,
+        cancelResend
+    }), [users, isLoading, error, addUser, updateUser, deleteUser, invitationToResend, confirmResend, cancelResend]);
 
     return (
         <UsersContext.Provider value={contextValue}>

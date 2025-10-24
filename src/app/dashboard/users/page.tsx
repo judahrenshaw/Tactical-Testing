@@ -112,12 +112,7 @@ function AddUserDialog({
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      
       onAddUser(newInvitation);
-      toast({
-        title: 'Invitation Sent',
-        description: `${newInvitation.email} has been invited to join as a ${newInvitation.role}. They will complete setup on first login.`,
-      });
       onOpenChange(false);
     };
   
@@ -611,10 +606,39 @@ function UserTable({
   );
 }
 
+function ResendInvitationDialog({ 
+    invitation,
+    onConfirm,
+    onCancel
+ }: { 
+    invitation: Invitation | null;
+    onConfirm: () => void;
+    onCancel: () => void;
+}) {
+    if (!invitation) return null;
+
+    return (
+        <AlertDialog open={!!invitation} onOpenChange={(open) => !open && onCancel()}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>User Exists</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        An account for <span className="font-semibold">{invitation.email}</span> already exists. Would you like to resend the invitation email?
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={onCancel}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={onConfirm}>Resend</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
 
 function UsersPageContent() {
   const { user: authUser } = useAuth();
-  const { users, isLoading, addUser, updateUser, deleteUser } = useUsers();
+  const { users, isLoading, addUser, updateUser, deleteUser, invitationToResend, confirmResend, cancelResend } = useUsers();
 
 
   const TABS_CONFIG = useMemo(() => [
@@ -712,6 +736,7 @@ function UsersPageContent() {
       <EditUserDialog user={selectedUser} allUsers={users} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} onDeleteUser={handleDeleteUser} />
       <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} onAddUser={handleAddUser} />
+      <ResendInvitationDialog invitation={invitationToResend} onConfirm={confirmResend} onCancel={cancelResend} />
     </div>
   );
 }
