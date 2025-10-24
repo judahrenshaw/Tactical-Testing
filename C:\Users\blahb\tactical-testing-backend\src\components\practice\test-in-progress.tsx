@@ -42,7 +42,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const { getChartForTest } = useScaleCharts();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
-  const isInitialMount = useRef(true);
   
   const sectionsToTake = useMemo(() => isMockExam && examSections.length > 0 ? examSections : [section], [isMockExam, examSections, section]);
 
@@ -75,35 +74,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'>[] | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
   const [isReviewPhase, setIsReviewPhase] = useState(false);
-  
-  useEffect(() => {
-    // This effect runs on the initial render, and we don't want a toast then.
-    // So we use a ref to skip the first execution.
-    if (isInitialMount.current) {
-        isInitialMount.current = false;
-        return;
-    }
-    
-    // Don't show toast after the test is finished
-    if (isFinished) return;
-
-    const firstAnswers = answers.map(a => a.firstAnswer ?? null);
-    const selectedAnswers = answers.map(a => a.selectedAnswer ?? null);
-
-    toast({
-        title: `Answer Arrays Updated`,
-        description: (
-          <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
-            <code className="text-white text-xs whitespace-pre-wrap">
-              {`firstAnswers: ${JSON.stringify(firstAnswers)}\n\nselectedAnswers: ${JSON.stringify(selectedAnswers)}`}
-            </code>
-          </pre>
-        ),
-        duration: 5000,
-    });
-
-  }, [answers, toast, isFinished]);
-
 
   const totalQuestions = useMemo(() => {
     return sectionsToTake.reduce((sum, sec) => sum + sec.questionCount, 0);
@@ -125,7 +95,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       if (currentQuestion <= questionTally + sec.questionCount) {
         return {
           section: sec,
-          questionNumberInSection: currentQuestion - questionTally,
+          questionNumberInSection: currentQuestion - tally,
         };
       }
       questionTally += sec.questionCount;
@@ -163,22 +133,39 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    setAnswers((prev) => {
-        const newAnswers = [...prev];
-        const existingAnswer = newAnswers[questionNumber - 1];
-        
-        if (!existingAnswer) return prev;
+    
+    // This is the state *before* the update
+    const existingAnswer = answers[questionNumber - 1];
+    if (!existingAnswer) return;
 
-        const updatedAnswer = { ...existingAnswer, ...newAnswer };
+    // This is the new state that will be set
+    const updatedAnswer = { ...existingAnswer, ...newAnswer };
 
-        // For insta-grade, lock in the first answer for scoring.
-        if (isInstaGrade && 'selectedAnswer' in newAnswer && !existingAnswer.firstAnswer) {
-            updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
-        }
+    // For insta-grade, lock in the first answer for scoring.
+    if (isInstaGrade && 'selectedAnswer' in newAnswer && !existingAnswer.firstAnswer) {
+        updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
+    }
+    
+    // Create the future state of the answers array to log it accurately
+    const futureAnswers = answers.map((ans, i) =>
+        i === questionNumber - 1 ? updatedAnswer : ans
+    );
 
-        newAnswers[questionNumber - 1] = updatedAnswer;
-        
-        return newAnswers;
+    setAnswers(futureAnswers);
+
+    const firstAnswers = futureAnswers.map(a => a.firstAnswer ?? null);
+    const selectedAnswers = futureAnswers.map(a => a.selectedAnswer ?? null);
+
+    toast({
+        title: `Answer Clicked`,
+        description: (
+          <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
+            <code className="text-white text-xs whitespace-pre-wrap">
+              {`firstAnswers: ${JSON.stringify(firstAnswers)}\n\nselectedAnswers: ${JSON.stringify(selectedAnswers)}`}
+            </code>
+          </pre>
+        ),
+        duration: 5000,
     });
   };
   
@@ -367,3 +354,5 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     </div>
   );
 }
+
+    
