@@ -4,7 +4,6 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
-import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -29,32 +28,20 @@ export async function POST(req: NextRequest) {
 
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
-
-    // This data is for the getInvitationEmailHtml function
-    const templateDataForHtml = {
-      name,
-      email,
-      role,
-      signInLink: signInLink.toString(),
-    };
-
-    // This is the data that will be passed to the template for Handlebars substitution
-    // It now includes the full subject and HTML body.
-    const templateDataForExtension = {
-        name,
-        email,
-        role,
-        signInLink: signInLink.toString(),
-        subject: "You're invited to join Tactical Testing!",
-        html: getInvitationEmailHtml(templateDataForHtml)
-    };
     
-    // The extension will use the 'invitation' template and substitute the `subject` and `html` fields.
+    // This is the simplest data structure that successfully triggers an email.
+    // The subject and body are expected to come from the 'invitation' template
+    // in the database.
     await db.collection('mail').add({
       to: email,
       template: {
         name: 'invitation',
-        data: templateDataForExtension,
+        data: {
+            name,
+            email,
+            role,
+            signInLink: signInLink.toString(),
+        },
       },
     });
 
