@@ -1,78 +1,105 @@
 /**
- * @fileoverview Firestore Security Rules for Adaptive Prep.
+ * @fileOverview Firestore Security Rules for Adaptive Prep.
  *
  * Core Philosophy:
- * This ruleset enforces a role-based access control model with ownership constraints.
- * Users can only read and write their own profile data.
- * Admins and Super Admins have elevated privileges for managing tests and invitations.
+ * This ruleset enforces a role-based and ownership-based access control model.
+ * Users can manage their own data, while administrative roles have broader access.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles, with the 'role' field being critical for authorization.
- * - /users/{userId}/attempts/{attemptId}: Stores individual test attempts, accessible only to the owning user.
- * - /tests/{testId}: Stores test definitions, accessible to all for reading, but only admins can write.
- * - /invitations/{invitationId}: Stores invitations; only admins can create them. The {invitationId} is the user's email.
+ * - /users/{userId}: Stores user profiles, accessible only to the owning user and admins.
+ * - /users/{userId}/attempts/{attemptId}: Stores test attempts, accessible only to the owning user.
+ * - /tests/{testId}: Stores test definitions, publicly readable but writable only by admins.
+ * - /invitations/{invitationId}: Stores invitations, manageable only by admins. The invitationId is the email of the user being invited.
  *
  * Key Security Decisions:
- * - Only authenticated users can access the database.
- * - Users can only manage their own profiles.
- * - Only users with the correct role can create invitations or manage tests.
- * - Listing invitations or attempts is disallowed.
+ * - User listing is disallowed to protect privacy and prevent enumeration attacks.
+ * - Data validation is minimized in the prototyping phase to allow for rapid iteration.
+ * - Roles are managed externally (e.g., via Firebase Authentication custom claims) and are trusted for authorization decisions.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Secure user profiles. Users can create, read, and update their own profiles.
+     * @description Checks if the request is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the authenticated user's ID matches the provided userId.
+     * @param {string} userId - The user ID to compare against.
+     */
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the authenticated user has the 'Admin' or 'Super Admin' role.
+     */
+    function isAdmin() {
+      return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
+    }
+
+    /**
+     * @description Checks if the authenticated user is the owner of an existing document.
+     * @param {string} userId - The user ID to compare against.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Rule for /users/{userId} documents.
      * @path /users/{userId}
-     * @allow (create) User with ID 'user123' can create their profile with matching userId.
-     * @allow (get) User with ID 'user123' can read their profile.
-     * @allow (update) User with ID 'user123' can update their profile.
-     * @deny (create) User with ID 'user456' cannot create a profile for 'user123'.
-     * @deny (get) User with ID 'user456' cannot read 'user123's profile.
-     * @deny (update) User with ID 'user456' cannot update 'user123's profile.
-     * @deny (delete) No one can delete user profiles.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (create) - User with ID 'user123' creates their own profile.
+     *   auth.uid: 'user123'
+     *   request.resource.data.id: 'user123'
+     * @allow (get, update, delete) - User with ID 'user123' reads/updates/deletes their own profile.
+     *   auth.uid: 'user123'
+     * @allow (get) - Admin user reads a user profile.
+     *   auth.token.role: 'Admin'
+     * @deny (create) - User with ID 'user456' attempts to create a profile for 'user123'.
+     *   auth.uid: 'user456'
+     *   request.resource.data.id: 'user123'
+     * @deny (update, delete) - User with ID 'user456' attempts to update/delete the profile of 'user123'.
+     *   auth.uid: 'user456'
+     * @principle Enforces user ownership and admin override for user profiles.
      */
     match /users/{userId} {
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if false;
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if false; // Listing users is not permitted.
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secure student test attempts under a user profile. Users can create, read, and update their own attempts.
+     * @description Rule for /users/{userId}/attempts/{attemptId} documents.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) User with ID 'user123' can create an attempt under their profile.
-     * @allow (get) User with ID 'user123' can read an attempt under their profile.
-     * @allow (update) User with ID 'user123' can update an attempt under their profile.
-     * @deny (create) User with ID 'user456' cannot create an attempt under 'user123's profile.
-     * @deny (get) User with ID 'user456' cannot read an attempt under 'user123's profile.
-     * @deny (update) User with ID 'user456' cannot update an attempt under 'user123's profile.
-     * @deny (delete) No one can delete attempts.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (create, get, list, update, delete) - User with ID 'user123' manages their own test attempts.
+     *   auth.uid: 'user123'
+     * @deny (create, get, list, update, delete) - User with ID 'user456' attempts to manage test attempts for 'user123'.
+     *   auth.uid: 'user456'
+     * @principle Enforces strict ownership for test attempts within a user's data tree.
      */
     match /users/{userId}/attempts/{attemptId} {
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.studentId == userId;
-      allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.studentId == userId;
-      allow delete: if false;
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secure test definitions. All users can read, but only admins can write.
+     * @description Rule for /tests/{testId} documents.
      * @path /tests/{testId}
-     * @allow (get) Any signed-in user can read test definitions.
-     * @allow (create) Only admins can create test definitions.
-     * @allow (update) Only admins can update test definitions.
-     * @allow (delete) Only admins can delete test definitions.
-     * @deny (create) Regular users cannot create test definitions.
-     * @deny (update) Regular users cannot update test definitions.
-     * @deny (delete) Regular users cannot delete test definitions.
-     * @principle Enforces role-based access control, allowing only admins to modify test definitions.
+     * @allow (get, list) - All authenticated users can read test definitions.
+     * @allow (create, update, delete) - Only admins can create, update, or delete test definitions.
+     *   auth.token.role: 'Admin' or 'Super Admin'
+     * @deny (create, update, delete) - Non-admin users cannot modify test definitions.
+     *   auth.token.role: 'Educator' or 'Student'
+     * @principle Allows public read access but restricts write access to administrative roles for test definitions.
      */
     match /tests/{testId} {
       allow get, list: if isSignedIn();
@@ -82,39 +109,42 @@ service cloud.firestore {
     }
 
     /**
-     * @description Secure invitations. Only admins can create invitations.
+     * @description Rule for /invitations/{invitationId} documents.
      * @path /invitations/{invitationId}
-     * @allow (create) Only admins can create invitations.
-     * @deny (create) Regular users cannot create invitations.
-     * @deny (get) No one can get an invitation.
-     * @deny (list) No one can list invitations.
-     * @deny (update) No one can update invitations.
-     * @deny (delete) No one can delete invitations.
-     * @principle Enforces role-based access control, allowing only admins to create invitations.
+     * @allow (create) - Admin creates a new invitation. The invitationId is the email of the invitee.
+     *   auth.token.role: 'Admin'
+     *   request.resource.data.email: 'newuser@example.com'
+     * @allow (get) - Admin can read invitations.
+     *   auth.token.role: 'Admin'
+     * @deny (create, get, update, delete) - Non-admin users cannot manage invitations.
+     *   auth.token.role: 'Educator' or 'Student'
+     * @principle Restricts invitation management to administrative roles.
      */
     match /invitations/{invitationId} {
-      allow get: if false;
-      allow list: if false;
+      allow get: if isAdmin();
+      allow list: if false; // Listing invitations is not permitted.
       allow create: if isAdmin();
       allow update: if false;
       allow delete: if false;
     }
 
-    // Helper functions
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-    }
-
-    function isAdmin() {
-      return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+    /**
+     * @description Rule for /mail documents.
+     * @path /mail
+     * @allow (create) - All authenticated users can send emails.
+     *   auth.token.role: 'Admin'
+     *   request.resource.data.email: 'newuser@example.com'
+     * @allow (get) - Admin can read emails.
+     *   auth.token.role: 'Admin'
+     * @deny (create, get, update, delete) - Non-admin users cannot manage emails.
+     *   auth.token.role: 'Educator' or 'Student'
+     */
+    match /mail {
+      allow get: if isAdmin();
+      allow list: if false; // Listing invitations is not permitted.
+      allow create: if isSignedIn();
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

@@ -51,7 +51,10 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
     const sendInvitationEmail = useCallback((invitation: Invitation) => {
-        if (!firestore) return;
+        if (!firestore) {
+            console.error("Firestore not available");
+            return;
+        };
         
         const currentUrl = new URL(window.location.href);
         const signInLink = `${currentUrl.origin}?email=${encodeURIComponent(invitation.email)}`;
@@ -61,10 +64,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             template: {
                 name: 'invitation',
                 data: {
-                    name: invitation.name,
-                    role: invitation.role,
+                    ...invitation,
                     signInLink: signInLink,
-                    ...invitation
                 }
             }
         });
@@ -72,12 +73,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 
     const addUser = useCallback((invitation: Invitation) => {
-        if (!firestore || !invitation.email) {
-            console.error("Firestore not available or invitation email is missing");
-            return;
-        }
-
         const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
+        
         if (userExists) {
             setInvitationToResend(invitation);
         } else {
@@ -88,7 +85,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             });
         }
 
-    }, [firestore, users, toast, sendInvitationEmail]);
+    }, [users, toast, sendInvitationEmail]);
 
     const confirmResend = () => {
         if (invitationToResend) {
