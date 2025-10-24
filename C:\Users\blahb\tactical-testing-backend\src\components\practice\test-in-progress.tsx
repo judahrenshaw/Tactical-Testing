@@ -106,88 +106,6 @@ export default function TestInProgress({
     Omit<TestSummaryData, 'id' | 'completedAt'>[]
   >([]);
 
-  useEffect(() => {
-    setAnswers(getInitialAnswers(currentSection));
-    if (!isInstaGrade) {
-        setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
-    }
-    setCurrentQuestion(1);
-    setIsPristine(true);
-    setIsCalculatorOpen(false);
-    setIsRevealMode(false);
-  }, [currentSection, timeMultiplier, isInstaGrade]);
-
-  useEffect(() => {
-    if (isTestFinished || isPristine || isInstaGrade) return;
-
-    const timer = setInterval(() => {
-      setTimeRemaining((prevTime) => {
-        if (prevTime > 1) {
-          return prevTime - 1;
-        } else {
-          handleGradeOrFinish(); // Auto-finish when timer reaches zero
-          return 0;
-        }
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isTestFinished, isPristine, isInstaGrade]);
-
-  const handleAnswerSelect = (value: string) => {
-    setIsPristine(false);
-    setAnswers((prev) =>
-      prev.map((ans, i) =>
-        i === currentQuestion - 1
-          ? {
-              ...ans,
-              selectedAnswer: value,
-              firstAnswer: ans.firstAnswer === undefined ? value : ans.firstAnswer,
-            }
-          : ans
-      )
-    );
-  };
-
-  const handleCrossOut = (choice: string) => {
-    setAnswers((prev) =>
-      prev.map((ans, i) => {
-        if (i !== currentQuestion - 1) return ans;
-        const crossed = ans.crossedOutAnswers.includes(choice)
-          ? ans.crossedOutAnswers.filter((c) => c !== choice)
-          : [...ans.crossedOutAnswers, choice];
-        return { ...ans, crossedOutAnswers: crossed };
-      })
-    );
-  };
-
-  const handleMark = (markType: 'isDit' | 'isDash') => {
-    setAnswers((prev) =>
-      prev.map((ans, i) => {
-        if (i !== currentQuestion - 1) return ans;
-        const isDit = markType === 'isDit' ? !ans.isDit : false;
-        const isDash = markType === 'isDash' ? !ans.isDash : false;
-        return { ...ans, isDit, isDash };
-      })
-    );
-  };
-
-  const handleResetAnswer = () => {
-    setAnswers((prev) =>
-      prev.map((ans, i) =>
-        i === currentQuestion - 1
-          ? {
-              ...ans,
-              selectedAnswer: undefined,
-              crossedOutAnswers: [],
-              isDit: false,
-              isDash: false,
-            }
-          : ans
-      )
-    );
-  };
-
   const calculateScore = useCallback(
     (
       section: TestSection,
@@ -254,6 +172,88 @@ export default function TestInProgress({
     currentSectionIndex,
     examSections.length,
   ]);
+
+  useEffect(() => {
+    setAnswers(getInitialAnswers(currentSection));
+    if (!isInstaGrade) {
+        setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
+    }
+    setCurrentQuestion(1);
+    setIsPristine(true);
+    setIsCalculatorOpen(false);
+    setIsRevealMode(false);
+  }, [currentSection, timeMultiplier, isInstaGrade]);
+
+  useEffect(() => {
+    if (isTestFinished || isPristine || isInstaGrade) return;
+
+    const timer = setInterval(() => {
+      setTimeRemaining((prevTime) => {
+        if (prevTime > 1) {
+          return prevTime - 1;
+        } else {
+          handleGradeOrFinish(); // Auto-finish when timer reaches zero
+          return 0;
+        }
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isTestFinished, isPristine, isInstaGrade, handleGradeOrFinish]);
+
+  const handleAnswerSelect = (value: string) => {
+    setIsPristine(false);
+    setAnswers((prev) =>
+      prev.map((ans, i) =>
+        i === currentQuestion - 1
+          ? {
+              ...ans,
+              selectedAnswer: value,
+              firstAnswer: ans.firstAnswer === undefined ? value : ans.firstAnswer,
+            }
+          : ans
+      )
+    );
+  };
+
+  const handleCrossOut = (choice: string) => {
+    setAnswers((prev) =>
+      prev.map((ans, i) => {
+        if (i !== currentQuestion - 1) return ans;
+        const crossed = ans.crossedOutAnswers.includes(choice)
+          ? ans.crossedOutAnswers.filter((c) => c !== choice)
+          : [...ans.crossedOutAnswers, choice];
+        return { ...ans, crossedOutAnswers: crossed };
+      })
+    );
+  };
+
+  const handleMark = (markType: 'isDit' | 'isDash') => {
+    setAnswers((prev) =>
+      prev.map((ans, i) => {
+        if (i !== currentQuestion - 1) return ans;
+        const isDit = markType === 'isDit' ? !ans.isDit : false;
+        const isDash = markType === 'isDash' ? !ans.isDash : false;
+        return { ...ans, isDit, isDash };
+      })
+    );
+  };
+
+  const handleResetAnswer = () => {
+    setAnswers((prev) =>
+      prev.map((ans, i) =>
+        i === currentQuestion - 1
+          ? {
+              ...ans,
+              selectedAnswer: undefined,
+              crossedOutAnswers: [],
+              isDit: false,
+              isDash: false,
+            }
+          : ans
+      )
+    );
+  };
 
   const confirmGrade = () => {
     setIsConfirming(false);

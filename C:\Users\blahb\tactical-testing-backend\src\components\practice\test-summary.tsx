@@ -82,7 +82,7 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
                           <TableHead>Section</TableHead>
                           <TableHead className="text-right">Scaled Score</TableHead>
                           <TableHead className="text-right">Raw Score</TableHead>
-                          {!firstAttempt.isMockExam && data[0].totalTime !== undefined && (
+                          {firstAttempt.totalTime !== undefined && (
                             <>
                               <TableHead className="text-right">Time</TableHead>
                               <TableHead className="text-right">Avg. Time/Q</TableHead>
