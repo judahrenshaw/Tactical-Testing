@@ -132,23 +132,24 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
     
-    // This is the state *before* the update
-    const existingAnswer = answers[questionNumber - 1];
-    if (!existingAnswer) return;
+    setAnswers((prev) => {
+        const existingAnswer = prev[questionNumber - 1];
+        if (!existingAnswer) return prev;
 
-    // This is the new state that will be set
-    const updatedAnswer = { ...existingAnswer, ...newAnswer };
+        // Create the updated answer object
+        const updatedAnswer = { ...existingAnswer, ...newAnswer };
 
-    // For insta-grade, lock in the first answer for scoring.
-    if (isInstaGrade && 'selectedAnswer' in newAnswer && !existingAnswer.firstAnswer) {
-        updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
-    }
-    
-    setAnswers((prev) =>
-        prev.map((ans, i) =>
+        // For insta-grade, lock in the first answer for scoring purposes.
+        // This should only happen ONCE.
+        if (isInstaGrade && 'selectedAnswer' in newAnswer && !existingAnswer.firstAnswer) {
+            updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
+        }
+        
+        // Return a new array with the updated answer
+        return prev.map((ans, i) =>
             i === questionNumber - 1 ? updatedAnswer : ans
-        )
-    );
+        );
+    });
   };
   
   const navigate = useCallback((newQuestionIndex: number) => {
@@ -336,5 +337,3 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     </div>
   );
 }
-
-    
