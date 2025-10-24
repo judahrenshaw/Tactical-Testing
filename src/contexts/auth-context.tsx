@@ -46,7 +46,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
     const invitationDoc = await getDoc(invitationRef);
     
     if (!invitationDoc.exists()) {
-        // This is the critical security check. No invitation found.
+        // This is the critical security check. No invitation found for a new user.
         return null; 
     }
 
@@ -101,8 +101,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     description: "This email has not been registered. An admin must invite you first.",
                     duration: 9000,
                 });
-                await deleteFirebaseUser(firebaseUser); // Delete the orphaned auth user
-                await auth.signOut(); // Sign out completely
+                // We don't want to delete the user in case the invitation was just created.
+                // Just signing them out is enough. They can try again.
+                await auth.signOut();
                 setAppUser(null);
             }
         } catch (error) {

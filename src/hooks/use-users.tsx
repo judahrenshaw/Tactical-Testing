@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback } from 'react';
-import type { User } from '@/app/lib/types';
+import type { User, Invitation } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -45,18 +45,27 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 
     const addUser = useCallback((newUser: Partial<User>) => {
-        if (!firestore || !newUser.id) {
-            console.error("Firestore not available or user ID is missing for pre-registration");
+        if (!firestore || !newUser.email) {
+            console.error("Firestore not available or user email is missing for invitation");
             return;
         }
         
-        // This is a pre-registered user, keyed by email
-        const userRef = doc(firestore, 'users', newUser.id);
-        setDoc(userRef, newUser).catch(serverError => {
+        // Create an invitation document instead of a user document
+        const invitationRef = doc(firestore, 'invitations', newUser.email);
+        const invitationData: Invitation = {
+            name: newUser.name!,
+            email: newUser.email!,
+            role: newUser.role!,
+            // Include other fields as needed
+            ...('accommodations' in newUser && { accommodations: (newUser as any).accommodations }),
+            ...('assignedStudentIds' in newUser && { assignedStudentIds: (newUser as any).assignedStudentIds }),
+        };
+
+        setDoc(invitationRef, invitationData).catch(serverError => {
             const contextualError = new FirestorePermissionError({
-                path: userRef.path,
+                path: invitationRef.path,
                 operation: 'create',
-                requestResourceData: newUser
+                requestResourceData: invitationData
             });
             errorEmitter.emit('permission-error', contextualError);
         });

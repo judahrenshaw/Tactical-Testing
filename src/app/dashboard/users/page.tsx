@@ -1,7 +1,7 @@
 'use client';
 
 import { PageHeader } from '@/components/page-header';
-import { User, Student, Educator, Admin, UserRole } from '@/app/lib/types';
+import { User, Student, Educator, Admin, UserRole, Invitation } from '@/app/lib/types';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -96,7 +96,6 @@ function AddUserDialog({
         if(open) {
             const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { 
                 role: userType,
-                status: 'pre-registered', // Set status on creation
             };
             if (userType === 'Student') {
                 initialUserState.accommodations = { ...DEFAULT_STUDENT_ACCOMMODATIONS };
@@ -111,16 +110,11 @@ function AddUserDialog({
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      // The ID will now be the email, set in the handler. The avatar is removed.
-      const finalNewUser: Partial<User> = {
-        ...newUser,
-        id: newUser.email, // Key the pre-registered user by email
-      };
-
-      onAddUser(finalNewUser);
+      
+      onAddUser(newUser);
       toast({
-        title: 'User Pre-registered',
-        description: `${finalNewUser.email} has been added as a ${finalNewUser.role}. They will complete setup on first login.`,
+        title: 'Invitation Sent',
+        description: `${newUser.email} has been invited to join as a ${newUser.role}. They will complete setup on first login.`,
       });
       onOpenChange(false);
     };

@@ -29,6 +29,20 @@ export interface Admin extends BaseUser {
 
 export type User = Student | Educator | Admin;
 
+
+export interface Invitation {
+    name: string;
+    email: string;
+    role: UserRole;
+    accommodations?: {
+      timeMultiplier: number;
+      optionalScience: boolean;
+      optionalWriting: boolean;
+    };
+    assignedStudentIds?: string[];
+}
+
+
 export interface ScaleMapping {
   raw: number;
   scaled: number;
