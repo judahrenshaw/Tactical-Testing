@@ -24,6 +24,7 @@ interface QuestionControlsProps {
   isFirstQuestion: boolean;
   isLastQuestion: boolean;
   isInstaGrade: boolean;
+  showCalculator: boolean;
 }
 
 export default function QuestionControls({
@@ -36,6 +37,7 @@ export default function QuestionControls({
   isFirstQuestion,
   isLastQuestion,
   isInstaGrade,
+  showCalculator,
 }: QuestionControlsProps) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -77,14 +79,16 @@ export default function QuestionControls({
           </TooltipTrigger>
           <TooltipContent>Reset Answer</TooltipContent>
         </Tooltip>
-         <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="outline" size="icon" onClick={onToggleCalculator}>
-              {isCalculatorOpen ? <X/> : <Calculator />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{isCalculatorOpen ? 'Close' : 'Open'} Calculator</TooltipContent>
-        </Tooltip>
+        {showCalculator && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" size="icon" onClick={onToggleCalculator}>
+                {isCalculatorOpen ? <X/> : <Calculator />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{isCalculatorOpen ? 'Close' : 'Open'} Calculator</TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       <Button

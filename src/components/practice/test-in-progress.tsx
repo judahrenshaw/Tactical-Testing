@@ -172,6 +172,41 @@ export default function TestInProgress({
   ]);
 
   useEffect(() => {
+    if (isTestFinished) return;
+
+    let timer: NodeJS.Timeout;
+    // Don't start timer until an answer is selected
+    if (!isPristine) {
+        timer = setInterval(() => {
+            if(isMockExam) {
+                setTimeRemaining((prevTime) => {
+                    if (prevTime > 1) {
+                      return prevTime - 1;
+                    } else {
+                      handleGradeOrFinish(); // Auto-finish when timer reaches zero
+                      return 0;
+                    }
+                  });
+            } else {
+                // For practice, just count up time per question
+                 setAnswers((prevAnswers) =>
+                    prevAnswers.map((ans, index) =>
+                    index === currentQuestion - 1
+                        ? { ...ans, timeSpent: ans.timeSpent + 1 }
+                        : ans
+                    )
+                );
+            }
+        }, 1000);
+    }
+
+
+    return () => {
+        if(timer) clearInterval(timer);
+    }
+  }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
+
+  useEffect(() => {
     setAnswers(getInitialAnswers(currentSection));
     if(isMockExam) {
       setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
@@ -181,34 +216,6 @@ export default function TestInProgress({
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
   }, [currentSection, timeMultiplier, isMockExam]);
-
-  useEffect(() => {
-    if (isTestFinished || isPristine) return;
-
-    const timer = setInterval(() => {
-        if(isMockExam) {
-            setTimeRemaining((prevTime) => {
-                if (prevTime > 1) {
-                  return prevTime - 1;
-                } else {
-                  handleGradeOrFinish(); // Auto-finish when timer reaches zero
-                  return 0;
-                }
-              });
-        }
-        
-        setAnswers((prevAnswers) =>
-            prevAnswers.map((ans, index) =>
-            index === currentQuestion - 1
-                ? { ...ans, timeSpent: ans.timeSpent + 1 }
-                : ans
-            )
-        );
-
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
 
   const handleAnswerSelect = (value: string) => {
     setIsPristine(false);
@@ -275,6 +282,7 @@ export default function TestInProgress({
   const progress = (currentQuestion / currentSection.questionCount) * 100;
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
+  const showCalculator = currentSection.name === 'Math';
 
   if (areChartsLoading) {
     return (
@@ -365,7 +373,7 @@ export default function TestInProgress({
             })}
           </RadioGroup>
         )}
-          {isCalculatorOpen && <DesmosCalculator />}
+          {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
         <QuestionControls
@@ -382,6 +390,7 @@ export default function TestInProgress({
           isFirstQuestion={currentQuestion === 1}
           isLastQuestion={currentQuestion === currentSection.questionCount}
           isInstaGrade={isInstaGrade}
+          showCalculator={showCalculator}
         />
         <div className="flex w-full items-center justify-between pt-4">
           <div className="flex items-center gap-4">
