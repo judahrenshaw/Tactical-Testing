@@ -28,7 +28,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const isInstaGrade = !!correctAnswer;
   
   // In Insta-Grade, an answer is considered "final" for feedback purposes, but not locked.
-  const isAnsweredForFeedback = isInstaGrade && answer.selectedAnswer;
+  const isAnsweredForFeedback = isInstaGrade && answer.firstAnswer;
 
   const feedback = isAnsweredForFeedback
     ? answer.firstAnswer === correctAnswer ? 'correct' : 'incorrect'
@@ -39,28 +39,22 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     if ((answer.isDit || answer.isDash) && !isReviewing) return;
 
     if (isInstaGrade) {
-        // If an answer is already selected in insta-grade, do nothing.
-        if (answer.selectedAnswer) return;
+        // If feedback is already 'correct', don't allow changes.
+        if (feedback === 'correct') return;
 
-        const isDitOrDash = answer.isDit || answer.isDash;
-
-        // If it's a DIT/DASH question, just select the answer first without making it final.
-        if (isDitOrDash && !isReviewing) {
-            onAnswerChange(questionNumber, { selectedAnswer: choice, firstAnswer: choice });
-            return; // Wait for user to hit Enter/Next to confirm.
-        }
+        // The parent component will handle locking the first answer.
+        // This component just sends up the latest selection.
+        onAnswerChange(questionNumber, { 
+            selectedAnswer: choice,
+            isFinal: true // Mark as final to trigger feedback and scoring logic
+        });
     
         const isCorrect = choice === correctAnswer;
         
-        // In insta-grade, we mark the answer as "final" to trigger feedback.
-        onAnswerChange(questionNumber, { 
-            selectedAnswer: choice, 
-            firstAnswer: choice,
-            isFinal: true 
-        });
-        
-        // Auto-advance only if correct.
-        if (isCorrect) {
+        // Auto-advance only if the FIRST answer was correct.
+        // We check against the `answer` prop, which may not have updated yet.
+        // So we also check if the current choice is the correct one.
+        if (answer.firstAnswer === correctAnswer || (!answer.firstAnswer && isCorrect)) {
           onAdvance();
         }
     } else {
@@ -71,7 +65,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (isInstaGrade && answer.selectedAnswer) return;
+    if (feedback === 'correct') return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -80,14 +74,14 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (isInstaGrade && answer.selectedAnswer) return;
+    if (feedback === 'correct') return;
     // Prevent setting DIT if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (isInstaGrade && answer.selectedAnswer) return;
+    if (feedback === 'correct') return;
     // Prevent setting DASH if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
@@ -96,11 +90,13 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    if (!isAnsweredForFeedback) {
+    if (feedback === null) { // No first answer submitted yet
         return answer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
-    if (choice === correctAnswer) return 'success';
-    if (choice === answer.selectedAnswer) return 'destructive';
+    // A first answer has been submitted, base feedback on that
+    if (choice === correctAnswer && correctAnswer === answer.firstAnswer) return 'success';
+    if (choice === answer.selectedAnswer && answer.firstAnswer !== correctAnswer) return 'destructive';
+    if (choice === correctAnswer) return 'success'; // Show the correct answer
     
     return 'outline';
   }
@@ -110,19 +106,18 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const isAnswerSelected = !!answer.selectedAnswer;
 
   const isButtonDisabled = () => {
-    // In Insta-Grade, disable if an answer has already been selected.
-    if (isInstaGrade && isAnswerSelected) {
+    // In Insta-Grade, disable if the FIRST answer was correct.
+    if (isInstaGrade && feedback === 'correct') {
         return true;
     }
     // In normal mode, disable if a flag is set and we are not reviewing.
     if (isAnswerFlagSet && !isReviewing) return true;
     
-    // In Mock-Exam, buttons are never disabled (unless the above condition is met).
     return false;
   }
 
   const isFlagButtonDisabled = () => {
-      if (isInstaGrade && isAnswerSelected) return true;
+      if (feedback === 'correct') return true;
       if (isAnswerSelected && !isReviewing) return true;
       return false;
   }
@@ -179,7 +174,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
           <span className="text-green-600">Correct! Moving to next question...</span>
         )}
         {feedback === 'incorrect' && (
-           <span className="text-destructive">Incorrect. Try again or click Next.</span>
+           <span className="text-destructive">Incorrect. The correct answer is shown in green.</span>
         )}
        </div>
     </div>

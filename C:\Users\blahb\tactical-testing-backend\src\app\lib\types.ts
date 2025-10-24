@@ -1,4 +1,3 @@
-
 export type UserRole = 'Super Admin' | 'Admin' | 'Educator' | 'Student';
 
 export interface BaseUser {

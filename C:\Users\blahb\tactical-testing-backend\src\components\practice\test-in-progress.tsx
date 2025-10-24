@@ -137,6 +137,11 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
         const updatedAnswer = { ...existingAnswer, ...newAnswer };
 
+        // For insta-grade, lock in the first answer for scoring.
+        if (isInstaGrade && 'selectedAnswer' in newAnswer && !existingAnswer.firstAnswer) {
+            updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
+        }
+
         newAnswers[questionNumber - 1] = updatedAnswer;
         return newAnswers;
     });
@@ -188,6 +193,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             const sectionAnswerKey = answerKey.slice(questionOffset, questionOffset + sec.questionCount);
 
             const correctCount = sectionAnswers.reduce((sum, ans, index) => {
+                // For insta-grade, we score the 'firstAnswer'. For mock exams, the 'selectedAnswer'.
                 const answerToScore = isInstaGrade ? ans.firstAnswer : ans.selectedAnswer;
                 return sum + (answerToScore === sectionAnswerKey[index] ? 1 : 0);
             }, 0);
@@ -233,7 +239,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       if (event.key === 'Enter') {
         event.preventDefault();
         
-        const isCorrectInInstaGrade = isInstaGrade && currentAnswer?.selectedAnswer === answerKey[currentQuestion - 1];
+        const isCorrectInInstaGrade = isInstaGrade && currentAnswer?.firstAnswer === answerKey[currentQuestion - 1];
 
         if(isInstaGrade && !isCorrectInInstaGrade && currentAnswer?.selectedAnswer){
             return;
