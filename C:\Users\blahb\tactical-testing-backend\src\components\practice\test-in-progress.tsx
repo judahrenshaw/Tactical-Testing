@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/auth-context';
 import DesmosCalculator from './desmos-calculator';
 import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
 import { useScaleCharts } from '@/hooks/use-scale-charts';
+import { useToast } from '@/hooks/use-toast';
 
 const getScaledScore = (rawScore: number, scaleChart: ScaleChart | undefined): number => {
     if (!scaleChart || scaleChart.scale.length === 0) return 1; // Default to lowest score if no chart
@@ -40,6 +41,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const { user } = useAuth();
   const { getChartForTest } = useScaleCharts();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const { toast } = useToast();
   
   const sectionsToTake = useMemo(() => isMockExam && examSections.length > 0 ? examSections : [section], [isMockExam, examSections, section]);
 
@@ -147,6 +149,20 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
         newAnswers[questionNumber - 1] = updatedAnswer;
         
+        const firstAnswers = newAnswers.map(a => a.firstAnswer || null);
+        const selectedAnswers = newAnswers.map(a => a.selectedAnswer || null);
+
+        toast({
+            title: `Answer Change (Q#${questionNumber})`,
+            description: (
+              <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
+                <code className="text-white text-xs">
+                  {`firstAnswer: ${JSON.stringify(firstAnswers)}\nselectedAnswer: ${JSON.stringify(selectedAnswers)}`}
+                </code>
+              </pre>
+            ),
+        });
+
         console.log(`[TestInProgress] Answer for Q#${questionNumber} updated. Before:`, existingAnswer, 'After:', updatedAnswer);
         return newAnswers;
     });
@@ -178,6 +194,19 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const handleFinish = useCallback(() => {
     recordTime();
     
+    const firstAnswers = answers.map(a => a.firstAnswer || null);
+    const selectedAnswers = answers.map(a => a.selectedAnswer || null);
+    toast({
+        title: `Final State for Scoring`,
+        description: (
+            <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
+            <code className="text-white text-xs">
+                {`firstAnswer: ${JSON.stringify(firstAnswers)}\nselectedAnswer: ${JSON.stringify(selectedAnswers)}`}
+            </code>
+            </pre>
+        ),
+    });
+
     const ditQuestions = answers.filter((a) => a.isDit && !a.isFinal).map((a) => a.questionNumber);
     const dashQuestions = answers.filter((a) => a.isDash && !a.isFinal).map((a) => a.questionNumber);
     const flaggedQuestions = [...ditQuestions, ...dashQuestions];
@@ -226,7 +255,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest, isInstaGrade]);
+  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest, isInstaGrade, toast]);
   
   const handleAutoAdvance = useCallback(() => {
     if (isInstaGrade && !isLastQuestion) {
