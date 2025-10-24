@@ -27,11 +27,11 @@ body {
     --border: 206 30% 88%;
     --input: 206 30% 88%;
     --ring: 14 69% 62%;
-    --chart-1: 208 39% 28%;
-    --chart-2: 14 69% 62%;
-    --chart-3: 208 30% 60%;
-    --chart-4: 14 50% 72%;
-    --chart-5: 208 20% 40%;
+    --chart-1: 220 70% 50%; /* Royal Blue */
+    --chart-2: 340 80% 60%; /* Bright Pink */
+    --chart-3: 160 60% 45%; /* Teal */
+    --chart-4: 40 90% 60%;  /* Orange */
+    --chart-5: 280 70% 55%; /* Purple */
     --radius: 0.5rem;
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 210 25% 20%;
@@ -62,11 +62,11 @@ body {
     --border: 210 25% 20%;
     --input: 210 25% 20%;
     --ring: 14 69% 62%;
-    --chart-1: 206 44% 95%;
-    --chart-2: 14 69% 62%;
-    --chart-3: 206 44% 75%;
-    --chart-4: 14 50% 82%;
-    --chart-5: 206 30% 50%;
+    --chart-1: 220 70% 60%; /* Lighter Royal Blue */
+    --chart-2: 340 80% 70%; /* Lighter Bright Pink */
+    --chart-3: 160 60% 55%; /* Lighter Teal */
+    --chart-4: 40 90% 70%;  /* Lighter Orange */
+    --chart-5: 280 70% 65%; /* Lighter Purple */
     --sidebar-background: 210 25% 12%;
     --sidebar-foreground: 206 44% 95%;
     --sidebar-primary: 206 44% 95%;

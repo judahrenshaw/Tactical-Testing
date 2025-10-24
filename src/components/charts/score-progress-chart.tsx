@@ -7,17 +7,13 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
 } from 'recharts';
 import {
   ChartContainer,
   ChartTooltipContent,
-  ChartLegend,
-  ChartLegendContent
 } from '@/components/ui/chart';
 import { Checkbox } from '@/components/ui/checkbox';
-import type { ScoreProgressData, SectionProgress } from '@/app/lib/types';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 const chartConfig = {
   English: {
@@ -44,49 +40,20 @@ const chartConfig = {
 
 type SectionKey = keyof typeof chartConfig;
 
-export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
-  const [activeSections, setActiveSections] = useState<SectionKey[]>(['English', 'Math', 'Reading', 'Science', 'Writing']);
+export interface SectionScoresData {
+    name: string; // "Attempt 1", "Attempt 2", etc.
+    English?: number;
+    Math?: number;
+    Reading?: number;
+    Science?: number;
+    Writing?: number;
+}
 
-  const chartData = useMemo(() => {
-    // 1. Group attempts by testId to identify unique test sessions
-    const attemptsByTestId: Record<string, SectionProgress[]> = {};
-    data.sectionsProgress.forEach(sectionProgress => {
-      sectionProgress.trend.forEach(trend => {
-        if (!attemptsByTestId[trend.testId]) {
-          attemptsByTestId[trend.testId] = [];
-        }
-        // Ensure we don't add duplicate section data if it somehow exists
-        if (!attemptsByTestId[trend.testId].some(sp => sp.section === sectionProgress.section)) {
-          attemptsByTestId[trend.testId].push(sectionProgress);
-        }
-      });
-    });
 
-    // 2. Sort these unique test sessions by date to establish an order (1st, 2nd, 3rd)
-    const sortedTestIds = Object.keys(attemptsByTestId).sort((a, b) => {
-      const dateA = new Date(attemptsByTestId[a][0].trend[0].at).getTime();
-      const dateB = new Date(attemptsByTestId[b][0].trend[0].at).getTime();
-      return dateA - dateB;
-    });
+export function ScoreProgressChart({ data }: { data: SectionScoresData[] }) {
+  const [activeSections, setActiveSections] = useState<SectionKey[]>(['English', 'Math', 'Reading', 'Science']);
 
-    // 3. Create the chart data points (one for each attempt number)
-    const formattedData: any[] = [];
-    sortedTestIds.forEach((testId, index) => {
-      const attemptNumber = index + 1;
-      const point: any = { name: `Attempt ${attemptNumber}` };
-      
-      const sectionsInThisTest = attemptsByTestId[testId];
-      sectionsInThisTest.forEach(sectionProgress => {
-        const trendForTest = sectionProgress.trend.find(t => t.testId === testId);
-        if (trendForTest) {
-          point[sectionProgress.section] = trendForTest.scaled;
-        }
-      });
-      formattedData.push(point);
-    });
-
-    return formattedData;
-  }, [data]);
+  if (!data || data.length === 0) return null;
 
   const handleLegendChange = (section: SectionKey) => {
     setActiveSections(prev => 
@@ -99,14 +66,14 @@ export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
   return (
     <div className="space-y-4">
         <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
-        <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+        <LineChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
             <CartesianGrid vertical={false} strokeDasharray="3 3" />
             <XAxis
-            dataKey="name"
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            tickFormatter={(value) => value.replace("Attempt ","")}
+                dataKey="name"
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+                tickFormatter={(value) => value.replace("Attempt ","")}
             />
             <YAxis
                 domain={[1, 36]}
@@ -114,7 +81,7 @@ export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                />
+            />
             <Tooltip content={<ChartTooltipContent />} />
             {activeSections.map((section) => (
                 <Line
@@ -129,7 +96,7 @@ export function ScoreProgressChart({ data }: { data: ScoreProgressData }) {
                     activeDot={{
                         r: 6,
                     }}
-                    connectNulls // This will connect points even if an attempt is missing a section
+                    connectNulls
                 />
             ))}
         </LineChart>
