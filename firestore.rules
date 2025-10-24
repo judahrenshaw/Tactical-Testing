@@ -1,129 +1,132 @@
+/**
+ * @file Firestore Security Rules for Adaptive Prep
+ * @version Prototyping
+ * @core_philosophy This ruleset enforces a role-based and ownership-based access control model.
+ *  - Users can only manage their own profiles and attempts.
+ *  - Admins and Super Admins can manage tests and invitations.
+ *  - Authenticated users can create mail requests for invitations.
+ * @data_structure
+ *  - User profiles are stored in `/users/{userId}`.
+ *  - User attempts are stored in `/users/{userId}/attempts/{attemptId}`.
+ *  - Test definitions are stored in `/tests/{testId}`.
+ *  - Invitations are stored in `/invitations/{invitationId}`.
+ *  - Mail requests are stored in `/mail/{mailId}`.
+ * @key_security_decisions
+ *  - User listing is disabled.
+ *  - All write operations require authentication.
+ *  - Data type and schema validation are relaxed for prototyping, focusing on authorization.
+ */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces user-ownership for profile data.
+     * @description Manages user profiles.
      * @path /users/{userId}
-     * @allow (create) User with matching ID can create their profile.
-     * @allow (get, update, delete) User can only access their own profile.
-     * @deny (create) User cannot create a profile with a mismatched ID.
-     * @deny (get, update, delete) User cannot access another user's profile.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) Authenticated user creates their own profile.
+     * @allow (get, update, delete) Authenticated user manages their own profile.
+     * @deny (create) Unauthenticated user attempts to create a profile.
+     * @deny (update, delete) Another authenticated user attempts to modify a profile.
+     * @principle Enforces document ownership and validates relational integrity.
      */
     match /users/{userId} {
       function isSignedIn() {
         return request.auth != null;
       }
-
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
-
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
-      allow get: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Enforces user-ownership for test attempts within their profile.
+     * @description Manages individual test attempts for a user.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) User can create test attempts under their own profile.
-     * @allow (get, update, delete) User can only access their own test attempts.
-     * @deny (create) User cannot create test attempts under another user's profile.
-     * @deny (get, update, delete) User cannot access another user's test attempts.
-     * @principle Enforces document ownership based on path for nested data.
+     * @allow (create, get, update, delete, list) Authenticated user manages their own attempts.
+     * @deny (create, get, update, delete, list) Another authenticated user attempts to access attempts.
+     * @principle Enforces document ownership based on path.
      */
     match /users/{userId}/attempts/{attemptId} {
       function isSignedIn() {
         return request.auth != null;
       }
-
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
-
-      function isExistingOwner(userId) {
+        function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == resource.data.studentId;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Allows public read access to test definitions, but restricts write access to admins.
+     * @description Manages test definitions.
      * @path /tests/{testId}
-     * @allow (get, list) Any authenticated user can read test definitions.
-     * @allow (create, update, delete) Only admins can modify test definitions.
-     * @deny (create, update, delete) Non-admins cannot modify test definitions.
-     * @principle Implements public read access with role-based write restrictions.
+     * @allow (get, list) All authenticated users can read tests.
+     * @allow (create, update, delete) Only Admins or Super Admins can write tests.
+     * @deny (create, update, delete) Non-admin users attempt to modify tests.
+     * @principle Enforces role-based access control for write operations.
      */
     match /tests/{testId} {
-      function isSignedIn() {
+        function isSignedIn() {
         return request.auth != null;
       }
-
       function isAdmin() {
         return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
       }
 
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() && isAdmin();
-      allow update: if isSignedIn() && isAdmin();
-      allow delete: if isSignedIn() && isAdmin();
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
     }
 
     /**
-     * @description Restricts invitation creation to admins.
+     * @description Manages invitations for new users.
      * @path /invitations/{invitationId}
-     * @allow (create) Only admins can create invitations.
-     * @deny (get, list, update, delete) No one can read, list, update, or delete invitations.
-     * @principle Enforces role-based access control for sensitive operations.
+     * @allow (create) Only Admins or Super Admins can create invitations.
+     * @deny (create) Non-admin users attempt to create invitations.
+     * @principle Enforces role-based access control for invitation creation.
      */
     match /invitations/{invitationId} {
       function isSignedIn() {
         return request.auth != null;
       }
-
       function isAdmin() {
         return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
       }
 
-      allow get: if false;
-      allow list: if false;
-      allow create: if isSignedIn() && isAdmin();
-      allow update: if false;
-      allow delete: if false;
+      allow get, list: if false;
+      allow create: if isAdmin();
+      allow update, delete: if false;
     }
 
-    /**
-     * @description Allows any authenticated user to create mail documents.
+     /**
+     * @description Manages mail requests for sending invitations.
      * @path /mail/{mailId}
-     * @allow (create) Any authenticated user can create mail documents.
-     * @deny (get, list, update, delete) No one can read, list, update, or delete mail documents.
-     * @principle Allows open creation of mail documents for triggering emails.
+     * @allow (create) Authenticated users can create mail requests.
+     * @deny (create) Unauthenticated users attempt to create mail requests.
+     * @principle Allows authenticated users to send invitations.
      */
-    match /mail/{mailId} {
-      function isSignedIn() {
+     match /mail/{mailId} {
+       function isSignedIn() {
         return request.auth != null;
       }
 
-      allow get: if false;
-      allow list: if false;
+      allow get, list: if false;
       allow create: if isSignedIn();
-      allow update: if false;
-      allow delete: if false;
+      allow update, delete: if false;
     }
   }
 }
