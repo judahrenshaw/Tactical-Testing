@@ -334,9 +334,35 @@ export default function TestInProgress({
             <CardTitle className="font-headline text-2xl">
               {test.title} - {currentSection.name}
             </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Question {currentQuestion} of {currentSection.questionCount}
-            </p>
+            <div className="flex items-center gap-4 mt-1">
+              <p className="text-sm text-muted-foreground">
+                Question {currentQuestion} of {currentSection.questionCount}
+              </p>
+               <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleMark('isDit')}
+                  className={cn(
+                      'h-auto px-2 py-1 text-xs',
+                      currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+                  )}
+                >
+                  <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleMark('isDash')}
+                  className={cn(
+                    'h-auto px-2 py-1 text-xs',
+                    currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+                  )}
+                >
+                  <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+                </Button>
+              </div>
+            </div>
           </div>
           {isMockExam && (
             <div className="flex flex-col items-end">
@@ -384,7 +410,8 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'flex-1 justify-start p-3 h-auto',
+                    'flex-1 justify-start p-3 h-auto hover:bg-muted/50',
+                    isSelected && 'bg-secondary hover:bg-secondary/80',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -462,34 +489,6 @@ export default function TestInProgress({
           showCalculator={showCalculator}
           canAdvance={canAdvance}
         />
-        <div className="flex w-full items-center justify-between pt-4">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleMark('isDit')}
-              className={
-                currentAnswer?.isDit
-                  ? 'bg-primary text-primary-foreground'
-                  : ''
-              }
-            >
-              <Circle className="mr-2 h-3 w-3" /> Dit
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleMark('isDash')}
-              className={
-                currentAnswer?.isDash
-                  ? 'bg-primary text-primary-foreground'
-                  : ''
-              }
-            >
-              <Minus className="mr-2 h-3 w-3" /> Dash
-            </Button>
-          </div>
-        </div>
       </CardFooter>
     </Card>
   );
