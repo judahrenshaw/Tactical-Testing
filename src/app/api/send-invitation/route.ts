@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
 
     const signInLink = new URL(req.nextUrl.origin);
 
-    // This creates the mail document precisely as specified in the Trigger Email extension documentation for templates.
+    // This creates the mail document precisely as specified in the Trigger Email extension
+    // documentation for using templates.
     await db.collection('mail').add({
       to: [email], // The 'to' field MUST be an array.
       template: {
