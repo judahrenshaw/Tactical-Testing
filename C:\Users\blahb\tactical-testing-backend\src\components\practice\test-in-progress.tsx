@@ -132,17 +132,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     setAnswers((prevAnswers) => {
       const existingAnswer = prevAnswers[questionNumber - 1];
       if (!existingAnswer) return prevAnswers;
-
-      // If an answer has already been selected, only allow updates to non-answer fields (like DIT/DASH)
-      if (existingAnswer.selectedAnswer) {
-        const { selectedAnswer, ...otherUpdates } = newAnswer;
-        const updatedAnswer = { ...existingAnswer, ...otherUpdates };
-        return prevAnswers.map((ans, i) =>
-          i === questionNumber - 1 ? updatedAnswer : ans
-        );
-      }
       
-      // If no answer has been selected yet, update with the new answer.
       const updatedAnswer = { ...existingAnswer, ...newAnswer };
       if (isMockExam) {
           updatedAnswer.isFinal = false;
