@@ -5,9 +5,11 @@ import type { Invitation } from '@/app/lib/types';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
+  console.log('No active Firebase Admin SDK instance found. Attempting to initialize...');
   try {
     // When running on Firebase App Hosting, the Admin SDK is automatically initialized.
     // In other environments, it falls back to using the environment variables.
+    console.log('Attempting automatic initialization (recommended for App Hosting)...');
     admin.initializeApp();
     console.log('Firebase Admin SDK initialized successfully (automatic).');
   } catch (e) {
@@ -15,16 +17,27 @@ if (!admin.apps.length) {
     try {
       const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
       if (!serviceAccountString) {
+        console.error('Manual initialization failed: FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set or not accessible in this environment.');
         throw new Error("FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set.");
       }
-      const serviceAccount = JSON.parse(serviceAccountString);
+      console.log('Found FIREBASE_SERVICE_ACCOUNT_KEY environment variable.');
+      
+      let serviceAccount;
+      try {
+        serviceAccount = JSON.parse(serviceAccountString);
+        console.log('Successfully parsed service account string into JSON.');
+      } catch (parseError) {
+        console.error('Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY. It may not be a valid JSON string.', parseError);
+        throw new Error('Failed to parse service account credentials.');
+      }
+
       admin.initializeApp({
         credential: admin.credential.cert(serviceAccount),
       });
        console.log('Firebase Admin SDK initialized successfully (manual).');
     } catch (error) {
-       console.error('Firebase admin manual initialization error', error);
-       // This is a critical error, we'll re-throw to ensure it's visible.
+       console.error('CRITICAL: Firebase admin manual initialization failed.', error);
+       // This is a critical error, we'll re-throw to ensure it's visible in logs.
        throw new Error(`Failed to initialize Firebase Admin SDK: ${ (error as Error).message }`);
     }
   }
