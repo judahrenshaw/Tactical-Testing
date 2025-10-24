@@ -38,10 +38,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     if ((answer.isDit || answer.isDash) && !isReviewing) return;
 
     if (isInstaGrade) {
-        // If feedback is already 'correct' (based on firstAnswer), don't allow changes that affect score.
-        // The parent will handle the state, but we can prevent auto-advance.
-        if (feedback === 'correct') {
-            onAnswerChange(questionNumber, { selectedAnswer: choice }); // Allow visual change
+        // Once feedback is given (correct or incorrect), do not allow changes.
+        if (feedback !== null) {
             return;
         };
 
@@ -64,7 +62,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (feedback === 'correct') return;
+    // Prevent crossing out if an answer has been locked in.
+    if (feedback !== null) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -73,14 +72,14 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (feedback === 'correct') return;
+    if (feedback !== null) return;
     // Prevent setting DIT if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (feedback === 'correct') return;
+    if (feedback !== null) return;
     // Prevent setting DASH if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
@@ -105,13 +104,13 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     return 'outline';
   }
 
-  // Disable buttons only if the first answer was correct.
+  // Disable all answer buttons once feedback has been given (correct or incorrect).
   const isButtonDisabled = () => {
-    return feedback === 'correct';
+    return feedback !== null;
   }
 
   const isFlagButtonDisabled = () => {
-      if (feedback === 'correct') return true;
+      if (feedback !== null) return true;
       // In review mode, flags can be toggled even with an answer.
       // In normal mode, if an answer is selected, flags can't be changed.
       if (answer.firstAnswer && !isReviewing) return true;
