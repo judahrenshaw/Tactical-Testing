@@ -2,17 +2,25 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import * as admin from 'firebase-admin';
 import type { Invitation } from '@/app/lib/types';
-import serviceAccount from '../../../../service-account.json';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
   try {
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-    });
-    console.log('Firebase Admin SDK initialized successfully.');
-  } catch (error) {
-    console.error('Firebase admin initialization error', error);
+    // When running on Firebase App Hosting, the Admin SDK is automatically initialized.
+    // In other environments, it falls back to using the environment variables.
+    admin.initializeApp();
+    console.log('Firebase Admin SDK initialized successfully (automatic).');
+  } catch (e) {
+    console.warn('Automatic SDK initialization failed, trying manual initialization with environment variables.');
+    try {
+      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY as string);
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+       console.log('Firebase Admin SDK initialized successfully (manual).');
+    } catch (error) {
+       console.error('Firebase admin initialization error', error);
+    }
   }
 }
 
