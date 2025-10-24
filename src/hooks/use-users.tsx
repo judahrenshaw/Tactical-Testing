@@ -45,22 +45,18 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 
     const addUser = useCallback((newUser: Partial<User>) => {
-        if (!firestore || !newUser.email) {
-            console.error("Firestore not available or user email is missing for invitation");
+        if (!firestore || !newUser.id) {
+            console.error("Firestore not available or user ID is missing for pre-registration");
             return;
         }
         
-        // Admins create invitations, not user documents directly.
-        const invitationRef = doc(firestore, 'invitations', newUser.email);
-        
-        // Remove the temporary id field before saving to invitations
-        const { id, ...invitationData } = newUser;
-
-        setDoc(invitationRef, invitationData).catch(serverError => {
+        // This is a pre-registered user, keyed by email
+        const userRef = doc(firestore, 'users', newUser.id);
+        setDoc(userRef, newUser).catch(serverError => {
             const contextualError = new FirestorePermissionError({
-                path: invitationRef.path,
+                path: userRef.path,
                 operation: 'create',
-                requestResourceData: invitationData
+                requestResourceData: newUser
             });
             errorEmitter.emit('permission-error', contextualError);
         });
