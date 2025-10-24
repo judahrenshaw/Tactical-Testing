@@ -31,19 +31,30 @@ export async function POST(req: NextRequest) {
     signInLink.searchParams.set('email', email);
 
     // This data is for the getInvitationEmailHtml function
-    const templateData = {
+    const templateDataForHtml = {
       name,
       email,
       role,
       signInLink: signInLink.toString(),
     };
+
+    // This is the data that will be passed to the template for Handlebars substitution
+    const templateDataForExtension = {
+        name,
+        email,
+        role,
+        signInLink: signInLink.toString(),
+        subject: "You're invited to join Tactical Testing!",
+        html: getInvitationEmailHtml(templateDataForHtml)
+    };
     
-    // Create the document with a `message` object, which bypasses database templates.
+    // Create the document with a `template` object.
+    // The extension will use the `invitation` template and substitute the `subject` and `html` fields.
     await db.collection('mail').add({
       to: email,
-      message: {
-        subject: `You're invited to join Tactical Testing!`,
-        html: getInvitationEmailHtml(templateData),
+      template: {
+        name: 'invitation',
+        data: templateDataForExtension,
       },
     });
 
