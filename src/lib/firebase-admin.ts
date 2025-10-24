@@ -4,19 +4,21 @@ import type { Invitation } from '@/app/lib/types';
 import serviceAccount from '../../service-account.json';
 
 function initializeAdmin() {
+  console.log("Attempting to initialize Firebase Admin SDK...");
+
   if (admin.apps.length > 0) {
+    console.log("Firebase Admin SDK already initialized.");
     return admin.app();
   }
 
-  // In this environment, we will always use the service account file.
-  // The automatic initialization is less predictable in some dev environments.
   try {
+    console.log("Initializing with service account...");
     const credential = admin.credential.cert(serviceAccount as admin.ServiceAccount);
     admin.initializeApp({ credential });
+    console.log("Firebase Admin SDK initialized successfully.");
     return admin.app();
   } catch (error) {
      console.error('CRITICAL: Firebase admin initialization failed.', error);
-     // Re-throw to ensure the calling function knows initialization failed.
      throw new Error(`Failed to initialize Firebase Admin SDK: ${ (error as Error).message }`);
   }
 }
