@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback } from 'react';
-import type { User, Invitation } from '@/app/lib/types';
+import type { User, Invitation, UserRole } from '@/app/lib/types';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -11,7 +11,7 @@ interface UsersContextType {
     users: User[];
     isLoading: boolean;
     error: Error | null;
-    addUser: (newUser: Partial<User>) => void;
+    addUser: (invitation: Invitation) => void;
     updateUser: (updatedUser: User) => void;
     deleteUser: (userId: string) => void;
 }
@@ -44,24 +44,18 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
 
-    const addUser = useCallback((newUser: Partial<User>) => {
-        if (!firestore || !newUser.email) {
-            console.error("Firestore not available or user email is missing");
+    const addUser = useCallback((invitation: Invitation) => {
+        if (!firestore || !invitation.email) {
+            console.error("Firestore not available or invitation email is missing");
             return;
         }
 
-        const finalNewUser: Partial<User> = {
-            ...newUser,
-            id: newUser.email, // Using email as ID for pre-registered user
-            status: 'pre-registered',
-        };
-        
-        const userRef = doc(firestore, 'users', finalNewUser.id!);
-        setDoc(userRef, finalNewUser).catch(serverError => {
+        const invitationRef = doc(firestore, 'invitations', invitation.email);
+        setDoc(invitationRef, invitation).catch(serverError => {
             const contextualError = new FirestorePermissionError({
-                path: userRef.path,
+                path: invitationRef.path,
                 operation: 'create',
-                requestResourceData: finalNewUser
+                requestResourceData: invitation
             });
             errorEmitter.emit('permission-error', contextualError);
         });
@@ -88,6 +82,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
           console.error("Firestore not available");
           return;
         }
+        // This is a simplification. A real app would need a Cloud Function
+        // to delete the corresponding Firebase Auth user.
         const userRef = doc(firestore, 'users', userId);
         deleteDoc(userRef).catch(serverError => {
             const contextualError = new FirestorePermissionError({

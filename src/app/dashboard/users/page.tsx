@@ -86,24 +86,26 @@ function AddUserDialog({
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onAddUser: (user: Partial<User>) => void;
+    onAddUser: (invitation: Invitation) => void;
     userType: UserRole;
   }) {
     const { toast } = useToast();
-    const [newUser, setNewUser] = useState<Partial<User>>({});
+    const [newInvitation, setNewInvitation] = useState<Invitation>({} as Invitation);
   
     React.useEffect(() => {
         if(open) {
-            const initialUserState: Partial<User> & { accommodations?: Student['accommodations'] } = { 
+            const initialInvitation: Invitation = {
+                name: '',
+                email: '', 
                 role: userType,
             };
             if (userType === 'Student') {
-                initialUserState.accommodations = { ...DEFAULT_STUDENT_ACCOMMODATIONS };
+                initialInvitation.accommodations = { ...DEFAULT_STUDENT_ACCOMMODATIONS };
             }
             if (userType === 'Educator') {
-                (initialUserState as Partial<Educator>).assignedStudentIds = [];
+                initialInvitation.assignedStudentIds = [];
             }
-            setNewUser(initialUserState);
+            setNewInvitation(initialInvitation);
         }
     }, [open, userType]);
 
@@ -111,24 +113,23 @@ function AddUserDialog({
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       
-      onAddUser(newUser);
+      onAddUser(newInvitation);
       toast({
         title: 'Invitation Sent',
-        description: `${newUser.email} has been invited to join as a ${newUser.role}. They will complete setup on first login.`,
+        description: `${newInvitation.email} has been invited to join as a ${newInvitation.role}. They will complete setup on first login.`,
       });
       onOpenChange(false);
     };
   
-    const handleValueChange = (field: keyof User, value: any) => {
-      setNewUser((prev) => ({ ...prev, [field]: value }));
+    const handleValueChange = (field: keyof Invitation, value: any) => {
+      setNewInvitation((prev) => ({ ...prev, [field]: value }));
     };
 
-    const handleAccommodationChange = (field: keyof Student['accommodations'], value: any) => {
-        setNewUser((prev) => {
-            const studentPrev = prev as Partial<Student>;
+    const handleAccommodationChange = (field: keyof NonNullable<Invitation['accommodations']>, value: any) => {
+        setNewInvitation((prev) => {
             return {
-                ...studentPrev,
-                accommodations: { ...studentPrev.accommodations!, [field]: value }
+                ...prev,
+                accommodations: { ...(prev.accommodations || DEFAULT_STUDENT_ACCOMMODATIONS), [field]: value }
             };
         });
     }
@@ -137,9 +138,9 @@ function AddUserDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add New {userType}</DialogTitle>
+            <DialogTitle>Invite New {userType}</DialogTitle>
             <DialogDescription>
-              Enter the details for the new user. They will be invited to create an account.
+              Enter the details for the new user. They will be sent an invitation to create an account.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit}>
@@ -149,7 +150,7 @@ function AddUserDialog({
                   <Label htmlFor="new-name">Name</Label>
                   <Input
                     id="new-name"
-                    value={newUser.name || ''}
+                    value={newInvitation.name || ''}
                     onChange={(e) => handleValueChange('name', e.target.value)}
                     required
                   />
@@ -159,21 +160,21 @@ function AddUserDialog({
                   <Input
                     id="new-email"
                     type="email"
-                    value={newUser.email || ''}
+                    value={newInvitation.email || ''}
                     onChange={(e) => handleValueChange('email', e.target.value)}
                     required
                   />
                 </div>
               </div>
               
-              {userType === 'Student' && 'accommodations' in newUser && newUser.accommodations && (
+              {userType === 'Student' && 'accommodations' in newInvitation && newInvitation.accommodations && (
                 <div className="space-y-4 rounded-md border p-4">
                     <h3 className="text-sm font-medium">Accommodations</h3>
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="new-time-multiplier">Time Multiplier</Label>
                             <Select 
-                                value={String(newUser.accommodations.timeMultiplier)} 
+                                value={String(newInvitation.accommodations.timeMultiplier)} 
                                 onValueChange={(value) => handleAccommodationChange('timeMultiplier', Number(value))}
                             >
                                 <SelectTrigger id="new-time-multiplier">
@@ -192,14 +193,14 @@ function AddUserDialog({
                             <span>Enable Science Section</span>
                             <span className="text-xs font-normal text-muted-foreground">The science section will be included in tests.</span>
                         </Label>
-                        <Switch id="new-optional-science" checked={newUser.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
+                        <Switch id="new-optional-science" checked={newInvitation.accommodations.optionalScience} onCheckedChange={(checked) => handleAccommodationChange('optionalScience', checked)} />
                     </div>
                     <div className="flex items-center justify-between">
                         <Label htmlFor="new-optional-writing" className="flex flex-col gap-1">
                             <span>Enable Writing Section</span>
                             <span className="text-xs font-normal text-muted-foreground">The writing section will be included in tests.</span>
                         </Label>
-                        <Switch id="new-optional-writing" checked={newUser.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
+                        <Switch id="new-optional-writing" checked={newInvitation.accommodations.optionalWriting} onCheckedChange={(checked) => handleAccommodationChange('optionalWriting', checked)} />
                     </div>
                 </div>
               )}
@@ -650,9 +651,9 @@ function UsersPageContent() {
     setIsAddOpen(true);
   }
 
-  const handleAddUser = (user: Partial<User>) => {
+  const handleAddUser = (invitation: Invitation) => {
     if(!authUser) return;
-    addUser(user);
+    addUser(invitation);
   }
 
   const handleUpdateUser = (updatedUser: User) => {

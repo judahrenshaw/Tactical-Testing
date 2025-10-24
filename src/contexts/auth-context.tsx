@@ -1,7 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
-import type { User as AppUser, UserRole, Student } from '@/app/lib/types';
+import type { User as AppUser, UserRole, Invitation } from '@/app/lib/types';
 import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
 import {
   signInWithPopup,
@@ -29,7 +29,7 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 /**
- * Fetches a user profile from Firestore or creates a new one if a pre-registration exists.
+ * Fetches a user profile from Firestore or creates a new one if an invitation exists.
  */
 const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser | null> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
@@ -39,33 +39,35 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
         return userDoc.data() as AppUser;
     }
 
-    // If user doc doesn't exist, check for a pre-registered doc using their email as the ID
-    const preRegisteredUserRef = firebaseUser.email ? doc(firestore, 'users', firebaseUser.email) : null;
-    if (!preRegisteredUserRef) return null; // Should not happen if email exists
+    // If user doc doesn't exist, check for an invitation using their email as the ID
+    const invitationRef = firebaseUser.email ? doc(firestore, 'invitations', firebaseUser.email) : null;
+    if (!invitationRef) return null; // Should not happen if email exists
 
-    const preRegisteredUserDoc = await getDoc(preRegisteredUserRef);
+    const invitationDoc = await getDoc(invitationRef);
     
-    if (!preRegisteredUserDoc.exists()) {
-        // No existing user, no pre-registration. Access denied.
+    if (!invitationDoc.exists()) {
+        // No existing user, no invitation. Access denied.
         return null; 
     }
 
-    // Pre-registration exists, create the final user profile from it
-    const preRegData = preRegisteredUserDoc.data() as Partial<AppUser>;
+    // Invitation exists, create the final user profile from it
+    const invitationData = invitationDoc.data() as Invitation;
     const finalUserData: AppUser = {
         id: firebaseUser.uid, // Use the real UID now
-        name: firebaseUser.displayName || preRegData.name || 'New User',
+        name: firebaseUser.displayName || invitationData.name || 'New User',
         email: firebaseUser.email!,
         avatar: `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
         status: 'active',
-        // Copy all properties from the pre-registered doc
-        ...preRegData,
+        role: invitationData.role,
+        // Copy specific properties from the invitation
+        ...(invitationData.role === 'Student' && { accommodations: invitationData.accommodations }),
+        ...(invitationData.role === 'Educator' && { assignedStudentIds: invitationData.assignedStudentIds || [] }),
     } as AppUser;
 
-    // Use a batch write to create the new user doc (with UID) and delete the pre-registered doc (with email ID)
+    // Use a batch write to create the new user doc (with UID) and delete the invitation doc (with email ID)
     const batch = writeBatch(firestore);
     batch.set(userDocRef, finalUserData);
-    batch.delete(preRegisteredUserRef);
+    batch.delete(invitationRef);
     await batch.commit();
 
     return finalUserData;
@@ -94,11 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (userProfile) {
                 setAppUser(userProfile);
             } else {
-                // This case handles a user who authenticated but wasn't invited/pre-registered.
+                // This case handles a user who authenticated but wasn't invited.
                 toast({
                     variant: 'destructive',
                     title: "Access Denied",
-                    description: "This email has not been registered. An admin must invite you first.",
+                    description: "An invitation is required to sign up. Please contact an administrator.",
                     duration: 9000,
                 });
                 await auth.signOut();
