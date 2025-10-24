@@ -1,103 +1,100 @@
-/**
- * @fileOverview Firestore Security Rules for Adaptive Prep.
- *
- * Core Philosophy:
- * This ruleset enforces a user-ownership model for user profiles and their test attempts,
- * while also implementing role-based access control for administrative functions and test definitions.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profiles. Each user document is secured using path-based ownership.
- * - /users/{userId}/attempts/{attemptId}: Stores test attempts. Each attempt is secured using path-based ownership.
- * - /tests/{testId}: Stores test definitions. Access is restricted to Admin and Super Admin roles.
- *
- * Key Security Decisions:
- * - Users can only read and write their own profiles and test attempts.
- * - Only Admin and Super Admin roles can create, update, or delete test definitions.
- * - Data validation is relaxed for prototyping, focusing on ownership and role-based access.
- *
- * Denormalization for Authorization:
- *  - The `role` claim is embedded in the user's auth token to avoid extra reads.
- *  - The `userId` is used in the path for user profiles and test attempts to avoid `get()` calls for ownership checks.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces user-ownership for user profiles.
+     * @description Protects user profiles. Only the user themselves can read or write their profile.
      * @path /users/{userId}
-     * @allow (create) User with ID 'user123' can create their own profile.
-     *   - request.auth.uid: 'user123'
-     *   - resource.data.id: 'user123'
-     * @allow (get, update, delete) User with ID 'user123' can read/update/delete their own profile.
-     *   - request.auth.uid: 'user123'
-     * @deny (create) User with ID 'user456' cannot create a profile for 'user123'.
-     *   - request.auth.uid: 'user456'
-     *   - resource.data.id: 'user123'
-     * @deny (update, delete) User with ID 'user456' cannot update/delete the profile of 'user123'.
-     *   - request.auth.uid: 'user456'
-     * @principle Enforces document ownership for writes, and self-creation for the user's root document.
+     * @allow (create) - User with UID 'user123' can create their profile at /users/user123.
+     * @allow (get, update, delete) - User with UID 'user123' can read/update/delete their profile at /users/user123.
+     * @deny (create, get, update, delete) - User with UID 'user456' cannot access /users/user123.
+     * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
+
       function isExistingOwner(userId) {
-          return isOwner(userId) && resource != null;
+        return isOwner(userId) && getSelf().data != null;
       }
-      allow get: if isOwner(userId);
+      
+      function getSelf() {
+        return get(/databases/$(database)/documents/users/$(userId));
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isExistingOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Enforces user-ownership for test attempts.
+     * @description Protects student test attempts. Only the owning user can read or write attempts.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) User with ID 'user123' can create an attempt under their profile.
-     *   - request.auth.uid: 'user123'
-     * @allow (get, update, delete) User with ID 'user123' can read/update/delete their own attempt.
-     *   - request.auth.uid: 'user123'
-     * @deny (create) User with ID 'user456' cannot create an attempt under the profile of 'user123'.
-     *   - request.auth.uid: 'user456'
-     * @deny (update, delete) User with ID 'user456' cannot update/delete an attempt of 'user123'.
-     *   - request.auth.uid: 'user456'
-     * @principle Enforces document ownership for all operations within a user's data tree.
+     * @allow (create) - User 'user123' creates attempt 'attempt1' under /users/user123/attempts/attempt1.
+     * @allow (get, update, delete) - User 'user123' can read/update/delete their attempt 'attempt1'.
+     * @deny (create, get, update, delete) - User 'user456' cannot access /users/user123/attempts/attempt1.
+     * @principle Enforces path-based ownership; prevents unauthorized access to test attempts.
      */
     match /users/{userId}/attempts/{attemptId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
-        function isExistingOwner(userId) {
-          return isOwner(userId) && resource != null;
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && getSelf().data != null;
       }
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      
+      function getSelf() {
+        return get(/databases/$(database)/documents/users/$(userId)/attempts/$(attemptId));
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Restricts test definition access to Admin and Super Admin roles.
+     * @description Controls access to test definitions.  All authenticated users can read, but only admins can write.
      * @path /tests/{testId}
-     * @allow (get, list) Any authenticated user can read test definitions.
-     *   - request.auth != null
-     * @allow (create, update, delete) Only Admin or Super Admin roles can modify test definitions.
-     *   - request.auth.token.role: 'Admin' or 'Super Admin'
-     * @deny (create, update, delete) User with 'Educator' role cannot modify test definitions.
-     *   - request.auth.token.role: 'Educator'
-     * @principle Implements role-based access control for administrative functions.
+     * @allow (get, list) - Any authenticated user can read test definitions.
+     * @allow (create, update, delete) - Only users with 'Admin' or 'Super Admin' roles can modify tests.
+     * @deny (create, update, delete) - Regular users (e.g., 'Student', 'Educator') cannot modify tests.
+     * @principle Enforces role-based access control for test management.
      */
     match /tests/{testId} {
-      function isAdmin() {
-        return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
+      function isSignedIn() {
+        return request.auth != null;
       }
-      allow get, list: if request.auth != null;
-      allow create: if isAdmin();
-      allow update: if isAdmin() && resource != null;
-      allow delete: if isAdmin() && resource != null;
+
+      function isAdmin() {
+        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+      }
+
+      function isExisting() {
+          return getSelf().data != null;
+      }
+
+      function getSelf() {
+        return get(/databases/$(database)/documents/tests/$(testId));
+      }
+
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isAdmin();
+      allow update: if isSignedIn() && isAdmin() && isExisting();
+      allow delete: if isSignedIn() && isAdmin() && isExisting();
     }
   }
 }
