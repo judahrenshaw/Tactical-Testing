@@ -131,21 +131,12 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    
     setAnswers((prev) => {
         const existingAnswer = prev[questionNumber - 1];
         if (!existingAnswer) return prev;
-
-        // Create the updated answer object
-        const updatedAnswer = { ...existingAnswer, ...newAnswer };
-
-        // For insta-grade, lock in the first answer for scoring purposes.
-        // This should only happen ONCE.
-        if (isInstaGrade && 'selectedAnswer' in newAnswer && !existingAnswer.firstAnswer) {
-            updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
-        }
         
-        // Return a new array with the updated answer
+        const updatedAnswer = { ...existingAnswer, ...newAnswer };
+        
         return prev.map((ans, i) =>
             i === questionNumber - 1 ? updatedAnswer : ans
         );
@@ -275,7 +266,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     return isMockExam ? 'Submit Full Exam' : 'Finish Section';
   }
   
-  const canGoNext = !isInstaGrade || (!!currentAnswer?.firstAnswer && currentAnswer?.firstAnswer === answerKey[currentQuestion - 1]);
+  const canGoNext = !isInstaGrade || (!!currentAnswer?.firstAnswer);
 
 
   return (

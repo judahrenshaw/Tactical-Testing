@@ -43,15 +43,16 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             return;
         };
 
-        // Send the latest selection up to the parent.
+        // On the first selection, lock it in as the firstAnswer.
         onAnswerChange(questionNumber, { 
             selectedAnswer: choice,
+            firstAnswer: choice, // Lock it in immediately
         });
     
-        const isFirstAnswerCorrect = (answer.firstAnswer || choice) === correctAnswer;
+        const isCorrect = choice === correctAnswer;
         
         // Auto-advance only if the FIRST answer was correct.
-        if (isFirstAnswerCorrect) {
+        if (isCorrect) {
           onAdvance();
         }
     } else {
@@ -90,12 +91,11 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const getButtonVariant = (choice: string) => {
     // No first answer submitted yet, base style on the live selectedAnswer
     if (feedback === null) { 
+        // This case will now only happen before the very first click.
         return answer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
     // A first answer has been submitted, base feedback on that.
-    // If the correct answer was the first choice, make it green.
     if (choice === correctAnswer && feedback === 'correct') return 'success';
-    // If the user has selected a new choice that is wrong, but their first was also wrong, show red.
     if (choice === answer.firstAnswer && feedback === 'incorrect') return 'destructive';
     // Always highlight the correct answer in green after a first choice is made.
     if (choice === correctAnswer) return 'success';
@@ -107,7 +107,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   // Disable all answer buttons once feedback has been given (correct or incorrect).
   const isButtonDisabled = () => {
     if (isInstaGrade && answer.firstAnswer) return true;
-    return feedback !== null;
+    return false; // In mock exams, never disable.
   }
 
   const isFlagButtonDisabled = () => {
