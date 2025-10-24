@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
 
-    // This data will be used by the Handlebars template in Firestore
+    // This data is for the getInvitationEmailHtml function
     const templateData = {
       name,
       email,
@@ -38,11 +38,12 @@ export async function POST(req: NextRequest) {
       signInLink: signInLink.toString(),
     };
     
+    // Create the document with a `message` object, which bypasses database templates.
     await db.collection('mail').add({
       to: email,
-      template: {
-        name: 'Email_templates/invitations',
-        data: templateData,
+      message: {
+        subject: `You're invited to join Tactical Testing!`,
+        html: getInvitationEmailHtml(templateData),
       },
     });
 
