@@ -34,13 +34,20 @@ export async function POST(req: NextRequest) {
       ...invitation,
       signInLink: signInLink.toString(),
     };
+    
+    const htmlBody = getInvitationEmailHtml(emailData);
 
-    // This is the correct, direct structure for the Trigger Email extension.
+    // This structure uses the template system but provides all data directly,
+    // which is what the backend function is expecting.
     await db.collection('mail').add({
       to: email,
-      message: {
-        subject: "You're invited to join Tactical Testing!",
-        html: getInvitationEmailHtml(emailData),
+      template: {
+        name: 'invitation', // Keep the template name for the backend trigger
+        data: {
+          ...emailData,
+          subject: "You're invited to join Tactical Testing!", // Pass subject in data
+          html: htmlBody, // Pass full HTML content in data
+        },
       },
     });
 
