@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
     };
 
     // This is the data that will be passed to the template for Handlebars substitution
+    // It now includes the full subject and HTML body.
     const templateDataForExtension = {
         name,
         email,
@@ -48,8 +49,7 @@ export async function POST(req: NextRequest) {
         html: getInvitationEmailHtml(templateDataForHtml)
     };
     
-    // Create the document with a `template` object.
-    // The extension will use the `invitation` template and substitute the `subject` and `html` fields.
+    // The extension will use the 'invitation' template and substitute the `subject` and `html` fields.
     await db.collection('mail').add({
       to: email,
       template: {
