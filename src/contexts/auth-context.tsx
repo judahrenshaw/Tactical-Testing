@@ -29,9 +29,10 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 /**
- * Fetches a user profile from Firestore or creates a new one if an invitation exists.
+ * Fetches a user profile from Firestore or creates a new one from an invitation (if applicable)
+ * This is triggered AFTER successful Firebase Authentication.
  */
-const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser | null> => {
+const getOrCreateUserFromFirestore = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser | null> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
     let userDoc = await getDoc(userDocRef);
 
@@ -39,38 +40,19 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
         return userDoc.data() as AppUser;
     }
 
-    // If user doc doesn't exist, check for an invitation using their email as the ID
-    const invitationRef = firebaseUser.email ? doc(firestore, 'invitations', firebaseUser.email) : null;
-    if (!invitationRef) return null; // Should not happen if email exists
-
-    const invitationDoc = await getDoc(invitationRef);
-    
-    if (!invitationDoc.exists()) {
-        // No existing user, no invitation. Access denied.
-        return null; 
+    // If user doc doesn't exist, this is their first sign-in.
+    // The user record should have been created by the email-trigger extension.
+    // We'll poll for a few seconds to wait for it.
+    for (let i = 0; i < 5; i++) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        userDoc = await getDoc(userDocRef);
+        if (userDoc.exists()) {
+            return userDoc.data() as AppUser;
+        }
     }
-
-    // Invitation exists, create the final user profile from it
-    const invitationData = invitationDoc.data() as Invitation;
-    const finalUserData: AppUser = {
-        id: firebaseUser.uid, // Use the real UID now
-        name: firebaseUser.displayName || invitationData.name || 'New User',
-        email: firebaseUser.email!,
-        avatar: `https://i.pravatar.cc/150?u=${firebaseUser.uid}`,
-        status: 'active',
-        role: invitationData.role,
-        // Copy specific properties from the invitation
-        ...(invitationData.role === 'Student' && { accommodations: invitationData.accommodations }),
-        ...(invitationData.role === 'Educator' && { assignedStudentIds: invitationData.assignedStudentIds || [] }),
-    } as AppUser;
-
-    // Use a batch write to create the new user doc (with UID) and delete the invitation doc (with email ID)
-    const batch = writeBatch(firestore);
-    batch.set(userDocRef, finalUserData);
-    batch.delete(invitationRef);
-    await batch.commit();
-
-    return finalUserData;
+    
+    // If it still doesn't exist, something went wrong with the invitation process.
+    return null; 
 };
 
 
@@ -92,15 +74,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if(appUser && appUser.id === firebaseUser.uid) return;
         
         try {
-            const userProfile = await getOrCreateUser(firestore, firebaseUser);
+            const userProfile = await getOrCreateUserFromFirestore(firestore, firebaseUser);
             if (userProfile) {
                 setAppUser(userProfile);
             } else {
-                // This case handles a user who authenticated but wasn't invited.
+                // This case handles a user who authenticated but wasn't invited,
+                // or where the trigger failed.
                 toast({
                     variant: 'destructive',
                     title: "Access Denied",
-                    description: "An invitation is required to sign up. Please contact an administrator.",
+                    description: "An invitation is required to sign up, or there was a delay creating your account. Please contact an administrator.",
                     duration: 9000,
                 });
                 await auth.signOut();

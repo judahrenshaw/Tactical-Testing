@@ -51,30 +51,21 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             return;
         }
 
-        const invitationRef = doc(firestore, 'invitations', invitation.email);
-        
-        // First, create the invitation document in Firestore
-        setDoc(invitationRef, invitation).then(() => {
-            const currentUrl = new URL(window.location.href);
-            const signInLink = currentUrl.origin;
-            createMail(firestore, {
-                to: invitation.email,
-                template: {
-                    name: 'invitation',
-                    data: {
-                        name: invitation.name,
-                        role: invitation.role,
-                        signInLink: signInLink,
-                    }
+        const currentUrl = new URL(window.location.href);
+        const signInLink = `${currentUrl.origin}?email=${encodeURIComponent(invitation.email)}`;
+
+        // This is the correct logic: create an email document and let the extension handle it.
+        createMail(firestore, {
+            to: invitation.email,
+            template: {
+                name: 'invitation',
+                data: {
+                    name: invitation.name,
+                    role: invitation.role,
+                    signInLink: signInLink,
+                    ...invitation // Pass all invitation data to the template
                 }
-            })
-        }).catch(serverError => {
-            const contextualError = new FirestorePermissionError({
-                path: invitationRef.path,
-                operation: 'create',
-                requestResourceData: invitation
-            });
-            errorEmitter.emit('permission-error', contextualError);
+            }
         });
 
     }, [firestore]);
