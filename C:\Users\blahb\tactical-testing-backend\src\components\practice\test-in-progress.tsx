@@ -26,15 +26,12 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Progress } from '../ui/progress';
-import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
-import { Label } from '../ui/label';
 import {
   Circle,
   Minus,
   CheckCircle,
   Eye,
   EyeOff,
-  Calculator,
   X,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
@@ -44,6 +41,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useScaleCharts } from '@/hooks/use-scale-charts';
 import { Skeleton } from '../ui/skeleton';
 import DesmosCalculator from './desmos-calculator';
+import { cn } from '@/lib/utils';
 
 const DEFAULT_ANSWER_CHOICES = ['A', 'B', 'C', 'D'];
 
@@ -172,6 +170,39 @@ export default function TestInProgress({
   ]);
 
   useEffect(() => {
+    let timer: NodeJS.Timeout;
+
+    if (!isTestFinished && !isPristine) {
+        timer = setInterval(() => {
+            if(isMockExam) {
+                setTimeRemaining((prevTime) => {
+                    if (prevTime > 1) {
+                      return prevTime - 1;
+                    } else {
+                      handleGradeOrFinish();
+                      return 0;
+                    }
+                  });
+            }
+            
+            setAnswers((prevAnswers) =>
+                prevAnswers.map((ans, index) =>
+                index === currentQuestion - 1
+                    ? { ...ans, timeSpent: ans.timeSpent + 1 }
+                    : ans
+                )
+            );
+
+        }, 1000);
+    }
+
+    return () => {
+        if(timer) clearInterval(timer);
+    }
+  }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
+
+
+  useEffect(() => {
     setAnswers(getInitialAnswers(currentSection));
     if(isMockExam) {
       setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
@@ -181,34 +212,6 @@ export default function TestInProgress({
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
   }, [currentSection, timeMultiplier, isMockExam]);
-
-  useEffect(() => {
-    if (isTestFinished || isPristine) return;
-
-    const timer = setInterval(() => {
-        if(isMockExam) {
-            setTimeRemaining((prevTime) => {
-                if (prevTime > 1) {
-                  return prevTime - 1;
-                } else {
-                  handleGradeOrFinish(); // Auto-finish when timer reaches zero
-                  return 0;
-                }
-              });
-        }
-        
-        setAnswers((prevAnswers) =>
-            prevAnswers.map((ans, index) =>
-            index === currentQuestion - 1
-                ? { ...ans, timeSpent: ans.timeSpent + 1 }
-                : ans
-            )
-        );
-
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
 
   const handleAnswerSelect = (value: string) => {
     setIsPristine(false);
@@ -275,6 +278,7 @@ export default function TestInProgress({
   const progress = (currentQuestion / currentSection.questionCount) * 100;
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
+  const showCalculator = currentSection.name === 'Math';
 
   if (areChartsLoading) {
     return (
@@ -328,44 +332,38 @@ export default function TestInProgress({
             </p>
           </div>
         ) : (
-          <RadioGroup
-            value={currentAnswer?.selectedAnswer || ''}
-            onValueChange={handleAnswerSelect}
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
-          >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {answerChoices.map((choice) => {
-              const isCrossedOut =
-                currentAnswer?.crossedOutAnswers.includes(choice);
+              const isCrossedOut = currentAnswer?.crossedOutAnswers.includes(choice);
+              const isSelected = currentAnswer?.selectedAnswer === choice;
+
               return (
                 <div key={choice} className="flex items-center gap-3">
-                  <RadioGroupItem
-                    value={choice}
-                    id={`q${currentQuestion}-c${choice}`}
+                  <Button
+                    variant={isSelected ? 'secondary' : 'outline'}
+                    className={cn(
+                      'flex-1 justify-start p-3 h-auto',
+                      isCrossedOut && 'cursor-not-allowed text-muted-foreground line-through'
+                    )}
+                    onClick={() => handleAnswerSelect(choice)}
                     disabled={isCrossedOut}
-                  />
-                  <Label
-                    htmlFor={`q${currentQuestion}-c${choice}`}
-                    className={`flex-1 rounded-md border p-3 transition-colors ${
-                      isCrossedOut
-                        ? 'cursor-not-allowed text-muted-foreground line-through'
-                        : 'cursor-pointer hover:bg-accent'
-                    }`}
                   >
                     {choice}
-                  </Label>
+                  </Button>
                   <Button
                     size="icon"
                     variant="ghost"
                     onClick={() => handleCrossOut(choice)}
+                    aria-label={`Cross out answer ${choice}`}
                   >
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
               );
             })}
-          </RadioGroup>
+          </div>
         )}
-          {isCalculatorOpen && <DesmosCalculator />}
+          {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
         <QuestionControls
@@ -382,6 +380,7 @@ export default function TestInProgress({
           isFirstQuestion={currentQuestion === 1}
           isLastQuestion={currentQuestion === currentSection.questionCount}
           isInstaGrade={isInstaGrade}
+          showCalculator={showCalculator}
         />
         <div className="flex w-full items-center justify-between pt-4">
           <div className="flex items-center gap-4">
