@@ -133,21 +133,23 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       const existingAnswer = prevAnswers[questionNumber - 1];
       if (!existingAnswer) return prevAnswers;
 
-      // Combine previous and new answer data
-      const updatedAnswer = { ...existingAnswer, ...newAnswer };
-
+      const updatedAnswerData = { ...newAnswer };
+      
       // In insta-grade mode, if an answer is already recorded, don't change it.
-      if (isInstaGrade && existingAnswer.selectedAnswer && 'selectedAnswer' in newAnswer) {
-          delete updatedAnswer.selectedAnswer;
+      if (isInstaGrade && existingAnswer.selectedAnswer && 'selectedAnswer' in updatedAnswerData) {
+          delete updatedAnswerData.selectedAnswer;
       }
       
       if (isMockExam) {
-          updatedAnswer.isFinal = false;
+          updatedAnswerData.isFinal = false;
       }
+
+      // Combine previous and new answer data
+      const finalAnswer = { ...existingAnswer, ...updatedAnswerData };
       
       // Return the new state array
       return prevAnswers.map((ans, i) =>
-        i === questionNumber - 1 ? { ...ans, ...updatedAnswer } : ans
+        i === questionNumber - 1 ? finalAnswer : ans
       );
     });
   };
