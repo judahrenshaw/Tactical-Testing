@@ -96,7 +96,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     // If the correct answer was the first choice, make it green.
     if (choice === correctAnswer && feedback === 'correct') return 'success';
     // If the user has selected a new choice that is wrong, but their first was also wrong, show red.
-    if (choice === answer.selectedAnswer && feedback === 'incorrect') return 'destructive';
+    if (choice === answer.firstAnswer && feedback === 'incorrect') return 'destructive';
     // Always highlight the correct answer in green after a first choice is made.
     if (choice === correctAnswer) return 'success';
     
@@ -106,6 +106,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   // Disable all answer buttons once feedback has been given (correct or incorrect).
   const isButtonDisabled = () => {
+    if (isInstaGrade && answer.firstAnswer) return true;
     return feedback !== null;
   }
 
