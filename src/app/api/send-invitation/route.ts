@@ -30,18 +30,24 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
 
-    // This is the key change. We are now creating the exact document
-    // structure that the Trigger Email extension is designed to process directly.
+    // This data structure matches what the backend email trigger expects.
+    // We include the html and subject directly in the data payload.
+    const emailData = {
+      name,
+      email,
+      role,
+      signInLink: signInLink.toString(),
+    };
+    
     await db.collection('mail').add({
       to: email,
-      message: {
-        subject: `You're invited to join Tactical Testing as a ${role}!`,
-        html: getInvitationEmailHtml({
-            name,
-            email,
-            role,
-            signInLink: signInLink.toString(),
-        }),
+      template: {
+        name: 'invitation',
+        data: {
+          ...emailData,
+          subject: `You're invited to join Tactical Testing as a ${role}!`,
+          html: getInvitationEmailHtml(emailData),
+        }
       },
     });
 
