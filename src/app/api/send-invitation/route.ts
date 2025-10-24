@@ -4,6 +4,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
+import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -27,22 +28,20 @@ export async function POST(req: NextRequest) {
     }
 
     const signInLink = new URL(req.nextUrl.origin);
-    // While the user's email is used for the link, the registration flow
-    // will be guided by the invitation document in Firestore.
     signInLink.searchParams.set('email', email);
 
     // This is the key change. We are now creating the exact document
     // structure that the Trigger Email extension is designed to process directly.
     await db.collection('mail').add({
       to: email,
-      template: {
-        name: 'Email_templates/invitations',
-        data: {
+      message: {
+        subject: `You're invited to join Tactical Testing as a ${role}!`,
+        html: getInvitationEmailHtml({
             name,
             email,
             role,
             signInLink: signInLink.toString(),
-        },
+        }),
       },
     });
 
