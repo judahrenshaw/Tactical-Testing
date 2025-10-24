@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     // Add the document to the 'mail' collection to trigger the extension.
     await db.collection('mail').add(mailDoc);
     
-    // Also, create a pre-registered user document in the 'users' collection.
+    // Also, create a pre-registered user document in the 'invitations' collection.
     // This allows us to store role and other info before the user signs up.
     const invitationData: Partial<Invitation> & { status: string } = {
       name,

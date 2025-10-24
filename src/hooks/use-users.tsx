@@ -65,15 +65,6 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
     const addUser = useCallback(async (invitation: Invitation) => {
-        if (!firestore) {
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'Database service is not available.',
-            });
-            return;
-        }
-
         const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
         
         if (userExists) {
@@ -94,7 +85,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             }
         }
 
-    }, [users, toast, firestore]);
+    }, [users, toast]);
 
     const confirmResend = async () => {
         if (invitationToResend) {
