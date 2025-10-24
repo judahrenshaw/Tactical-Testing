@@ -13,13 +13,19 @@ if (!admin.apps.length) {
   } catch (e) {
     console.warn('Automatic SDK initialization failed, trying manual initialization with environment variables.');
     try {
-      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY as string);
+      const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+      if (!serviceAccountString) {
+        throw new Error("FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set.");
+      }
+      const serviceAccount = JSON.parse(serviceAccountString);
       admin.initializeApp({
         credential: admin.credential.cert(serviceAccount),
       });
        console.log('Firebase Admin SDK initialized successfully (manual).');
     } catch (error) {
-       console.error('Firebase admin initialization error', error);
+       console.error('Firebase admin manual initialization error', error);
+       // This is a critical error, we'll re-throw to ensure it's visible.
+       throw new Error(`Failed to initialize Firebase Admin SDK: ${ (error as Error).message }`);
     }
   }
 }
