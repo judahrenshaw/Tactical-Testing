@@ -31,11 +31,10 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const isAnsweredForFeedback = isInstaGrade && answer.selectedAnswer;
 
   const feedback = isAnsweredForFeedback
-    ? answer.selectedAnswer === correctAnswer ? 'correct' : 'incorrect'
+    ? answer.firstAnswer === correctAnswer ? 'correct' : 'incorrect'
     : null;
 
   const handleAnswerSelect = (choice: string) => {
-    console.log('[QuestionControls] handleAnswerSelect called with choice:', choice);
     // Don't allow changing answer if feedback is already 'correct'
     if (feedback === 'correct') return;
 
@@ -54,7 +53,6 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         const isCorrect = choice === correctAnswer;
         
         // In insta-grade, we mark the answer as "final" to trigger feedback.
-        console.log('[QuestionControls] Calling onAnswerChange with:', { selectedAnswer: choice, isFinal: true });
         onAnswerChange(questionNumber, { 
             selectedAnswer: choice, 
             isFinal: true 
