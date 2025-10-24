@@ -33,14 +33,11 @@ export async function POST(req: NextRequest) {
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'test_invitation',
+        name: 'invitation', // Using the template that we know triggers an email
         data: {
+          // Radically simplified data for this diagnostic test
           name: name,
-          email: email,
-          role: role,
           signInLink: signInLink.toString(),
-          ...(invitation.accommodations && { accommodations: invitation.accommodations }),
-          ...(invitation.assignedStudentIds && { assignedStudentIds: invitation.assignedStudentIds }),
         },
       },
     });
