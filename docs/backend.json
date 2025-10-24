@@ -29,6 +29,39 @@
         "role"
       ]
     },
+    "Invitation": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Invitation",
+      "type": "object",
+      "description": "Represents an invitation for a user to join the platform. The document ID is the user's email.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the invited user."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email of the invited user."
+        },
+        "role": {
+          "type": "string",
+          "description": "The role assigned to the user upon registration."
+        },
+        "accommodations": {
+          "type": "object",
+          "description": "Student's accommodations, if the role is Student."
+        },
+        "assignedStudentIds": {
+          "type": "array",
+          "description": "List of student IDs, if the role is Educator."
+        }
+      },
+      "required": [
+        "name",
+        "email",
+        "role"
+      ]
+    },
     "Student": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Student",
@@ -433,6 +466,12 @@
         "$ref": "#/entities/Test"
       },
       "description": "Stores test definitions. All authenticated users can read tests, but only users with an 'Admin' or 'Super Admin' role claim on their auth token can write to this collection."
+    },
+    "/invitations/{invitationId}": {
+      "schema": {
+        "$ref": "#/entities/Invitation"
+      },
+      "description": "Stores invitations for new users. Document ID is the user's email. Only Admins or Super Admins can create these."
     }
   }
 }

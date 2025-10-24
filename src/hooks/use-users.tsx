@@ -45,17 +45,22 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 
     const addUser = useCallback((newUser: Partial<User>) => {
-        if (!firestore || !newUser.id) {
-            console.error("Firestore not available or user ID is missing for new user");
+        if (!firestore || !newUser.email) {
+            console.error("Firestore not available or user email is missing for invitation");
             return;
         }
         
-        const userRef = doc(firestore, 'users', newUser.id);
-        setDoc(userRef, newUser).catch(serverError => {
+        // Admins create invitations, not user documents directly.
+        const invitationRef = doc(firestore, 'invitations', newUser.email);
+        
+        // Remove the temporary id field before saving to invitations
+        const { id, ...invitationData } = newUser;
+
+        setDoc(invitationRef, invitationData).catch(serverError => {
             const contextualError = new FirestorePermissionError({
-                path: userRef.path,
+                path: invitationRef.path,
                 operation: 'create',
-                requestResourceData: newUser
+                requestResourceData: invitationData
             });
             errorEmitter.emit('permission-error', contextualError);
         });
