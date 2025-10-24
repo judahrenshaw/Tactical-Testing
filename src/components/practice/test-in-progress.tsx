@@ -117,8 +117,9 @@ export default function TestInProgress({
       finalAnswers: AnswerAttempt[]
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
+        const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
         const isCorrect =
-          ans.selectedAnswer === section.answers[index]?.trim();
+          answerToGrade === section.answers[index]?.trim();
         return isCorrect ? score + 1 : score;
       }, 0);
 
@@ -411,7 +412,7 @@ export default function TestInProgress({
                   variant={buttonVariant}
                   className={cn(
                     'flex-1 justify-start p-3 h-auto hover:bg-muted/50',
-                    isSelected && 'bg-secondary hover:bg-secondary/80',
+                    isSelected && !isInstaGrade && 'bg-secondary hover:bg-secondary/80',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
