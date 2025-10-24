@@ -18,7 +18,6 @@ import {
 } from '@/components/ui/select';
 import { useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
-// import TestInProgress from '@/components/practice/test-in-progress';
 import { useTests } from '@/hooks/use-tests';
 
 function PracticePageContent() {

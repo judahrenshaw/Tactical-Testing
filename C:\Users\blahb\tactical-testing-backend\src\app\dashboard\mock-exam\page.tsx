@@ -18,7 +18,6 @@ import {
 } from '@/components/ui/select';
 import { useState } from 'react';
 import type { Test } from '@/app/lib/types';
-// import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
 import { useTests } from '@/hooks/use-tests';
