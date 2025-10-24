@@ -22,24 +22,31 @@ interface UsersContextType {
 
 const UsersContext = createContext<UsersContextType | null>(null);
 
-const sendInvitationEmail = async (invitation: Invitation) => {
+// This function will now be responsible for creating the invitation document
+// which in turn triggers the email extension.
+const createInvitationDocument = async (firestore: any, invitation: Invitation) => {
     try {
-        const response = await fetch('/api/send-invitation', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
+        const invitationRef = doc(firestore, 'invitations', invitation.email);
+        
+        // The document that will trigger the email extension.
+        // It includes the 'to' address and the template information.
+        await setDoc(invitationRef, {
+            ...invitation,
+            to: [invitation.email], // Ensure 'to' is an array
+            template: {
+                name: 'invitation',
+                data: {
+                    name: invitation.name,
+                    role: invitation.role,
+                    // The signInLink will be generated and added by a separate function
+                    // or can be a static link to your app's signup page.
+                    // For now, we'll send a placeholder.
+                    signInLink: window.location.origin,
+                },
             },
-            body: JSON.stringify(invitation),
         });
-
-        if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.error || 'Failed to send invitation');
-        }
-
-        return response.json();
     } catch (error) {
-        console.error('Error sending invitation email:', error);
+        console.error('Error creating invitation document:', error);
         throw error;
     }
 };
@@ -51,8 +58,6 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const { user: authUser, isAuthLoading } = useAuth();
     const [invitationToResend, setInvitationToResend] = useState<Invitation | null>(null);
     
-    // Only admins should fetch all users. Other roles will get an empty array 
-    // and rely on specific queries if they need to see other users (e.g. an educator fetching their students).
     const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
 
     const usersCollectionRef = useMemoFirebase(() => {
@@ -62,7 +67,6 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
     const { data: allUsers, isLoading: isUsersLoading, error } = useCollection<User>(usersCollectionRef);
 
-    // If the current user is not an admin, the 'users' list will just be themselves.
     const users = useMemo(() => {
         if (shouldFetchAll) return allUsers || [];
         if (authUser) return [authUser];
@@ -72,13 +76,23 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
     const addUser = useCallback(async (invitation: Invitation) => {
+        if (!firestore) {
+            toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'Database service is not available.',
+            });
+            return;
+        }
+
         const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
         
         if (userExists) {
             setInvitationToResend(invitation);
         } else {
             try {
-                await sendInvitationEmail(invitation);
+                // Instead of calling an API, we now create the doc directly from the client
+                await createInvitationDocument(firestore, invitation);
                 toast({
                     title: 'Invitation Sent',
                     description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
@@ -92,12 +106,12 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             }
         }
 
-    }, [users, toast]);
+    }, [users, toast, firestore]);
 
     const confirmResend = async () => {
-        if (invitationToResend) {
+        if (invitationToResend && firestore) {
             try {
-                await sendInvitationEmail(invitationToResend);
+                await createInvitationDocument(firestore, invitationToResend);
                 toast({
                     title: 'Invitation Resent',
                     description: `A new invitation email has been sent to ${invitationToResend.email}.`,
@@ -139,8 +153,6 @@ export function UsersProvider({ children }: { children: ReactNode }) {
           console.error("Firestore not available");
           return;
         }
-        // This is a simplification. A real app would need a Cloud Function
-        // to delete the corresponding Firebase Auth user.
         const userRef = doc(firestore, 'users', userId);
         deleteDoc(userRef).catch(serverError => {
             const contextualError = new FirestorePermissionError({
