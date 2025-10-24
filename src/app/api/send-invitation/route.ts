@@ -3,6 +3,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
+import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -15,9 +16,6 @@ const db = getFirestore();
 
 export async function POST(req: NextRequest) {
   try {
-    // A real implementation would validate the user's session token to ensure
-    // they are an Admin or Super Admin before proceeding.
-    // For now, we trust the client-side checks for simplicity.
     const invitation = (await req.json()) as Invitation;
     const { email, name, role } = invitation;
 
@@ -33,18 +31,15 @@ export async function POST(req: NextRequest) {
 
     // Create the mail document in the /mail collection.
     // The Trigger Email extension will pick this up and send the email.
-    // We are adding a subject line to prevent emails from going to spam.
+    // We now provide the subject and HTML body directly.
     await db.collection('mail').add({
       to: email,
       message: {
         subject: "You're invited to join Tactical Testing!",
-      },
-      template: {
-        name: 'invitation',
-        data: {
+        html: getInvitationEmailHtml({
           ...invitation,
           signInLink: signInLink.toString(),
-        },
+        }),
       },
     });
 
