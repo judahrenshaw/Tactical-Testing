@@ -4,6 +4,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
+import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -28,17 +29,16 @@ export async function POST(req: NextRequest) {
 
     const signInLink = new URL(req.nextUrl.origin);
 
-    // This will trigger the Trigger Email extension using the template
-    // stored in your configured Firestore templates collection.
+    // This creates the mail document precisely as specified in the Trigger Email extension documentation.
     await db.collection('mail').add({
       to: [email], // 'to' must be an array as per extension docs
-      template: {
-        name: 'invitation', // The ID of your template document
-        data: {
-          name,
-          role,
-          signInLink: signInLink.toString(),
-        },
+      message: {
+        subject: `You're invited to join Tactical Testing!`,
+        html: getInvitationEmailHtml({
+            name,
+            role,
+            signInLink: signInLink.toString(),
+        }),
       },
     });
 
