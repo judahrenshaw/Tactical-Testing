@@ -107,7 +107,6 @@ export interface StudentAnalytics {
 export interface AnswerAttempt {
     questionNumber: number;
     selectedAnswer?: string;
-    firstAnswer?: string;
     crossedOutAnswers: string[];
     isDit: boolean; 
     isDash: boolean;

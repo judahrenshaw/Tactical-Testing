@@ -1,0 +1,116 @@
+'use client';
+
+import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useState } from 'react';
+import type { Test } from '@/app/lib/types';
+// import TestInProgress from '@/components/practice/test-in-progress';
+import { useAuth } from '@/contexts/auth-context';
+import { notFound } from 'next/navigation';
+import { useTests } from '@/hooks/use-tests';
+
+const SECTION_ORDER = ['English', 'Math', 'Reading', 'Science', 'Writing'];
+
+function MockExamPageContent() {
+  const { user } = useAuth();
+  const { tests, isLoading } = useTests();
+  const [selectedTest, setSelectedTest] = useState<Test | null>(null);
+  const [isExamStarted, setIsExamStarted] = useState(false);
+
+  const handleTestSelect = (testId: string) => {
+    const test = tests?.find((t) => t.id === testId) || null;
+    setSelectedTest(test);
+  };
+
+  const handleStartExam = () => {
+    if (selectedTest) {
+      setIsExamStarted(true);
+    }
+  };
+
+  const handleFinishExam = () => {
+    setIsExamStarted(false);
+  };
+  
+  if (!user || user.role !== 'Student') {
+    return notFound();
+  }
+
+  if (isExamStarted && selectedTest) {
+    return (
+      <div className="container mx-auto p-4">
+        <h1 className="text-2xl font-bold">Mock Exam Mode Under Construction</h1>
+        <p>The test components have been removed for a rebuild.</p>
+        <Button onClick={handleFinishExam} className="mt-4">Go Back</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-screen">
+      <PageHeader
+        title="Mock Exam"
+        description="Take a full-length mock exam to simulate test day."
+      />
+      <div className="flex-1 flex items-center justify-center p-4">
+        <Card className="w-full max-w-2xl">
+          <CardHeader>
+            <CardTitle className="font-headline">
+              Start a New Mock Exam
+            </CardTitle>
+            <CardDescription>
+              Select a test book to begin a full composite exam.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="test-select">
+                Test Book
+              </label>
+              <Select onValueChange={handleTestSelect} value={selectedTest?.id || ''} disabled={isLoading}>
+                <SelectTrigger id="test-select">
+                  <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
+                </SelectTrigger>
+                <SelectContent>
+                  {tests?.map((test) => (
+                    <SelectItem key={test.id} value={test.id}>
+                      {test.title} - Test {test.testNumber}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <Button
+              onClick={handleStartExam}
+              disabled={!selectedTest || isLoading}
+              className="w-full"
+              size="lg"
+            >
+              Start Mock Exam
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+
+export default function MockExamPage() {
+    return <MockExamPageContent />;
+}
