@@ -3,80 +3,70 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Controls access to user profiles.
      * @path /users/{userId}
-     * @allow (create) - User with ID 'user123' can create their own profile.
-     *    Request: auth.uid = 'user123', resource.data.id = 'user123'
-     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their own profile.
-     *    Request: auth.uid = 'user123'
-     * @deny (create) - User with ID 'user456' cannot create a profile for 'user123'.
-     *    Request: auth.uid = 'user456', resource.data.id = 'user123'
-     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete the profile of 'user123'.
-     *    Request: auth.uid = 'user456'
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) - If the user is creating their own profile (userId matches auth.uid).
+     * @allow (get, update, delete) - If the user is the owner of the profile (userId matches auth.uid).
+     * @deny (create) - If the user ID in the path does not match the authenticated user's ID.
+     * @deny (get, update, delete) - If the user is not the owner of the profile.
+     * @principle Enforces document ownership for writes and reads.
      */
     match /users/{userId} {
-      // Function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
 
-      //Function to check if the user is the owner of the account
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
-      allow get: if isOwner(userId);
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(resource);
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && request.auth.uid == userId;
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to student attempt documents nested under a user profile.
+     * @description Controls access to test attempts for a specific user.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) - User with ID 'user123' can create an attempt under their profile.
-     *    Request: auth.uid = 'user123'
-     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their own attempt 'attempt001'.
-     *    Request: auth.uid = 'user123'
-     * @deny (create) - User with ID 'user456' cannot create an attempt under the profile of 'user123'.
-     *    Request: auth.uid = 'user456'
-     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete attempt 'attempt001' under the profile of 'user123'.
-     *    Request: auth.uid = 'user456'
+     * @allow (create, get, update, delete) - If the user is the owner of the attempts (userId matches auth.uid).
+     * @deny (create, get, update, delete) - If the user is not the owner of the attempts.
      * @principle Restricts access to a user's own data tree.
      */
     match /users/{userId}/attempts/{attemptId} {
-      // Function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
 
-      //Function to check if the user is the owner of the account
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId);
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(resource);
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to test definition documents.
+     * @description Controls access to test definitions.
      * @path /tests/{testId}
-     * @allow (get, list) - Any signed-in user can read tests.
-     *    Request: auth.uid = 'user123'
-     * @allow (create, update, delete) - Only users with the 'Admin' or 'Super Admin' role can create, update, or delete tests.
-     *    Request: auth.uid = 'admin456', auth.token.role = 'Admin'
-     * @deny (create, update, delete) - User with ID 'user123' cannot create, update, or delete tests.
-     *    Request: auth.uid = 'user123'
-     * @principle Enforces role-based access control for administrative operations.
+     * @allow (get, list) - If any user is authenticated.
+     * @allow (create, update, delete) - If the user has the 'Admin' or 'Super Admin' role.
+     * @deny (create, update, delete) - If the user does not have the required role.
+     * @principle Enforces role-based access control for test management.
      */
     match /tests/{testId} {
-      // Function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
@@ -85,11 +75,15 @@ service cloud.firestore {
         return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
       }
 
+      function isExistingAdmin() {
+        return isAdmin() && exists(resource);
+      }
+
       allow get: if isSignedIn();
       allow list: if isSignedIn();
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if isSignedIn() && isAdmin();
+      allow update: if isSignedIn() && isExistingAdmin();
+      allow delete: if isSignedIn() && isExistingAdmin();
     }
   }
 }
