@@ -1,7 +1,7 @@
 
 import * as admin from 'firebase-admin';
 import type { Invitation } from '@/app/lib/types';
-import serviceAccount from '../../../service-account.json';
+import serviceAccount from '../../service-account.json';
 
 function initializeAdmin() {
   console.log("Attempting to initialize Firebase Admin SDK...");
