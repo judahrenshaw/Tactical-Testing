@@ -5,6 +5,7 @@ import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebas
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { createMail } from '@/lib/mail';
 
 
 interface UsersContextType {
@@ -17,26 +18,6 @@ interface UsersContextType {
 }
 
 const UsersContext = createContext<UsersContextType | null>(null);
-
-async function sendInvitationEmail(invitation: Invitation) {
-    try {
-        const response = await fetch('/api/send-invitation', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(invitation),
-        });
-
-        if (!response.ok) {
-            const errorBody = await response.json();
-            throw new Error(errorBody.error || 'Failed to send email');
-        }
-    } catch (error) {
-        console.error("Error sending invitation email:", error);
-        // Optionally, show a toast to the admin that the email failed to send
-    }
-}
 
 
 export function UsersProvider({ children }: { children: ReactNode }) {
@@ -74,8 +55,19 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         
         // First, create the invitation document in Firestore
         setDoc(invitationRef, invitation).then(() => {
-            // After successfully creating the doc, send the email
-            sendInvitationEmail(invitation);
+            const currentUrl = new URL(window.location.href);
+            const signInLink = currentUrl.origin;
+            createMail(firestore, {
+                to: invitation.email,
+                template: {
+                    name: 'invitation',
+                    data: {
+                        name: invitation.name,
+                        role: invitation.role,
+                        signInLink: signInLink,
+                    }
+                }
+            })
         }).catch(serverError => {
             const contextualError = new FirestorePermissionError({
                 path: invitationRef.path,
@@ -84,7 +76,6 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             });
             errorEmitter.emit('permission-error', contextualError);
         });
-        
 
     }, [firestore]);
 
