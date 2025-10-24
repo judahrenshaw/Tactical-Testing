@@ -30,9 +30,8 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
 
-    // This data structure matches what the backend email trigger expects.
-    // We include the html and subject directly in the data payload.
-    const emailData = {
+    // This data will be used by the Handlebars template in Firestore
+    const templateData = {
       name,
       email,
       role,
@@ -42,12 +41,8 @@ export async function POST(req: NextRequest) {
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'invitation',
-        data: {
-          ...emailData,
-          subject: `You're invited to join Tactical Testing as a ${role}!`,
-          html: getInvitationEmailHtml(emailData),
-        }
+        name: 'Email_templates/invitations',
+        data: templateData,
       },
     });
 
