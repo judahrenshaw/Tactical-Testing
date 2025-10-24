@@ -1,5 +1,7 @@
 
 import { Firestore, collection, addDoc } from 'firebase/firestore';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 interface MailData {
     to: string;
@@ -20,10 +22,13 @@ interface MailData {
 export function createMail(firestore: Firestore, data: MailData): void {
     const mailCollection = collection(firestore, 'mail');
     
-    addDoc(mailCollection, data).catch(error => {
-        // In a real app, you'd want more robust error handling.
-        // For this context, we will log to the console.
-        // A global error emitter could also be used here.
-        console.error("Error creating mail document:", error);
+    addDoc(mailCollection, data).catch(serverError => {
+        const permissionError = new FirestorePermissionError({
+            path: mailCollection.path,
+            operation: 'create',
+            requestResourceData: data,
+        });
+        // Emit the contextual error instead of logging to console
+        errorEmitter.emit('permission-error', permissionError);
     });
 }
