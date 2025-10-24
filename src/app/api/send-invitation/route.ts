@@ -1,3 +1,4 @@
+
 import { type NextRequest, NextResponse } from 'next/server';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -29,17 +30,21 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
 
-    // Create the mail document in the /mail collection.
-    // The Trigger Email extension will pick this up and send the email.
-    // We now provide the subject and HTML body directly.
+    const emailData = {
+      ...invitation,
+      signInLink: signInLink.toString(),
+    };
+
+    // The backend function is expecting the subject and html to be inside the template data.
     await db.collection('mail').add({
       to: email,
-      message: {
-        subject: "You're invited to join Tactical Testing!",
-        html: getInvitationEmailHtml({
-          ...invitation,
-          signInLink: signInLink.toString(),
-        }),
+      template: {
+        name: 'invitation', // Keep the template name as the backend function may use it
+        data: {
+          subject: "You're invited to join Tactical Testing!",
+          html: getInvitationEmailHtml(emailData),
+          ...emailData, // Include other data in case the template uses it
+        },
       },
     });
 
