@@ -22,8 +22,6 @@ import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
 import { useTests } from '@/hooks/use-tests';
 
-const SECTION_ORDER = ['English', 'Math', 'Reading', 'Science', 'Writing'];
-
 function MockExamPageContent() {
   const { user } = useAuth();
   const { tests, isLoading } = useTests();
