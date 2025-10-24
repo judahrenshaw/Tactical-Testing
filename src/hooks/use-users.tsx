@@ -8,6 +8,24 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { useToast } from '@/hooks/use-toast';
 
 
+// This function now calls our internal API route
+const sendInvitationEmail = async (invitation: Invitation) => {
+  const response = await fetch('/api/send-invitation', {
+      method: 'POST',
+      headers: {
+          'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(invitation),
+  });
+
+  if (!response.ok) {
+      const { error } = await response.json();
+      throw new Error(error || 'Failed to send invitation.');
+  }
+  return response.json();
+};
+
+
 interface UsersContextType {
     users: User[];
     isLoading: boolean;
@@ -21,35 +39,6 @@ interface UsersContextType {
 }
 
 const UsersContext = createContext<UsersContextType | null>(null);
-
-// This function will now be responsible for creating the invitation document
-// which in turn triggers the email extension.
-const createInvitationDocument = async (firestore: any, invitation: Invitation) => {
-    try {
-        const invitationRef = doc(firestore, 'invitations', invitation.email);
-        
-        // The document that will trigger the email extension.
-        // It includes the 'to' address and the template information.
-        await setDoc(invitationRef, {
-            ...invitation,
-            to: [invitation.email], // Ensure 'to' is an array
-            template: {
-                name: 'invitation',
-                data: {
-                    name: invitation.name,
-                    role: invitation.role,
-                    // The signInLink will be generated and added by a separate function
-                    // or can be a static link to your app's signup page.
-                    // For now, we'll send a placeholder.
-                    signInLink: window.location.origin,
-                },
-            },
-        });
-    } catch (error) {
-        console.error('Error creating invitation document:', error);
-        throw error;
-    }
-};
 
 
 export function UsersProvider({ children }: { children: ReactNode }) {
@@ -91,8 +80,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             setInvitationToResend(invitation);
         } else {
             try {
-                // Instead of calling an API, we now create the doc directly from the client
-                await createInvitationDocument(firestore, invitation);
+                await sendInvitationEmail(invitation);
                 toast({
                     title: 'Invitation Sent',
                     description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
@@ -109,9 +97,9 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     }, [users, toast, firestore]);
 
     const confirmResend = async () => {
-        if (invitationToResend && firestore) {
+        if (invitationToResend) {
             try {
-                await createInvitationDocument(firestore, invitationToResend);
+                await sendInvitationEmail(invitationToResend);
                 toast({
                     title: 'Invitation Resent',
                     description: `A new invitation email has been sent to ${invitationToResend.email}.`,
