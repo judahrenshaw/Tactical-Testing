@@ -129,7 +129,7 @@
         },
         "userId": {
           "type": "string",
-          "description": "Reference to User. (Relationship: User 1:1 Admin)"
+          "description": "Reference to User. (Relationship. User 1:1 Admin)"
         }
       },
       "required": [
