@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -137,11 +136,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         if (!existingAnswer) return prev;
 
         const updatedAnswer = { ...existingAnswer, ...newAnswer };
-
-        // For insta-grade, capture the very first answer selected.
-        if (isInstaGrade && !existingAnswer.firstAnswer && newAnswer.selectedAnswer) {
-            updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
-        }
 
         newAnswers[questionNumber - 1] = updatedAnswer;
         return newAnswers;

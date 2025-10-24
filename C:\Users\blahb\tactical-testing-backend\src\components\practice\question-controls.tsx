@@ -35,18 +35,18 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     : null;
 
   const handleAnswerSelect = (choice: string) => {
-    // Don't allow changing answer if feedback is already 'correct'
-    if (feedback === 'correct') return;
-
     // Prevent selecting an answer if DIT/DASH is active, unless in review mode.
     if ((answer.isDit || answer.isDash) && !isReviewing) return;
 
     if (isInstaGrade) {
+        // If an answer is already selected in insta-grade, do nothing.
+        if (answer.selectedAnswer) return;
+
         const isDitOrDash = answer.isDit || answer.isDash;
 
         // If it's a DIT/DASH question, just select the answer first without making it final.
         if (isDitOrDash && !isReviewing) {
-            onAnswerChange(questionNumber, { selectedAnswer: choice });
+            onAnswerChange(questionNumber, { selectedAnswer: choice, firstAnswer: choice });
             return; // Wait for user to hit Enter/Next to confirm.
         }
     
@@ -55,6 +55,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         // In insta-grade, we mark the answer as "final" to trigger feedback.
         onAnswerChange(questionNumber, { 
             selectedAnswer: choice, 
+            firstAnswer: choice,
             isFinal: true 
         });
         
@@ -70,7 +71,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
-    if (feedback === 'correct') return;
+    if (isInstaGrade && answer.selectedAnswer) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -79,14 +80,14 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (feedback === 'correct') return;
+    if (isInstaGrade && answer.selectedAnswer) return;
     // Prevent setting DIT if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (feedback === 'correct') return;
+    if (isInstaGrade && answer.selectedAnswer) return;
     // Prevent setting DASH if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
@@ -95,7 +96,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    if (feedback === null) {
+    if (!isAnsweredForFeedback) {
         return answer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
     if (choice === correctAnswer) return 'success';
@@ -108,10 +109,10 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const isAnswerFlagSet = answer.isDit || answer.isDash;
   const isAnswerSelected = !!answer.selectedAnswer;
 
-  const isButtonDisabled = (choice: string) => {
-    // In Insta-Grade, only disable if the user was correct.
-    if (isInstaGrade) {
-        if (feedback === 'correct') return true;
+  const isButtonDisabled = () => {
+    // In Insta-Grade, disable if an answer has already been selected.
+    if (isInstaGrade && isAnswerSelected) {
+        return true;
     }
     // In normal mode, disable if a flag is set and we are not reviewing.
     if (isAnswerFlagSet && !isReviewing) return true;
@@ -121,7 +122,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   }
 
   const isFlagButtonDisabled = () => {
-      if (feedback === 'correct') return true;
+      if (isInstaGrade && isAnswerSelected) return true;
       if (isAnswerSelected && !isReviewing) return true;
       return false;
   }
@@ -163,7 +164,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             )}
             onClick={() => handleAnswerSelect(choice)}
             onContextMenu={(e) => handleCrossOut(e, choice)}
-            disabled={isButtonDisabled(choice)}
+            disabled={isButtonDisabled()}
           >
             {choice}
             {answer.crossedOutAnswers.includes(choice) && (
