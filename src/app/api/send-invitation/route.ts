@@ -40,25 +40,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields: email, name, and role.' }, { status: 400 });
     }
     
-    const mailDoc = {
-      to: [email],
-      template: {
-        name: 'invitation',
-        data: {
-          name,
-          role,
-          signInLink: new URL('/', request.url).toString(),
-        },
-      },
-    };
-
-    console.log('Constructed mail document:', JSON.stringify(mailDoc, null, 2));
-
-    const writeResult = await db.collection('mail').add(mailDoc);
-    console.log(`Successfully added document to /mail collection with ID: ${writeResult.id}`);
-    
     // Create the pre-registered user document in the 'invitations' collection.
     // This allows us to store role and other info before the user signs up.
+    // The create-user function will use this on first login.
     const invitationData: Partial<Invitation> & { status: string } = {
       name,
       email,
@@ -75,6 +59,24 @@ export async function POST(request: NextRequest) {
     
     await db.collection('invitations').doc(email).set(invitationData, { merge: true });
     console.log(`Successfully created/updated pre-registration document in /invitations for ${email}`);
+    
+    // This will trigger the Trigger Email extension
+    const mailDoc = {
+      to: [email],
+      template: {
+        name: 'invitation',
+        data: {
+          name,
+          role,
+          signInLink: new URL('/', request.url).toString(),
+        },
+      },
+    };
+
+    console.log('Constructed mail document:', JSON.stringify(mailDoc, null, 2));
+
+    const writeResult = await db.collection('mail').add(mailDoc);
+    console.log(`Successfully added document to /mail collection with ID: ${writeResult.id}`);
 
 
     return NextResponse.json({ message: 'Invitation queued successfully.', mailDocId: writeResult.id });
