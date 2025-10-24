@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -129,34 +130,21 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    console.log('[TestInProgress] handleAnswerChange called.');
-    console.log('[TestInProgress] isInstaGrade:', isInstaGrade);
-    console.log('[TestInProgress] Q#:', questionNumber, 'New Answer Data:', newAnswer);
-  
     setAnswers((prev) => {
-        const existingAnswer = prev[questionNumber - 1];
-        console.log('[TestInProgress] Existing answer from state:', existingAnswer);
-
-        let updatedAnswer = { ...existingAnswer, ...newAnswer };
-
-        // Authoritatively enforce the first answer in Insta-Grade mode.
-        if (isInstaGrade && existingAnswer.selectedAnswer) {
-            // If a new answer is being submitted, overwrite it with the existing one.
-            if ('selectedAnswer' in newAnswer) {
-                console.log('[TestInProgress] LOCKING answer. Overwriting new answer with existing:', existingAnswer.selectedAnswer);
-                updatedAnswer.selectedAnswer = existingAnswer.selectedAnswer;
-            }
-        }
+        const newAnswers = [...prev];
+        const existingAnswer = newAnswers[questionNumber - 1];
         
-        if (isMockExam) {
-            updatedAnswer.isFinal = false;
+        if (!existingAnswer) return prev;
+
+        const updatedAnswer = { ...existingAnswer, ...newAnswer };
+
+        // For insta-grade, capture the very first answer selected.
+        if (isInstaGrade && !existingAnswer.firstAnswer && newAnswer.selectedAnswer) {
+            updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
         }
 
-        console.log('[TestInProgress] Final updatedAnswer object:', updatedAnswer);
-
-        return prev.map((ans, i) =>
-            i === questionNumber - 1 ? updatedAnswer : ans
-        );
+        newAnswers[questionNumber - 1] = updatedAnswer;
+        return newAnswers;
     });
   };
   
@@ -206,7 +194,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             const sectionAnswerKey = answerKey.slice(questionOffset, questionOffset + sec.questionCount);
 
             const correctCount = sectionAnswers.reduce((sum, ans, index) => {
-                return sum + (ans.selectedAnswer === sectionAnswerKey[index] ? 1 : 0);
+                const answerToScore = isInstaGrade ? ans.firstAnswer : ans.selectedAnswer;
+                return sum + (answerToScore === sectionAnswerKey[index] ? 1 : 0);
             }, 0);
             
             const totalTime = sectionAnswers.reduce((sum, ans) => sum + ans.timeSpent, 0);
@@ -230,7 +219,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest]);
+  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest, isInstaGrade]);
   
   const handleAutoAdvance = useCallback(() => {
     if (isInstaGrade && !isLastQuestion) {
