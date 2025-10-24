@@ -129,14 +129,21 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
+    console.log('[TestInProgress] handleAnswerChange called.');
+    console.log('[TestInProgress] isInstaGrade:', isInstaGrade);
+    console.log('[TestInProgress] Q#:', questionNumber, 'New Answer Data:', newAnswer);
+  
     setAnswers((prev) => {
         const existingAnswer = prev[questionNumber - 1];
+        console.log('[TestInProgress] Existing answer from state:', existingAnswer);
+
         let updatedAnswer = { ...existingAnswer, ...newAnswer };
 
         // Authoritatively enforce the first answer in Insta-Grade mode.
         if (isInstaGrade && existingAnswer.selectedAnswer) {
             // If a new answer is being submitted, overwrite it with the existing one.
             if ('selectedAnswer' in newAnswer) {
+                console.log('[TestInProgress] LOCKING answer. Overwriting new answer with existing:', existingAnswer.selectedAnswer);
                 updatedAnswer.selectedAnswer = existingAnswer.selectedAnswer;
             }
         }
@@ -144,6 +151,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         if (isMockExam) {
             updatedAnswer.isFinal = false;
         }
+
+        console.log('[TestInProgress] Final updatedAnswer object:', updatedAnswer);
 
         return prev.map((ans, i) =>
             i === questionNumber - 1 ? updatedAnswer : ans
