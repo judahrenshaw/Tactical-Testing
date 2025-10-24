@@ -4,7 +4,6 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
-import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -35,19 +34,12 @@ export async function POST(req: NextRequest) {
       signInLink: signInLink.toString(),
     };
     
-    const htmlBody = getInvitationEmailHtml(emailData);
-
-    // This structure uses the template system but provides all data directly,
-    // which is what the backend function is expecting.
+    // This is the key change: we point directly to the template in the correct collection.
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'invitation', // Keep the template name for the backend trigger
-        data: {
-          ...emailData,
-          subject: "You're invited to join Tactical Testing!", // Pass subject in data
-          html: htmlBody, // Pass full HTML content in data
-        },
+        name: 'Email_templates/invitations', // Use the full path to the template
+        data: emailData,
       },
     });
 
