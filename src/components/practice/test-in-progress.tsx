@@ -171,7 +171,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     const dashQuestions = answers.filter((a) => a.isDash && !a.isFinal).map((a) => a.questionNumber);
     const flaggedQuestions = [...ditQuestions, ...dashQuestions];
     
-    if (flaggedQuestions.length > 0 && !isReviewPhase && !isMockExam) {
+    if (flaggedQuestions.length > 0 && !isReviewPhase) {
         setIsReviewPhase(true);
         const sortedReview = [...ditQuestions.sort((a,b) => a - b), ...dashQuestions.sort((a,b) => a - b)];
         setReviewQuestions(sortedReview);
@@ -262,7 +262,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   
   const finishButtonText = () => {
     const flaggedCount = answers.filter(a => (a.isDit || a.isDash) && !a.isFinal).length;
-    if (isLastQuestion && flaggedCount > 0 && !isReviewPhase && !isMockExam) {
+    if (isLastQuestion && flaggedCount > 0 && !isReviewPhase) {
         return `Review ${flaggedCount} Flagged`;
     }
     return isMockExam ? 'Submit Full Exam' : 'Finish Section';
