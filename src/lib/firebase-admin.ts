@@ -31,6 +31,8 @@ function initializeAdmin(): App {
 export async function sendInvitation(invitation: Invitation, requestUrl: string): Promise<string> {
     const { name, email, role, accommodations, assignedStudentIds } = invitation;
     
+    console.log(`[sendInvitation] Function started for ${email}.`);
+
     try {
         const app = initializeAdmin();
         const db = getFirestore(app);
@@ -50,7 +52,7 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
         }
 
         await db.collection('invitations').doc(email).set(invitationData, { merge: true });
-        console.log(`Successfully created/updated pre-registration document in /invitations for ${email}`);
+        console.log(`[sendInvitation] Successfully created/updated pre-registration document in /invitations for ${email}`);
         
         const mailDoc = {
           to: [email],
@@ -64,14 +66,14 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
           },
         };
 
-        console.log('Constructed mail document:', JSON.stringify(mailDoc, null, 2));
+        console.log('[sendInvitation] Constructed mail document:', JSON.stringify(mailDoc, null, 2));
 
         const writeResult = await db.collection('mail').add(mailDoc);
-        console.log(`Successfully added document to /mail collection with ID: ${writeResult.id}`);
+        console.log(`[sendInvitation] Successfully added document to /mail collection with ID: ${writeResult.id}`);
         
         return writeResult.id;
     } catch (error) {
-        console.error('Error in sendInvitation function:', error);
+        console.error('[sendInvitation] Error during execution:', error);
         throw error;
     }
 }
