@@ -1,46 +1,56 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import sgMail from '@sendgrid/mail';
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 
-// Ensure the SendGrid API key is set in your environment variables
-if (process.env.SENDGRID_API_KEY) {
-  sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+// Ensure you have your service account key in a secure location
+// For this example, we'll use environment variables, but a secret manager is better.
+const serviceAccount = JSON.parse(
+    process.env.FIREBASE_SERVICE_ACCOUNT_KEY as string
+);
+
+// Initialize Firebase Admin SDK if not already initialized
+if (!getApps().length) {  
+  initializeApp({
+    credential: cert(serviceAccount)
+  });
 }
 
+const db = getFirestore();
+
 export async function POST(req: NextRequest) {
-  if (!process.env.SENDGRID_API_KEY) {
-    console.error('SENDGRID_API_KEY is not set.');
-    return NextResponse.json({ error: 'Email service is not configured.' }, { status: 500 });
-  }
+    try {
+        // We will need to verify if the user sending this request is an Admin/Super Admin
+        // For now, this is an open endpoint for simplicity of getting it working.
+        // A real implementation would validate the user's session token.
 
-  try {
-    const invitation = await req.json() as Invitation;
-    const { email, name, role } = invitation;
+        const invitation = await req.json() as Invitation;
+        const { email, name, role } = invitation;
 
-    if (!email || !name || !role) {
-      return NextResponse.json({ error: 'Missing required fields: email, name, or role.' }, { status: 400 });
+        if (!email || !name || !role) {
+        return NextResponse.json({ error: 'Missing required fields: email, name, or role.' }, { status: 400 });
+        }
+        
+        const signInLink = new URL(req.nextUrl.origin);
+        signInLink.searchParams.set('email', email);
+
+
+        // Create the mail document in the /mail collection
+        await db.collection('mail').add({
+            to: email,
+            template: {
+                name: 'invitation',
+                data: {
+                    name,
+                    role,
+                    signInLink: signInLink.toString(),
+                },
+            },
+        });
+
+        return NextResponse.json({ message: 'Invitation processing started.' }, { status: 200 });
+    } catch (error) {
+        console.error('Error in send-invitation route:', error);
+        return NextResponse.json({ error: 'Internal Server Error.' }, { status: 500 });
     }
-
-    const signInLink = new URL(req.url).origin;
-
-    const msg = {
-      to: email,
-      from: 'info@tacticaltutoring.com', // This must be a verified sender in your SendGrid account
-      subject: `You're invited to join Tactical Testing!`,
-      html: `
-        <p>Hello ${name},</p>
-        <p>You have been invited to join Tactical Testing as a ${role}.</p>
-        <p>Please <a href="${signInLink}">click here to sign up</a> and get started.</p>
-        <p>Thanks,</p>
-        <p>The Tactical Testing Team</p>
-      `,
-    };
-
-    await sgMail.send(msg);
-
-    return NextResponse.json({ message: 'Invitation email sent successfully.' }, { status: 200 });
-  } catch (error) {
-    console.error('Error sending email:', error);
-    return NextResponse.json({ error: 'Failed to send email.' }, { status: 500 });
-  }
 }

@@ -5,7 +5,6 @@ import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebas
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { createMail } from '@/lib/mail';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -22,6 +21,28 @@ interface UsersContextType {
 }
 
 const UsersContext = createContext<UsersContextType | null>(null);
+
+const sendInvitationEmail = async (invitation: Invitation) => {
+    try {
+        const response = await fetch('/api/send-invitation', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(invitation),
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error || 'Failed to send invitation');
+        }
+
+        return response.json();
+    } catch (error) {
+        console.error('Error sending invitation email:', error);
+        throw error;
+    }
+};
 
 
 export function UsersProvider({ children }: { children: ReactNode }) {
@@ -50,51 +71,46 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
     const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
 
-    const sendInvitationEmail = useCallback((invitation: Invitation) => {
-        if (!firestore) {
-            console.error("Firestore not available");
-            return;
-        };
-        
-        const currentUrl = new URL(window.location.href);
-        const signInLink = `${currentUrl.origin}?email=${encodeURIComponent(invitation.email)}`;
-
-        createMail(firestore, {
-            to: invitation.email,
-            template: {
-                name: 'invitation',
-                data: {
-                    ...invitation,
-                    signInLink: signInLink,
-                }
-            }
-        });
-    }, [firestore]);
-
-
-    const addUser = useCallback((invitation: Invitation) => {
+    const addUser = useCallback(async (invitation: Invitation) => {
         const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
         
         if (userExists) {
             setInvitationToResend(invitation);
         } else {
-            sendInvitationEmail(invitation);
-            toast({
-                title: 'Invitation Sent',
-                description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
-            });
+            try {
+                await sendInvitationEmail(invitation);
+                toast({
+                    title: 'Invitation Sent',
+                    description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
+                });
+            } catch (error) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Failed to Send Invitation',
+                    description: (error as Error).message || 'An unknown error occurred.',
+                });
+            }
         }
 
-    }, [users, toast, sendInvitationEmail]);
+    }, [users, toast]);
 
-    const confirmResend = () => {
+    const confirmResend = async () => {
         if (invitationToResend) {
-            sendInvitationEmail(invitationToResend);
-            toast({
-                title: 'Invitation Resent',
-                description: `A new invitation email has been sent to ${invitationToResend.email}.`,
-            });
-            setInvitationToResend(null);
+            try {
+                await sendInvitationEmail(invitationToResend);
+                toast({
+                    title: 'Invitation Resent',
+                    description: `A new invitation email has been sent to ${invitationToResend.email}.`,
+                });
+            } catch (error) {
+                 toast({
+                    variant: 'destructive',
+                    title: 'Failed to Resend Invitation',
+                    description: (error as Error).message || 'An unknown error occurred.',
+                });
+            } finally {
+                setInvitationToResend(null);
+            }
         }
     };
 
@@ -145,7 +161,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         invitationToResend,
         confirmResend,
         cancelResend
-    }), [users, isLoading, error, addUser, updateUser, deleteUser, invitationToResend, confirmResend, cancelResend]);
+    }), [users, isLoading, error, addUser, updateUser, deleteUser, invitationToResend]);
 
     return (
         <UsersContext.Provider value={contextValue}>
