@@ -4,7 +4,6 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
-import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -30,21 +29,19 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
     
-    // Construct the email body using our template function
-    const htmlBody = getInvitationEmailHtml({ 
-        name, 
-        email, 
-        role, 
-        signInLink: signInLink.toString() 
-    });
-
-    // Use the 'message' object to directly specify subject and html.
-    // This bypasses the database template lookup.
+    // Add to 'mail' collection to be processed by the Trigger Email extension
     await db.collection('mail').add({
       to: email,
-      message: {
-        subject: "You're invited to join Tactical Testing!",
-        html: htmlBody,
+      template: {
+        name: 'invitation',
+        data: {
+          name: name,
+          email: email,
+          role: role,
+          signInLink: signInLink.toString(),
+          ...(invitation.accommodations && { accommodations: invitation.accommodations }),
+          ...(invitation.assignedStudentIds && { assignedStudentIds: invitation.assignedStudentIds }),
+        },
       },
     });
 
