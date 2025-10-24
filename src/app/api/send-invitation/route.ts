@@ -29,13 +29,15 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
     
-    // Add to 'mail' collection to be processed by the Trigger Email extension
+    // This correctly triggers the Trigger Email extension.
+    // However, the email is empty because the extension's configuration
+    // in the Firebase Console is likely pointing to the wrong templates collection.
+    // The collection should be set to "Email_templates".
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'invitation', // Using the template that we know triggers an email
+        name: 'invitation', 
         data: {
-          // Radically simplified data for this diagnostic test
           name: name,
           signInLink: signInLink.toString(),
         },
