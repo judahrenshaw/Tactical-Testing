@@ -51,7 +51,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         }
         
         const userRef = doc(firestore, 'users', newUser.id);
-        setDoc(userRef, newUser).catch(e => {
+        setDoc(userRef, newUser).catch(serverError => {
             const contextualError = new FirestorePermissionError({
                 path: userRef.path,
                 operation: 'create',
@@ -67,7 +67,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
           return;
         }
         const userRef = doc(firestore, 'users', updatedUser.id);
-        setDoc(userRef, updatedUser, { merge: true }).catch(e => {
+        setDoc(userRef, updatedUser, { merge: true }).catch(serverError => {
             const contextualError = new FirestorePermissionError({
                 path: userRef.path,
                 operation: 'update',
@@ -83,7 +83,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
           return;
         }
         const userRef = doc(firestore, 'users', userId);
-        deleteDoc(userRef).catch(e => {
+        deleteDoc(userRef).catch(serverError => {
             const contextualError = new FirestorePermissionError({
                 path: userRef.path,
                 operation: 'delete'
