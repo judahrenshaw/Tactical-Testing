@@ -1,3 +1,4 @@
+
 import { type NextRequest, NextResponse } from 'next/server';
 import * as admin from 'firebase-admin';
 import type { Invitation } from '@/app/lib/types';
@@ -24,27 +25,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields: email, name, and role.' }, { status: 400 });
     }
 
-    // This is the document that will be added to the /mail collection
-    // to trigger the email extension.
+    // This is the correct document structure for triggering a templated email.
+    // 'to' is an array, and it uses the 'template' object.
     const mailDoc = {
-      to: [email], // IMPORTANT: 'to' must be an array
+      to: [email], // CORRECT: 'to' must be an array.
       template: {
-        name: 'invitation', // The ID of your template document in Firestore
+        name: 'invitation', // The ID of your template document in Firestore.
         data: {
           name,
           role,
-          // The sign-in link can be constructed on the server
+          // Construct the sign-in link on the server.
           signInLink: new URL('/', request.url).toString(),
         },
       },
     };
 
-    // Add the document to the 'mail' collection
+    // Add the document to the 'mail' collection to trigger the extension.
     await db.collection('mail').add(mailDoc);
-
-    // Also, create a pre-registered user document.
+    
+    // Also, create a pre-registered user document in the 'users' collection.
     // This allows us to store role and other info before the user signs up.
-    // The user's UID will be added upon their first login.
     const invitationData: Partial<Invitation> & { status: string } = {
       name,
       email,
@@ -59,10 +59,9 @@ export async function POST(request: NextRequest) {
       invitationData.assignedStudentIds = assignedStudentIds;
     }
     
-    // We will use the email as a temporary ID for the user document
+    // Use the user's email as the document ID in the 'invitations' collection for tracking.
     // This will be updated with the real UID upon user's first sign-up.
-    // This requires a separate Cloud Function to handle the user creation logic.
-    await db.collection('users').doc(email.replace(/[^a-zA-Z0-9]/g, '_')).set(invitationData, { merge: true });
+    await db.collection('invitations').doc(email).set(invitationData, { merge: true });
 
 
     return NextResponse.json({ message: 'Invitation sent successfully and user pre-registered.' });
