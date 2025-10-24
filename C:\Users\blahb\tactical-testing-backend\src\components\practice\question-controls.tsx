@@ -38,8 +38,8 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     if ((answer.isDit || answer.isDash) && !isReviewing) return;
 
     if (isInstaGrade) {
-        // Once feedback is given (correct or incorrect), do not allow changes.
-        if (feedback !== null) {
+        // Once an answer is locked in, do not allow changes.
+        if (answer.firstAnswer) {
             return;
         };
 
@@ -56,7 +56,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
           onAdvance();
         }
     } else {
-        // Mock exam mode - just select the answer, don't mark as final.
+        // Mock exam mode - just select the answer.
         onAnswerChange(questionNumber, { selectedAnswer: choice });
     }
   };
@@ -64,7 +64,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const handleCrossOut = (e: React.MouseEvent, choiceToCross: string) => {
     e.preventDefault(); 
     // Prevent crossing out if an answer has been locked in.
-    if (feedback !== null) return;
+    if (answer.firstAnswer) return;
 
     const newCrossedOut = answer.crossedOutAnswers.includes(choiceToCross)
       ? answer.crossedOutAnswers.filter((a) => a !== choiceToCross)
@@ -73,14 +73,14 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   };
 
   const toggleDit = () => {
-    if (feedback !== null) return;
+    if (answer.firstAnswer) return;
     // Prevent setting DIT if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
-    if (feedback !== null) return;
+    if (answer.firstAnswer) return;
     // Prevent setting DASH if an answer is already selected, unless in review mode.
     if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
@@ -89,32 +89,31 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    // No first answer submitted yet, base style on the live selectedAnswer
-    if (feedback === null) { 
-        // This case will now only happen before the very first click.
+    // Before a first answer is locked in, base style on the live selectedAnswer
+    if (!answer.firstAnswer) { 
         return answer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
     // A first answer has been submitted, base feedback on that.
     if (choice === correctAnswer && feedback === 'correct') return 'success';
     if (choice === answer.firstAnswer && feedback === 'incorrect') return 'destructive';
-    // Always highlight the correct answer in green after a first choice is made.
+    // Always highlight the correct answer in green after a choice is made.
     if (choice === correctAnswer) return 'success';
     
     // For any other button that wasn't selected.
     return 'outline';
   }
 
-  // Disable all answer buttons once feedback has been given (correct or incorrect).
+  // Disable all answer buttons once a `firstAnswer` has been submitted in InstaGrade mode.
   const isButtonDisabled = () => {
     if (isInstaGrade && answer.firstAnswer) return true;
     return false; // In mock exams, never disable.
   }
 
   const isFlagButtonDisabled = () => {
-      if (feedback !== null) return true;
-      // In review mode, flags can be toggled even with an answer.
-      // In normal mode, if an answer is selected, flags can't be changed.
-      if (answer.firstAnswer && !isReviewing) return true;
+      // If an answer has been locked in, disable flags.
+      if (answer.firstAnswer) return true;
+      // In normal mode (not review), if an answer is selected, flags can't be changed.
+      if (answer.selectedAnswer && !isReviewing) return true;
       return false;
   }
 
