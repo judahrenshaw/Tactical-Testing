@@ -42,6 +42,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const { getChartForTest } = useScaleCharts();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
+  const isInitialMount = useRef(true);
   
   const sectionsToTake = useMemo(() => isMockExam && examSections.length > 0 ? examSections : [section], [isMockExam, examSections, section]);
 
@@ -74,31 +75,35 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'>[] | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
   const [isReviewPhase, setIsReviewPhase] = useState(false);
-  const isInitialMount = useRef(true);
-
+  
   useEffect(() => {
+    // This effect runs on the initial render, and we don't want a toast then.
+    // So we use a ref to skip the first execution.
     if (isInitialMount.current) {
         isInitialMount.current = false;
         return;
     }
-
+    
+    // Don't show toast after the test is finished
     if (isFinished) return;
 
-    const firstAnswers = answers.map(a => a.firstAnswer || null);
-    const selectedAnswers = answers.map(a => a.selectedAnswer || null);
+    const firstAnswers = answers.map(a => a.firstAnswer ?? null);
+    const selectedAnswers = answers.map(a => a.selectedAnswer ?? null);
 
     toast({
         title: `Answer Arrays Updated`,
         description: (
           <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
-            <code className="text-white text-xs">
-              {`firstAnswer: ${JSON.stringify(firstAnswers)}\nselectedAnswer: ${JSON.stringify(selectedAnswers)}`}
+            <code className="text-white text-xs whitespace-pre-wrap">
+              {`firstAnswers: ${JSON.stringify(firstAnswers)}\n\nselectedAnswers: ${JSON.stringify(selectedAnswers)}`}
             </code>
           </pre>
         ),
+        duration: 5000,
     });
 
   }, [answers, toast, isFinished]);
+
 
   const totalQuestions = useMemo(() => {
     return sectionsToTake.reduce((sum, sec) => sum + sec.questionCount, 0);
