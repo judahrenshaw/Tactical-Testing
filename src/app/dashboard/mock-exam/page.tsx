@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import type { Test } from '@/app/lib/types';
+import type { Test, Student } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
@@ -44,6 +44,7 @@ function MockExamPageContent() {
 
   const handleFinishExam = () => {
     setIsExamStarted(false);
+    setSelectedTest(null);
   };
   
   if (!user || user.role !== 'Student') {
@@ -51,13 +52,14 @@ function MockExamPageContent() {
   }
 
   if (isExamStarted && selectedTest) {
-    const studentAccommodations = 'accommodations' in user ? user.accommodations : undefined;
+    const student = user as Student;
+    const studentAccommodations = 'accommodations' in student ? student.accommodations : undefined;
     
     const filteredSections = selectedTest.sections.filter(section => {
-        if (section.name === 'Science' && studentAccommodations?.optionalScience) {
+        if (section.name === 'Science' && studentAccommodations?.optionalScience === false) {
             return false;
         }
-        if (section.name === 'Writing' && studentAccommodations?.optionalWriting) {
+        if (section.name === 'Writing' && studentAccommodations?.optionalWriting === false) {
             return false;
         }
         return true;
@@ -70,7 +72,7 @@ function MockExamPageContent() {
     return (
       <TestInProgress
         test={selectedTest}
-        // We pass the first section, the component will handle the full composite
+        // We pass the first section; the component will handle the full composite
         section={sortedSections[0]}
         onFinishTest={handleFinishExam}
         isInstaGrade={false}

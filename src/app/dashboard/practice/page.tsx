@@ -25,7 +25,9 @@ function PracticePageContent() {
   const { tests, isLoading } = useTests();
 
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
-  const [selectedSection, setSelectedSection] = useState<TestSection | null>(null);
+  const [selectedSection, setSelectedSection] = useState<TestSection | null>(
+    null
+  );
   const [isTestStarted, setIsTestStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
@@ -35,18 +37,21 @@ function PracticePageContent() {
   };
 
   const handleSectionSelect = (sectionId: string) => {
-    const section = selectedTest?.sections.find(s => s.id === sectionId) || null;
+    const section =
+      selectedTest?.sections.find((s) => s.id === sectionId) || null;
     setSelectedSection(section);
-  }
+  };
 
   const handleStartTest = () => {
     if (selectedTest && selectedSection) {
       setIsTestStarted(true);
     }
   };
-  
+
   const handleFinishTest = () => {
     setIsTestStarted(false);
+    setSelectedTest(null);
+    setSelectedSection(null);
   };
 
   if (isTestStarted && selectedTest && selectedSection) {
@@ -81,9 +86,17 @@ function PracticePageContent() {
               <label className="text-sm font-medium" htmlFor="test-select">
                 Test Book
               </label>
-              <Select onValueChange={handleTestSelect} value={selectedTest?.id || ''} disabled={isLoading}>
+              <Select
+                onValueChange={handleTestSelect}
+                value={selectedTest?.id || ''}
+                disabled={isLoading}
+              >
                 <SelectTrigger id="test-select">
-                  <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
+                  <SelectValue
+                    placeholder={
+                      isLoading ? 'Loading tests...' : 'Select a test...'
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {tests?.map((test) => (
@@ -137,7 +150,6 @@ function PracticePageContent() {
   );
 }
 
-
 export default function PracticePage() {
-    return <PracticePageContent />
+  return <PracticePageContent />;
 }
