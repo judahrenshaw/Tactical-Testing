@@ -49,7 +49,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
   const initialAnswers = useMemo(() => {
     let qNum = 1;
-    return sectionsToTake.flatMap(sec => 
+    const answers = sectionsToTake.flatMap(sec => 
         Array.from({ length: sec.questionCount }, () => ({
             questionNumber: qNum++,
             crossedOutAnswers: [],
@@ -59,6 +59,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             isFinal: false,
         }))
     );
+    console.log('[TestInProgress] Initial Answers Array Created:', answers);
+    return answers;
   }, [sectionsToTake]);
 
 
@@ -129,6 +131,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
+    console.log(`[TestInProgress] handleAnswerChange called for Q#${questionNumber} with payload:`, newAnswer);
     setAnswers((prev) => {
         const newAnswers = [...prev];
         const existingAnswer = newAnswers[questionNumber - 1];
@@ -143,6 +146,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         }
 
         newAnswers[questionNumber - 1] = updatedAnswer;
+        
+        console.log(`[TestInProgress] Answer for Q#${questionNumber} updated. Before:`, existingAnswer, 'After:', updatedAnswer);
         return newAnswers;
     });
   };
@@ -216,6 +221,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             questionOffset += sec.questionCount;
         }
 
+        console.log('[TestInProgress] handleFinish called. Final answers array:', answers);
+        console.log('[TestInProgress] Final summaries array created:', summaries);
         setSummaryData(summaries);
         setIsFinished(true);
     }
@@ -276,7 +283,8 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     return isMockExam ? 'Submit Full Exam' : 'Finish Section';
   }
   
-  const canGoNext = isInstaGrade || !isMockExam || !!currentAnswer?.selectedAnswer;
+  const canGoNext = !isInstaGrade || !!currentAnswer?.firstAnswer;
+
 
   return (
     <div className="flex flex-col items-center min-h-screen bg-muted/40 py-8">
@@ -331,3 +339,5 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     </div>
   );
 }
+
+    
