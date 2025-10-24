@@ -61,7 +61,7 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
             data: {
               name,
               role,
-              signInLink: new URL('/', requestUrl).toString(),
+              signInLink: '/',
             },
           },
         };
