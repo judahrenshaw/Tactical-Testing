@@ -1,3 +1,4 @@
+
 'use client';
 import type {
   Test,
@@ -26,15 +27,12 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Progress } from '../ui/progress';
-import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
-import { Label } from '../ui/label';
 import {
   Circle,
   Minus,
   CheckCircle,
   Eye,
   EyeOff,
-  Calculator,
   X,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
@@ -44,6 +42,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useScaleCharts } from '@/hooks/use-scale-charts';
 import { Skeleton } from '../ui/skeleton';
 import DesmosCalculator from './desmos-calculator';
+import { cn } from '@/lib/utils';
 
 const DEFAULT_ANSWER_CHOICES = ['A', 'B', 'C', 'D'];
 
@@ -172,39 +171,37 @@ export default function TestInProgress({
   ]);
 
   useEffect(() => {
-    if (isTestFinished) return;
-
     let timer: NodeJS.Timeout;
-    // Don't start timer until an answer is selected
-    if (!isPristine) {
+
+    if (!isTestFinished && !isPristine) {
         timer = setInterval(() => {
             if(isMockExam) {
                 setTimeRemaining((prevTime) => {
                     if (prevTime > 1) {
                       return prevTime - 1;
                     } else {
-                      handleGradeOrFinish(); // Auto-finish when timer reaches zero
+                      handleGradeOrFinish();
                       return 0;
                     }
                   });
-            } else {
-                // For practice, just count up time per question
-                 setAnswers((prevAnswers) =>
-                    prevAnswers.map((ans, index) =>
-                    index === currentQuestion - 1
-                        ? { ...ans, timeSpent: ans.timeSpent + 1 }
-                        : ans
-                    )
-                );
             }
+            
+            setAnswers((prevAnswers) =>
+                prevAnswers.map((ans, index) =>
+                index === currentQuestion - 1
+                    ? { ...ans, timeSpent: ans.timeSpent + 1 }
+                    : ans
+                )
+            );
+
         }, 1000);
     }
-
 
     return () => {
         if(timer) clearInterval(timer);
     }
   }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
+
 
   useEffect(() => {
     setAnswers(getInitialAnswers(currentSection));
@@ -336,42 +333,40 @@ export default function TestInProgress({
             </p>
           </div>
         ) : (
-          <RadioGroup
-            value={currentAnswer?.selectedAnswer || ''}
-            onValueChange={handleAnswerSelect}
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
-          >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {answerChoices.map((choice) => {
-              const isCrossedOut =
-                currentAnswer?.crossedOutAnswers.includes(choice);
+              const isCrossedOut = currentAnswer?.crossedOutAnswers.includes(choice);
+              const isSelected = currentAnswer?.selectedAnswer === choice;
+              const isCorrect = choice === correctAnswer;
+              const showCorrect = isRevealMode && isCorrect;
+
               return (
                 <div key={choice} className="flex items-center gap-3">
-                  <RadioGroupItem
-                    value={choice}
-                    id={`q${currentQuestion}-c${choice}`}
+                  <Button
+                    variant={isSelected ? 'secondary' : 'outline'}
+                    className={cn(
+                      'flex-1 justify-start p-3 h-auto',
+                      isCrossedOut && 'cursor-not-allowed text-muted-foreground line-through',
+                      isRevealMode && !isCorrect && isSelected && 'bg-destructive/20 border-destructive text-destructive-foreground',
+                      showCorrect && 'bg-success/20 border-success text-success-foreground'
+                    )}
+                    onClick={() => handleAnswerSelect(choice)}
                     disabled={isCrossedOut}
-                  />
-                  <Label
-                    htmlFor={`q${currentQuestion}-c${choice}`}
-                    className={`flex-1 rounded-md border p-3 transition-colors ${
-                      isCrossedOut
-                        ? 'cursor-not-allowed text-muted-foreground line-through'
-                        : 'cursor-pointer hover:bg-accent'
-                    }`}
                   >
                     {choice}
-                  </Label>
+                  </Button>
                   <Button
                     size="icon"
                     variant="ghost"
                     onClick={() => handleCrossOut(choice)}
+                    aria-label={`Cross out answer ${choice}`}
                   >
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
               );
             })}
-          </RadioGroup>
+          </div>
         )}
           {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
@@ -485,3 +480,5 @@ export default function TestInProgress({
     </div>
   );
 }
+
+    
