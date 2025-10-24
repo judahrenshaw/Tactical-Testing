@@ -17,10 +17,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import type { Test } from '@/app/lib/types';
+import type { Test, Student } from '@/app/lib/types';
+import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
 import { useTests } from '@/hooks/use-tests';
+
+const SECTION_ORDER = ['English', 'Math', 'Reading', 'Science', 'Writing'];
 
 function MockExamPageContent() {
   const { user } = useAuth();
@@ -41,6 +44,7 @@ function MockExamPageContent() {
 
   const handleFinishExam = () => {
     setIsExamStarted(false);
+    setSelectedTest(null);
   };
   
   if (!user || user.role !== 'Student') {
@@ -48,12 +52,33 @@ function MockExamPageContent() {
   }
 
   if (isExamStarted && selectedTest) {
+    const student = user as Student;
+    const studentAccommodations = 'accommodations' in student ? student.accommodations : undefined;
+    
+    const filteredSections = selectedTest.sections.filter(section => {
+        if (section.name === 'Science' && studentAccommodations?.optionalScience === false) {
+            return false;
+        }
+        if (section.name === 'Writing' && studentAccommodations?.optionalWriting === false) {
+            return false;
+        }
+        return true;
+    });
+
+    const sortedSections = [...filteredSections].sort((a, b) => {
+        return SECTION_ORDER.indexOf(a.name) - SECTION_ORDER.indexOf(b.name);
+    });
+
     return (
-      <div className="container mx-auto p-4">
-        <h1 className="text-2xl font-bold">Mock Exam Mode Under Construction</h1>
-        <p>The test components have been removed for a rebuild.</p>
-        <Button onClick={handleFinishExam} className="mt-4">Go Back</Button>
-      </div>
+      <TestInProgress
+        test={selectedTest}
+        // We pass the first section; the component will handle the full composite
+        section={sortedSections[0]}
+        onFinishTest={handleFinishExam}
+        isInstaGrade={false}
+        isMockExam={true}
+        examSections={sortedSections}
+      />
     );
   }
 

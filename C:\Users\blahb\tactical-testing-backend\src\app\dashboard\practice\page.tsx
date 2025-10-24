@@ -18,13 +18,16 @@ import {
 } from '@/components/ui/select';
 import { useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
+import TestInProgress from '@/components/practice/test-in-progress';
 import { useTests } from '@/hooks/use-tests';
 
 function PracticePageContent() {
   const { tests, isLoading } = useTests();
 
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
-  const [selectedSection, setSelectedSection] = useState<TestSection | null>(null);
+  const [selectedSection, setSelectedSection] = useState<TestSection | null>(
+    null
+  );
   const [isTestStarted, setIsTestStarted] = useState(false);
 
   const handleTestSelect = (testId: string) => {
@@ -34,27 +37,31 @@ function PracticePageContent() {
   };
 
   const handleSectionSelect = (sectionId: string) => {
-    const section = selectedTest?.sections.find(s => s.id === sectionId) || null;
+    const section =
+      selectedTest?.sections.find((s) => s.id === sectionId) || null;
     setSelectedSection(section);
-  }
+  };
 
   const handleStartTest = () => {
     if (selectedTest && selectedSection) {
       setIsTestStarted(true);
     }
   };
-  
+
   const handleFinishTest = () => {
     setIsTestStarted(false);
+    setSelectedTest(null);
+    setSelectedSection(null);
   };
 
   if (isTestStarted && selectedTest && selectedSection) {
     return (
-      <div className="container mx-auto p-4">
-        <h1 className="text-2xl font-bold">Practice Mode Under Construction</h1>
-        <p>The practice test components have been removed for a rebuild.</p>
-        <Button onClick={handleFinishTest} className="mt-4">Go Back</Button>
-      </div>
+      <TestInProgress
+        test={selectedTest}
+        section={selectedSection}
+        onFinishTest={handleFinishTest}
+        isInstaGrade={true}
+      />
     );
   }
 
@@ -79,9 +86,17 @@ function PracticePageContent() {
               <label className="text-sm font-medium" htmlFor="test-select">
                 Test Book
               </label>
-              <Select onValueChange={handleTestSelect} value={selectedTest?.id || ''} disabled={isLoading}>
+              <Select
+                onValueChange={handleTestSelect}
+                value={selectedTest?.id || ''}
+                disabled={isLoading}
+              >
                 <SelectTrigger id="test-select">
-                  <SelectValue placeholder={isLoading ? "Loading tests..." : "Select a test..."} />
+                  <SelectValue
+                    placeholder={
+                      isLoading ? 'Loading tests...' : 'Select a test...'
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {tests?.map((test) => (
@@ -135,7 +150,6 @@ function PracticePageContent() {
   );
 }
 
-
 export default function PracticePage() {
-    return <PracticePageContent />
+  return <PracticePageContent />;
 }

@@ -112,6 +112,7 @@ export interface AnswerAttempt {
     isDash: boolean;
     timeSpent: number;
     isFinal: boolean;
+    firstAnswer?: string;
 }
 
 export interface TestSummaryData {
