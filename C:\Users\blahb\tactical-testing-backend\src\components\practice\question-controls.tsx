@@ -27,7 +27,7 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
 export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onAdvance, isReviewing }: QuestionControlsProps) {
   const isInstaGrade = !!correctAnswer;
   
-  // In Insta-Grade, an answer is considered "final" for feedback purposes, but not locked.
+  // In Insta-Grade, feedback is based on the locked-in firstAnswer.
   const isAnsweredForFeedback = isInstaGrade && answer.firstAnswer;
 
   const feedback = isAnsweredForFeedback
@@ -39,22 +39,23 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     if ((answer.isDit || answer.isDash) && !isReviewing) return;
 
     if (isInstaGrade) {
-        // If feedback is already 'correct', don't allow changes.
-        if (feedback === 'correct') return;
+        // If feedback is already 'correct' (based on firstAnswer), don't allow changes that affect score.
+        // The parent will handle the state, but we can prevent auto-advance.
+        if (feedback === 'correct') {
+            onAnswerChange(questionNumber, { selectedAnswer: choice }); // Allow visual change
+            return;
+        };
 
-        // The parent component will handle locking the first answer.
-        // This component just sends up the latest selection.
+        // Send the latest selection up to the parent.
         onAnswerChange(questionNumber, { 
             selectedAnswer: choice,
             isFinal: true // Mark as final to trigger feedback and scoring logic
         });
     
-        const isCorrect = choice === correctAnswer;
+        const isFirstAnswerCorrect = (answer.firstAnswer || choice) === correctAnswer;
         
         // Auto-advance only if the FIRST answer was correct.
-        // We check against the `answer` prop, which may not have updated yet.
-        // So we also check if the current choice is the correct one.
-        if (answer.firstAnswer === correctAnswer || (!answer.firstAnswer && isCorrect)) {
+        if (isFirstAnswerCorrect) {
           onAdvance();
         }
     } else {
@@ -90,35 +91,32 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
   const choicesForQuestion = getAnswerChoicesForQuestion(questionNumber, section.answerChoices.length);
 
   const getButtonVariant = (choice: string) => {
-    if (feedback === null) { // No first answer submitted yet
+    // No first answer submitted yet, base style on the live selectedAnswer
+    if (feedback === null) { 
         return answer.selectedAnswer === choice ? 'secondary' : 'outline';
     }
-    // A first answer has been submitted, base feedback on that
-    if (choice === correctAnswer && correctAnswer === answer.firstAnswer) return 'success';
-    if (choice === answer.selectedAnswer && answer.firstAnswer !== correctAnswer) return 'destructive';
-    if (choice === correctAnswer) return 'success'; // Show the correct answer
+    // A first answer has been submitted, base feedback on that.
+    // If the correct answer was the first choice, make it green.
+    if (choice === correctAnswer && feedback === 'correct') return 'success';
+    // If the user has selected a new choice that is wrong, but their first was also wrong, show red.
+    if (choice === answer.selectedAnswer && feedback === 'incorrect') return 'destructive';
+    // Always highlight the correct answer in green after a first choice is made.
+    if (choice === correctAnswer) return 'success';
     
+    // For any other button that wasn't selected.
     return 'outline';
   }
 
-  // New disabling logic variables
-  const isAnswerFlagSet = answer.isDit || answer.isDash;
-  const isAnswerSelected = !!answer.selectedAnswer;
-
+  // Disable buttons only if the first answer was correct.
   const isButtonDisabled = () => {
-    // In Insta-Grade, disable if the FIRST answer was correct.
-    if (isInstaGrade && feedback === 'correct') {
-        return true;
-    }
-    // In normal mode, disable if a flag is set and we are not reviewing.
-    if (isAnswerFlagSet && !isReviewing) return true;
-    
-    return false;
+    return feedback === 'correct';
   }
 
   const isFlagButtonDisabled = () => {
       if (feedback === 'correct') return true;
-      if (isAnswerSelected && !isReviewing) return true;
+      // In review mode, flags can be toggled even with an answer.
+      // In normal mode, if an answer is selected, flags can't be changed.
+      if (answer.selectedAnswer && !isReviewing) return true;
       return false;
   }
 
