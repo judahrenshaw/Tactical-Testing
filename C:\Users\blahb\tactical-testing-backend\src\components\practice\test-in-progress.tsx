@@ -95,7 +95,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       if (currentQuestion <= questionTally + sec.questionCount) {
         return {
           section: sec,
-          questionNumberInSection: currentQuestion - tally,
+          questionNumberInSection: currentQuestion - questionTally,
         };
       }
       questionTally += sec.questionCount;
@@ -146,18 +146,35 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         updatedAnswer.firstAnswer = newAnswer.selectedAnswer;
     }
     
-    // Create the future state of the answers array to log it accurately
-    const futureAnswers = answers.map((ans, i) =>
-        i === questionNumber - 1 ? updatedAnswer : ans
+    setAnswers((prev) =>
+        prev.map((ans, i) =>
+            i === questionNumber - 1 ? updatedAnswer : ans
+        )
     );
+  };
 
-    setAnswers(futureAnswers);
+  const handleAnswerSelectForToast = (choice: string) => {
+    // This function is just for the toast.
+    // It simulates the state update to show what the arrays will look like after the real update.
+    const questionNumber = currentQuestion;
+    const existingAnswer = answers[questionNumber - 1];
+    
+    const futureAnswers = answers.map((ans, i) => {
+      if (i === questionNumber - 1) {
+        const updatedAnswer: AnswerAttempt = { ...ans, selectedAnswer: choice };
+        if (isInstaGrade && !existingAnswer.firstAnswer) {
+          updatedAnswer.firstAnswer = choice;
+        }
+        return updatedAnswer;
+      }
+      return ans;
+    });
 
     const firstAnswers = futureAnswers.map(a => a.firstAnswer ?? null);
     const selectedAnswers = futureAnswers.map(a => a.selectedAnswer ?? null);
-
+    
     toast({
-        title: `Answer Clicked`,
+        title: `Answer Clicked (Q#${questionNumber})`,
         description: (
           <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
             <code className="text-white text-xs whitespace-pre-wrap">
@@ -167,7 +184,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         ),
         duration: 5000,
     });
-  };
+  }
   
   const navigate = useCallback((newQuestionIndex: number) => {
     if (advanceTimerRef.current) {
@@ -331,6 +348,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
                     section={currentSectionInfo.section}
                     answer={currentAnswer}
                     onAnswerChange={handleAnswerChange}
+                    onAnswerSelect={handleAnswerSelectForToast}
                     correctAnswer={isInstaGrade ? answerKey[currentQuestion - 1] : undefined}
                     onAdvance={handleAutoAdvance}
                     isReviewing={isReviewPhase}

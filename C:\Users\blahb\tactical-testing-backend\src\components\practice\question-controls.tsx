@@ -4,12 +4,12 @@ import { cn } from '@/lib/utils';
 import type { AnswerAttempt, TestSection } from '@/app/lib/types';
 import { Button } from '@/components/ui/button';
 import { Minus, Circle } from 'lucide-react';
-import { useState, useEffect } from 'react';
 
 interface QuestionControlsProps {
   section: TestSection;
   answer: AnswerAttempt;
   onAnswerChange: (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => void;
+  onAnswerSelect: (choice: string) => void;
   questionNumber: number;
   correctAnswer?: string;
   onAdvance: () => void;
@@ -24,7 +24,7 @@ const getAnswerChoicesForQuestion = (questionNumber: number, sectionChoicesCount
     return isEven ? ['F', 'G', 'H', 'J'] : ['A', 'B', 'C', 'D'];
   };
 
-export default function QuestionControls({ section, answer, onAnswerChange, questionNumber, correctAnswer, onAdvance, isReviewing }: QuestionControlsProps) {
+export default function QuestionControls({ section, answer, onAnswerChange, onAnswerSelect, questionNumber, correctAnswer, onAdvance, isReviewing }: QuestionControlsProps) {
   const isInstaGrade = !!correctAnswer;
   
   // In Insta-Grade, feedback is based on the locked-in firstAnswer.
@@ -35,6 +35,9 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     : null;
 
   const handleAnswerSelect = (choice: string) => {
+    // This function will now be called by the parent to show the toast
+    onAnswerSelect(choice);
+
     // Prevent selecting an answer if DIT/DASH is active, unless in review mode.
     if ((answer.isDit || answer.isDash) && !isReviewing) return;
 
