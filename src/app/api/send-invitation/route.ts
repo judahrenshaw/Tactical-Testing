@@ -3,7 +3,6 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
-import { getInvitationEmailHtml } from '@/lib/email-templates';
 import serviceAccount from '@/../service-account.json';
 
 // Initialize Firebase Admin SDK if not already initialized
@@ -36,14 +35,14 @@ export async function POST(req: NextRequest) {
     // structure that the Trigger Email extension is designed to process directly.
     await db.collection('mail').add({
       to: email,
-      message: {
-        subject: `You're invited to join Tactical Testing`,
-        html: getInvitationEmailHtml({
+      template: {
+        name: 'Email_templates/invitations',
+        data: {
             name,
             email,
             role,
             signInLink: signInLink.toString(),
-        }),
+        },
       },
     });
 
