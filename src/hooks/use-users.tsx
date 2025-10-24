@@ -10,19 +10,29 @@ import { useToast } from '@/hooks/use-toast';
 
 // This function now calls our internal API route
 const sendInvitationEmail = async (invitation: Invitation) => {
-  const response = await fetch('/api/send-invitation', {
-      method: 'POST',
-      headers: {
-          'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(invitation),
-  });
+  console.log('Attempting to send invitation via API:', invitation);
+  try {
+    const response = await fetch('/api/send-invitation', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(invitation),
+    });
 
-  if (!response.ok) {
-      const { error } = await response.json();
-      throw new Error(error || 'Failed to send invitation.');
+    const responseBody = await response.json();
+
+    if (!response.ok) {
+        console.error('API responded with an error:', responseBody);
+        throw new Error(responseBody.error || `Request failed with status ${response.status}`);
+    }
+
+    console.log('API response successful:', responseBody);
+    return responseBody;
+  } catch (error) {
+    console.error('Fetch call to /api/send-invitation failed:', error);
+    throw error;
   }
-  return response.json();
 };
 
 

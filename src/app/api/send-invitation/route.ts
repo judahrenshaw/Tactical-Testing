@@ -10,6 +10,7 @@ if (!admin.apps.length) {
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
     });
+    console.log('Firebase Admin SDK initialized successfully.');
   } catch (error) {
     console.error('Firebase admin initialization error', error);
   }
@@ -18,32 +19,37 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 
 export async function POST(request: NextRequest) {
+  console.log('/api/send-invitation endpoint hit.');
+
   try {
-    const { name, email, role, accommodations, assignedStudentIds } = (await request.json()) as Invitation;
+    const invitation = (await request.json()) as Invitation;
+    console.log('Received invitation data:', invitation);
+
+    const { name, email, role, accommodations, assignedStudentIds } = invitation;
 
     if (!email || !name || !role) {
+      console.error('Validation failed: Missing required fields.');
       return NextResponse.json({ error: 'Missing required fields: email, name, and role.' }, { status: 400 });
     }
-
-    // This is the correct document structure for triggering a templated email.
-    // 'to' is an array, and it uses the 'template' object.
+    
     const mailDoc = {
-      to: [email], // CORRECT: 'to' must be an array.
+      to: [email],
       template: {
-        name: 'invitation', // The ID of your template document in Firestore.
+        name: 'invitation',
         data: {
           name,
           role,
-          // Construct the sign-in link on the server.
           signInLink: new URL('/', request.url).toString(),
         },
       },
     };
 
-    // Add the document to the 'mail' collection to trigger the extension.
-    await db.collection('mail').add(mailDoc);
+    console.log('Constructed mail document:', JSON.stringify(mailDoc, null, 2));
+
+    const writeResult = await db.collection('mail').add(mailDoc);
+    console.log(`Successfully added document to /mail collection with ID: ${writeResult.id}`);
     
-    // Also, create a pre-registered user document in the 'invitations' collection.
+    // Create the pre-registered user document in the 'invitations' collection.
     // This allows us to store role and other info before the user signs up.
     const invitationData: Partial<Invitation> & { status: string } = {
       name,
@@ -59,15 +65,14 @@ export async function POST(request: NextRequest) {
       invitationData.assignedStudentIds = assignedStudentIds;
     }
     
-    // Use the user's email as the document ID in the 'invitations' collection for tracking.
-    // This will be updated with the real UID upon user's first sign-up.
     await db.collection('invitations').doc(email).set(invitationData, { merge: true });
+    console.log(`Successfully created/updated pre-registration document in /invitations for ${email}`);
 
 
-    return NextResponse.json({ message: 'Invitation sent successfully and user pre-registered.' });
+    return NextResponse.json({ message: 'Invitation queued successfully.', mailDocId: writeResult.id });
   } catch (error) {
-    console.error('Error in send-invitation API:', error);
+    console.error('Error in /api/send-invitation:', error);
     const errorMessage = error instanceof Error ? error.message : 'An unknown server error occurred.';
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    return NextResponse.json({ error: `Server error: ${errorMessage}` }, { status: 500 });
   }
 }
