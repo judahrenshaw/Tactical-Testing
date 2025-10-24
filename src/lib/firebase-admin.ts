@@ -1,25 +1,39 @@
 
 import * as admin from 'firebase-admin';
 import type { Invitation } from '@/app/lib/types';
-import serviceAccount from '../../service-account.json';
 
 function initializeAdmin() {
   console.log("Attempting to initialize Firebase Admin SDK...");
-
+  
   if (admin.apps.length > 0) {
     console.log("Firebase Admin SDK already initialized.");
     return admin.app();
   }
 
   try {
-    console.log("Initializing with service account...");
-    const credential = admin.credential.cert(serviceAccount as admin.ServiceAccount);
-    admin.initializeApp({ credential });
+    // When deployed to App Hosting, these variables are set automatically.
+    // For local development, they are read from .env.local.
+    const serviceAccount = {
+      projectId: process.env.FIREBASE_PROJECT_ID,
+      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    };
+
+    if (!serviceAccount.projectId || !serviceAccount.privateKey || !serviceAccount.clientEmail) {
+      throw new Error('Firebase service account environment variables are not set.');
+    }
+    
+    console.log("Initializing with service account from environment variables...");
+    admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount as admin.ServiceAccount),
+    });
+    
     console.log("Firebase Admin SDK initialized successfully.");
     return admin.app();
   } catch (error) {
-     console.error('CRITICAL: Firebase admin initialization failed.', error);
-     throw new Error(`Failed to initialize Firebase Admin SDK: ${ (error as Error).message }`);
+    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
+    console.error('CRITICAL: Firebase admin initialization failed.', errorMessage);
+    throw new Error(`Failed to initialize Firebase Admin SDK: ${errorMessage}`);
   }
 }
 
@@ -30,7 +44,6 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
         const app = initializeAdmin();
         const db = admin.firestore(app);
 
-        // 1. Create the pre-registration document in the 'invitations' collection.
         const invitationData: Partial<Invitation> & { status: string } = {
           name,
           email,
@@ -48,7 +61,6 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
         await db.collection('invitations').doc(email).set(invitationData, { merge: true });
         console.log(`Successfully created/updated pre-registration document in /invitations for ${email}`);
         
-        // 2. Create the document in the 'mail' collection to trigger the email extension.
         const mailDoc = {
           to: [email],
           template: {
@@ -56,7 +68,6 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
             data: {
               name,
               role,
-              // Construct the base URL for the sign-in link
               signInLink: new URL('/', requestUrl).toString(),
             },
           },
@@ -70,7 +81,6 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
         return writeResult.id;
     } catch (error) {
         console.error('Error in sendInvitation function:', error);
-        // Throw the error so the API route can catch it and send a 500 response
         throw error;
     }
 }
