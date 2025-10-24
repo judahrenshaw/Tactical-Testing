@@ -1,41 +1,23 @@
 
 import * as admin from 'firebase-admin';
 import type { Invitation } from '@/app/lib/types';
+import serviceAccount from '../../service-account.json';
 
 function initializeAdmin() {
   if (admin.apps.length > 0) {
     return admin.app();
   }
 
-  // Try automatic initialization for App Hosting
+  // In this environment, we will always use the service account file.
+  // The automatic initialization is less predictable in some dev environments.
   try {
-    console.log('Attempting automatic admin initialization...');
-    admin.initializeApp();
-    console.log('Firebase Admin SDK initialized automatically.');
+    const credential = admin.credential.cert(serviceAccount as admin.ServiceAccount);
+    admin.initializeApp({ credential });
     return admin.app();
-  } catch (autoInitError) {
-    console.warn('Automatic admin initialization failed:', (autoInitError as Error).message);
-  }
-  
-  // Fallback to manual initialization for local development
-  try {
-    console.log('Attempting manual admin initialization...');
-    const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-    if (!serviceAccountString) {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set.');
-    }
-    
-    const serviceAccount = JSON.parse(serviceAccountString);
-
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-    });
-    console.log('Firebase Admin SDK initialized manually.');
-    return admin.app();
-  } catch (manualInitError) {
-     console.error('CRITICAL: Firebase admin manual initialization failed.', manualInitError);
+  } catch (error) {
+     console.error('CRITICAL: Firebase admin initialization failed.', error);
      // Re-throw to ensure the calling function knows initialization failed.
-     throw new Error(`Failed to initialize Firebase Admin SDK: ${ (manualInitError as Error).message }`);
+     throw new Error(`Failed to initialize Firebase Admin SDK: ${ (error as Error).message }`);
   }
 }
 
