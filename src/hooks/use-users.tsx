@@ -6,6 +6,7 @@ import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { createMail } from '@/lib/mail';
+import { useToast } from '@/hooks/use-toast';
 
 
 interface UsersContextType {
@@ -22,6 +23,7 @@ const UsersContext = createContext<UsersContextType | null>(null);
 
 export function UsersProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
+    const { toast } = useToast();
     const { user: authUser, isAuthLoading } = useAuth();
     
     // Only admins should fetch all users. Other roles will get an empty array 
@@ -51,6 +53,17 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             return;
         }
 
+        // Check if user already exists
+        const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
+        if (userExists) {
+            toast({
+                variant: 'destructive',
+                title: 'User Already Exists',
+                description: `An account with the email ${invitation.email} already exists.`,
+            });
+            return; // Stop the process
+        }
+
         const currentUrl = new URL(window.location.href);
         const signInLink = `${currentUrl.origin}?email=${encodeURIComponent(invitation.email)}`;
 
@@ -68,7 +81,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             }
         });
 
-    }, [firestore]);
+    }, [firestore, users, toast]);
 
     const updateUser = useCallback((updatedUser: User) => {
         if (!firestore) {
