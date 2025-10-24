@@ -82,12 +82,8 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
                           <TableHead>Section</TableHead>
                           <TableHead className="text-right">Scaled Score</TableHead>
                           <TableHead className="text-right">Raw Score</TableHead>
-                          {firstAttempt.totalTime !== undefined && (
-                            <>
-                              <TableHead className="text-right">Time</TableHead>
-                              <TableHead className="text-right">Avg. Time/Q</TableHead>
-                            </>
-                          )}
+                          <TableHead className="text-right">Time</TableHead>
+                          <TableHead className="text-right">Avg. Time/Q</TableHead>
                       </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -96,12 +92,8 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
                               <TableCell className="font-medium">{summary.sectionName}</TableCell>
                               <TableCell className="text-right">{summary.scaledScore}</TableCell>
                               <TableCell className="text-right">{summary.rawScore} / {summary.answers.length}</TableCell>
-                              {summary.totalTime !== undefined && (
-                                <>
-                                  <TableCell className="text-right">{Math.floor(summary.totalTime / 60)}m {Math.floor(summary.totalTime % 60)}s</TableCell>
-                                  <TableCell className="text-right">{(summary.totalTime / summary.answers.length).toFixed(1)}s</TableCell>
-                                </>
-                              )}
+                              <TableCell className="text-right">{Math.floor(summary.totalTime / 60)}m {Math.floor(summary.totalTime % 60)}s</TableCell>
+                              <TableCell className="text-right">{(summary.totalTime / summary.answers.length).toFixed(1)}s</TableCell>
                           </TableRow>
                       ))}
                   </TableBody>

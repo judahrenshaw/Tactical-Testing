@@ -111,6 +111,7 @@ export interface AnswerAttempt {
     crossedOutAnswers: string[];
     isDit: boolean; 
     isDash: boolean;
+    timeSpent: number;
     isFinal: boolean;
     firstAnswer?: string;
 }
@@ -121,8 +122,7 @@ export interface TestSummaryData {
     test: Test;
     sectionName: string;
     answers: AnswerAttempt[];
-    totalTime?: number; // Make optional for practice
-    // This will be calculated from the answer key
+    totalTime: number;
     rawScore: number;
     scaledScore: number;
     isMockExam?: boolean;

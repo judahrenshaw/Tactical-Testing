@@ -7,7 +7,7 @@ import type {
   TestSummaryData,
   Student,
 } from '@/app/lib/types';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Card,
   CardContent,
@@ -35,6 +35,7 @@ import {
   CheckCircle,
   Eye,
   EyeOff,
+  Calculator,
   X,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
@@ -53,6 +54,7 @@ function getInitialAnswers(section: TestSection): AnswerAttempt[] {
     crossedOutAnswers: [],
     isDit: false,
     isDash: false,
+    timeSpent: 0,
     isFinal: false,
   }));
 }
@@ -86,16 +88,9 @@ export default function TestInProgress({
     getInitialAnswers(currentSection)
   );
   const [currentQuestion, setCurrentQuestion] = useState(1);
-  
-  const timeMultiplier =
-    user?.role === 'Student'
-      ? (user as Student).accommodations?.timeMultiplier || 1
-      : 1;
-
   const [timeRemaining, setTimeRemaining] = useState(
-    currentSection.timeInMinutes * 60 * timeMultiplier
+    currentSection.timeInMinutes * 60
   );
-
   const [isTestFinished, setIsTestFinished] = useState(false);
   const [isGrading, setIsGrading] = useState(false);
   const [isPristine, setIsPristine] = useState(true);
@@ -105,6 +100,11 @@ export default function TestInProgress({
   const [testSummaryData, setTestSummaryData] = useState<
     Omit<TestSummaryData, 'id' | 'completedAt'>[]
   >([]);
+
+  const timeMultiplier =
+    user?.role === 'Student'
+      ? (user as Student).accommodations?.timeMultiplier || 1
+      : 1;
 
   const calculateScore = useCallback(
     (
@@ -124,24 +124,23 @@ export default function TestInProgress({
         scaledScore = mapping ? mapping.scaled : 0;
       }
 
+      const totalTime = finalAnswers.reduce((sum, ans) => sum + ans.timeSpent, 0);
+
       const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
         test,
         sectionName: section.name,
         answers: finalAnswers,
         rawScore,
         scaledScore,
+        totalTime,
         isMockExam,
       };
 
-      if (!isInstaGrade) {
-        summary.totalTime = section.timeInMinutes * 60 * timeMultiplier - timeRemaining;
-      }
-
       return summary;
     },
-    [test, getChartForTest, isMockExam, isInstaGrade, timeRemaining, timeMultiplier]
+    [test, getChartForTest, isMockExam]
   );
-
+  
   const handleGradeOrFinish = useCallback(() => {
     const finalAnswers = answers.map((a) => ({ ...a, isFinal: true }));
     setAnswers(finalAnswers);
@@ -175,31 +174,42 @@ export default function TestInProgress({
 
   useEffect(() => {
     setAnswers(getInitialAnswers(currentSection));
-    if (!isInstaGrade) {
-        setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
+    if(isMockExam) {
+      setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
     }
     setCurrentQuestion(1);
     setIsPristine(true);
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
-  }, [currentSection, timeMultiplier, isInstaGrade]);
+  }, [currentSection, timeMultiplier, isMockExam]);
 
   useEffect(() => {
-    if (isTestFinished || isPristine || isInstaGrade) return;
+    if (isTestFinished || isPristine) return;
 
     const timer = setInterval(() => {
-      setTimeRemaining((prevTime) => {
-        if (prevTime > 1) {
-          return prevTime - 1;
-        } else {
-          handleGradeOrFinish(); // Auto-finish when timer reaches zero
-          return 0;
+        if(isMockExam) {
+            setTimeRemaining((prevTime) => {
+                if (prevTime > 1) {
+                  return prevTime - 1;
+                } else {
+                  handleGradeOrFinish(); // Auto-finish when timer reaches zero
+                  return 0;
+                }
+              });
         }
-      });
+        
+        setAnswers((prevAnswers) =>
+            prevAnswers.map((ans, index) =>
+            index === currentQuestion - 1
+                ? { ...ans, timeSpent: ans.timeSpent + 1 }
+                : ans
+            )
+        );
+
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isTestFinished, isPristine, isInstaGrade, handleGradeOrFinish]);
+  }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
 
   const handleAnswerSelect = (value: string) => {
     setIsPristine(false);
@@ -293,7 +303,7 @@ export default function TestInProgress({
               Question {currentQuestion} of {currentSection.questionCount}
             </p>
           </div>
-          {!isInstaGrade && (
+          {isMockExam && (
             <div className="flex flex-col items-end">
                 <div className="text-lg font-semibold">
                 {minutes}:{seconds < 10 ? `0${seconds}` : seconds}
