@@ -4,6 +4,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
+import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -27,26 +28,19 @@ export async function POST(req: NextRequest) {
     }
 
     const signInLink = new URL(req.nextUrl.origin);
-    signInLink.searchParams.set('email', email);
     
-    // This is the simplest possible trigger that we know sends an email.
-    // The email is empty because the extension is likely misconfigured
-    // in the Firebase Console and cannot find the template.
+    // According to the documentation, the 'to' field must be an array.
+    // We will use the 'message' object to directly specify the email content.
     await db.collection('mail').add({
-      to: email,
-      template: {
-        name: 'invitation', // The required trigger
-        data: {
-          name,
-          email,
-          role,
-          signInLink: signInLink.toString(),
-        },
+      to: [email],
+      message: {
+        subject: `You're invited to join Tactical Testing!`,
+        html: getInvitationEmailHtml({ name, role, signInLink: signInLink.toString() }),
       },
     });
 
     return NextResponse.json(
-      { message: 'Invitation processing started.' },
+      { message: 'Invitation sent successfully.' },
       { status: 200 }
     );
   } catch (error: any) {
