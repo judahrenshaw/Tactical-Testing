@@ -77,82 +77,9 @@ export default function TestInProgress({
   const [isTestFinished, setIsTestFinished] = useState(false);
   const [finishedSectionsData, setFinishedSectionsData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'>[]>([]);
 
-  useEffect(() => {
-    // Reset state when the section changes
-    setTimeRemaining(timeLimit);
-    setCurrentQuestion(1);
-    setAnswers(initialAnswers);
-    setSectionStartTime(Date.now());
-    setLastTickTime(Date.now());
-  }, [currentSection, timeLimit, initialAnswers]);
-
-  useEffect(() => {
-    if (!sectionStartTime) return;
-
-    const timer = setInterval(() => {
-      setTimeRemaining((prevTime) => {
-        if (prevTime <= 1) {
-          clearInterval(timer);
-          handleFinishSection();
-          return 0;
-        }
-
-        const now = Date.now();
-        const timeDelta = now - lastTickTime;
-        setLastTickTime(now);
-
-        setAnswers(prevAnswers => {
-          const newAnswers = [...prevAnswers];
-          const answerIndex = currentQuestion - 1;
-          const currentAnswer = newAnswers[answerIndex];
-          if (currentAnswer && !currentAnswer.isFinal) {
-             currentAnswer.timeSpent += Math.round(timeDelta / 1000);
-          }
-          return newAnswers;
-        });
-
-        return prevTime - (timeDelta / 1000);
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [sectionStartTime, lastTickTime, currentQuestion]);
-
-  const handleAnswerChange = useCallback((questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    setAnswers(prev => {
-        const newAnswers = [...prev];
-        const answerIndex = questionNumber - 1;
-        if (newAnswers[answerIndex]) {
-            newAnswers[answerIndex] = { ...newAnswers[answerIndex], ...newAnswer };
-        }
-        return newAnswers;
-    });
-  }, []);
-
-  const calculateScore = (sectionData: TestSection, sectionAnswers: AnswerAttempt[]) => {
-    const rawScore = sectionAnswers.reduce((score, attempt, index) => {
-      const correctAnswer = sectionData.answers[index];
-      // In InstaGrade, the 'firstAnswer' is the one that counts.
-      // In other modes, it's the 'selectedAnswer' at the end.
-      const answerToGrade = isInstaGrade ? attempt.firstAnswer : attempt.selectedAnswer;
-      if (answerToGrade && answerToGrade === correctAnswer) {
-        return score + 1;
-      }
-      return score;
-    }, 0);
-
-    const scaleChart = getChartForTest(test, sectionData.name);
-    let scaledScore = -1;
-    if (scaleChart) {
-      const mapping = scaleChart.scale.find(s => s.raw === rawScore);
-      scaledScore = mapping ? mapping.scaled : -1;
-    }
-    return { rawScore, scaledScore };
-  };
-
   const handleFinishSection = useCallback(() => {
     const { rawScore, scaledScore } = calculateScore(currentSection, answers);
-    const totalTime = Math.round((Date.now() - sectionStartTime) / 1000);
+    const totalTime = isInstaGrade ? answers.reduce((acc, a) => acc + a.timeSpent, 0) : Math.round((Date.now() - sectionStartTime) / 1000);
 
     const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
       test: test,
@@ -171,18 +98,91 @@ export default function TestInProgress({
     } else {
       setIsTestFinished(true);
     }
-  }, [answers, currentSection, currentSectionIndex, sectionsToRun.length, isMockExam, sectionStartTime, test, calculateScore]);
+  }, [answers, currentSection, currentSectionIndex, sectionsToRun.length, isMockExam, sectionStartTime, test, isInstaGrade]);
 
+  useEffect(() => {
+    // Reset state when the section changes
+    setTimeRemaining(timeLimit);
+    setCurrentQuestion(1);
+    setAnswers(initialAnswers);
+    setSectionStartTime(Date.now());
+    setLastTickTime(Date.now());
+  }, [currentSection, timeLimit, initialAnswers]);
+
+  useEffect(() => {
+    if (isTestFinished) return;
+
+    const timer = setInterval(() => {
+        const now = Date.now();
+        const timeDelta = now - lastTickTime;
+        setLastTickTime(now);
+
+        setAnswers(prevAnswers => {
+          const newAnswers = [...prevAnswers];
+          const answerIndex = currentQuestion - 1;
+          const currentAnswer = newAnswers[answerIndex];
+          if (currentAnswer && !currentAnswer.isFinal) {
+             currentAnswer.timeSpent += Math.round(timeDelta / 1000);
+          }
+          return newAnswers;
+        });
+
+        if (!isInstaGrade) {
+            setTimeRemaining((prevTime) => {
+                if (prevTime <= (timeDelta / 1000)) {
+                  clearInterval(timer);
+                  handleFinishSection();
+                  return 0;
+                }
+                return prevTime - (timeDelta / 1000);
+            });
+        }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [sectionStartTime, lastTickTime, currentQuestion, isInstaGrade, handleFinishSection, isTestFinished]);
+
+  const handleAnswerChange = useCallback((questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
+    setAnswers(prev => {
+        const newAnswers = [...prev];
+        const answerIndex = questionNumber - 1;
+        if (newAnswers[answerIndex]) {
+            newAnswers[answerIndex] = { ...newAnswers[answerIndex], ...newAnswer };
+        }
+        return newAnswers;
+    });
+  }, []);
+
+  const calculateScore = (sectionData: TestSection, sectionAnswers: AnswerAttempt[]) => {
+    const rawScore = sectionAnswers.reduce((score, attempt, index) => {
+      const correctAnswer = sectionData.answers[index];
+      const answerToGrade = isInstaGrade ? attempt.firstAnswer : attempt.selectedAnswer;
+      if (answerToGrade && answerToGrade === correctAnswer) {
+        return score + 1;
+      }
+      return score;
+    }, 0);
+
+    const scaleChart = getChartForTest(test, sectionData.name);
+    let scaledScore = -1;
+    if (scaleChart) {
+      const mapping = scaleChart.scale.find(s => s.raw === rawScore);
+      scaledScore = mapping ? mapping.scaled : -1;
+    }
+    return { rawScore, scaledScore };
+  };
 
   const handleQuestionSelect = (questionNumber: number) => {
     setCurrentQuestion(questionNumber);
   };
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     if (currentQuestion < currentSection.questionCount) {
       setCurrentQuestion((prev) => prev + 1);
+    } else if (isInstaGrade) {
+        handleFinishSection();
     }
-  };
+  }, [currentQuestion, currentSection.questionCount, isInstaGrade, handleFinishSection]);
 
   const handlePrev = () => {
     if (currentQuestion > 1) {
@@ -221,20 +221,24 @@ export default function TestInProgress({
           {test.title} - {currentSection.name}
         </h1>
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-5 w-5" />
-            <span className="font-mono text-lg">
-              {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-            </span>
-          </div>
+          {!isInstaGrade && (
+            <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5" />
+                <span className="font-mono text-lg">
+                {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+                </span>
+            </div>
+          )}
           <Button onClick={handleFinishSection} variant="destructive">
             Finish Section
           </Button>
         </div>
       </header>
-      <div className="relative flex-1">
-        <Progress value={progress} className="absolute top-0 w-full h-1" />
-      </div>
+      {!isInstaGrade && (
+        <div className="relative flex-1">
+            <Progress value={progress} className="absolute top-0 w-full h-1" />
+        </div>
+      )}
 
       <main className="grid flex-1 grid-cols-1 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col p-6 overflow-y-auto">
@@ -247,7 +251,7 @@ export default function TestInProgress({
                     <Button onClick={handlePrev} disabled={currentQuestion === 1} variant="outline" size="icon">
                         <ChevronLeft className="h-4 w-4" />
                     </Button>
-                    <Button onClick={handleNext} disabled={currentQuestion === currentSection.questionCount} variant="outline" size="icon">
+                    <Button onClick={handleNext} disabled={currentQuestion === currentSection.questionCount && !isInstaGrade} variant="outline" size="icon">
                         <ChevronRight className="h-4 w-4" />
                     </Button>
                 </div>
