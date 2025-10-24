@@ -4,7 +4,6 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
-import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -30,16 +29,20 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
     
-    // This is a hybrid approach.
-    // 1. We include `template: { name: 'invitation' }` because we know this is required to trigger the extension.
-    // 2. We include top-level `subject` and `html` fields, hoping the extension will use these as direct overrides.
+    // This is the simplest possible trigger that we know sends an email.
+    // The email is empty because the extension is likely misconfigured
+    // in the Firebase Console and cannot find the template.
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'invitation', // Required to trigger the extension
+        name: 'invitation', // The required trigger
+        data: {
+          name,
+          email,
+          role,
+          signInLink: signInLink.toString(),
+        },
       },
-      subject: `You're invited to join Tactical Testing, ${name}!`,
-      html: getInvitationEmailHtml({ name, email, role, signInLink: signInLink.toString() }),
     });
 
     return NextResponse.json(
