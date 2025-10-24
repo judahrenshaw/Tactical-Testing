@@ -434,19 +434,7 @@
     "providers": [
       "google",
       "email"
-    ],
-    "customClaims": {
-      "role": {
-        "type": "string",
-        "enum": [
-          "Super Admin",
-          "Admin",
-          "Educator",
-          "Student"
-        ],
-        "description": "Application-specific role for the user, embedded in their auth token for efficient security rule checks."
-      }
-    }
+    ]
   },
   "firestore": {
     "/users/{userId}": {

@@ -56,7 +56,7 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
         id: firebaseUser.uid, // Use the real UID now
         name: firebaseUser.displayName || invitationData.name || 'New User',
         email: firebaseUser.email!,
-        avatar: `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
+        avatar: `https://i.pravatar.cc/150?u=${firebaseUser.uid}`,
         status: 'active',
         role: invitationData.role,
         // Copy specific properties from the invitation
