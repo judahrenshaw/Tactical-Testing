@@ -129,17 +129,11 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    console.log('--- handleAnswerChange ---');
-    console.log(`Question: ${questionNumber}`, `isInstaGrade: ${isInstaGrade}`);
-    console.log('Incoming newAnswer:', newAnswer);
-
     setAnswers((prev) => {
         const existingAnswer = prev[questionNumber - 1];
         let updatedAnswer = { ...existingAnswer, ...newAnswer };
 
-        console.log('existingAnswer from state:', existingAnswer);
-
-        // NEW LOGIC: Authoritatively enforce the first answer in Insta-Grade mode.
+        // Authoritatively enforce the first answer in Insta-Grade mode.
         if (isInstaGrade && existingAnswer.selectedAnswer) {
             // If a new answer is being submitted, overwrite it with the existing one.
             if ('selectedAnswer' in newAnswer) {
@@ -150,8 +144,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         if (isMockExam) {
             updatedAnswer.isFinal = false;
         }
-
-        console.log('Final updatedAnswer object:', updatedAnswer);
 
         return prev.map((ans, i) =>
             i === questionNumber - 1 ? updatedAnswer : ans
