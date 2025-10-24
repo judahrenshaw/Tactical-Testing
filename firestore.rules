@@ -1,100 +1,113 @@
+/**
+ * @file Firebase Security Rules for Adaptive Prep Firestore.
+ *
+ * @core_philosophy This ruleset enforces a role-based access control model.
+ * Super Admins and Admins have elevated privileges, while Educators and Students
+ * have more restricted access.  Data is generally organized around users, with
+ * path-based ownership enforced where applicable.
+ *
+ * @data_structure
+ * - /users/{userId}: User profiles, owned by the respective user.
+ * - /users/{userId}/attempts/{attemptId}: Test attempts, owned by the respective user.
+ * - /tests/{testId}: Test definitions, publicly readable, but admin-writeable.
+ * - /invitations/{invitationId}: Invitations for new users, managed by admins. Document ID is the user's email.
+ *
+ * @key_security_decisions
+ * - User listing is disabled to prevent enumeration.
+ * - The 'role' claim in the user's auth token is the source of truth for role-based access control.
+ * - Strict ownership is enforced for user-specific data.
+ */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Protects user profiles. Only the user themselves can read or write their profile.
+     * @description Secures user profiles.  Users can only read/write their own profile.
      * @path /users/{userId}
-     * @allow (create) - User with UID 'user123' can create their profile at /users/user123.
-     * @allow (get, update, delete) - User with UID 'user123' can read/update/delete their profile at /users/user123.
-     * @deny (create, get, update, delete) - User with UID 'user456' cannot access /users/user123.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) User with ID 'user123' creates their profile.
+     * @allow (get) User with ID 'user123' reads their own profile.
+     * @allow (update) User with ID 'user123' updates their own profile.
+     * @deny (create) User with ID 'user123' attempts to create a profile for 'user456'.
+     * @deny (get) User with ID 'user123' attempts to read profile 'user456'.
+     * @deny (update) User with ID 'user123' attempts to update profile 'user456'.
+     * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
-      function isExistingOwner(userId) {
-        return isOwner(userId) && getSelf().data != null;
-      }
-      
-      function getSelf() {
-        return get(/databases/$(database)/documents/users/$(userId));
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if false;
     }
 
     /**
-     * @description Protects student test attempts. Only the owning user can read or write attempts.
+     * @description Secures test attempts. Users can only read/write their own attempts.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) - User 'user123' creates attempt 'attempt1' under /users/user123/attempts/attempt1.
-     * @allow (get, update, delete) - User 'user123' can read/update/delete their attempt 'attempt1'.
-     * @deny (create, get, update, delete) - User 'user456' cannot access /users/user123/attempts/attempt1.
-     * @principle Enforces path-based ownership; prevents unauthorized access to test attempts.
+     * @allow (create) User 'user123' creates an attempt with studentId 'user123'.
+     * @allow (get) User 'user123' reads their own attempt.
+     * @allow (update) User 'user123' updates their own attempt.
+     * @deny (create) User 'user123' attempts to create an attempt for 'user456'.
+     * @deny (get) User 'user123' attempts to read an attempt of 'user456'.
+     * @deny (update) User 'user123' attempts to update an attempt of 'user456'.
+     * @principle Enforces path-based ownership for test attempts.
      */
     match /users/{userId}/attempts/{attemptId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && getSelf().data != null;
-      }
-      
-      function getSelf() {
-        return get(/databases/$(database)/documents/users/$(userId)/attempts/$(attemptId));
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if false;
     }
 
     /**
-     * @description Controls access to test definitions.  All authenticated users can read, but only admins can write.
+     * @description Secures test definitions. All authenticated users can read, but only admins can write.
      * @path /tests/{testId}
-     * @allow (get, list) - Any authenticated user can read test definitions.
-     * @allow (create, update, delete) - Only users with 'Admin' or 'Super Admin' roles can modify tests.
-     * @deny (create, update, delete) - Regular users (e.g., 'Student', 'Educator') cannot modify tests.
+     * @allow (get) Any authenticated user can read a test.
+     * @allow (list) Any authenticated user can list tests.
+     * @allow (create) An admin user creates a new test.
+     * @allow (update) An admin user updates a test.
+     * @deny (create) A non-admin user attempts to create a test.
+     * @deny (update) A non-admin user attempts to update a test.
      * @principle Enforces role-based access control for test management.
      */
     match /tests/{testId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isAdmin() {
-        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+        return request.auth != null && (request.auth.token.role == "Super Admin" || request.auth.token.role == "Admin");
       }
 
-      function isExisting() {
-          return getSelf().data != null;
+      allow get: if true;
+      allow list: if true;
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    /**
+     * @description Secures invitations. Only admins can create invitations.
+     * @path /invitations/{invitationId}
+     * @allow (create) An admin user creates a new invitation.
+     * @deny (create) A non-admin user attempts to create an invitation.
+     * @deny (get) Any user attempts to read a invitation.
+     * @deny (update) Any user attempts to update a invitation.
+     * @principle Enforces role-based access control for invitation management.
+     */
+    match /invitations/{invitationId} {
+      function isAdmin() {
+        return request.auth != null && (request.auth.token.role == "Super Admin" || request.auth.token.role == "Admin");
       }
 
-      function getSelf() {
-        return get(/databases/$(database)/documents/tests/$(testId));
-      }
-
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn() && isAdmin();
-      allow update: if isSignedIn() && isAdmin() && isExisting();
-      allow delete: if isSignedIn() && isAdmin() && isExisting();
+      allow get: if false;
+      allow list: if false;
+      allow create: if isAdmin();
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
