@@ -38,6 +38,9 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     // Don't allow changing answer if feedback is already 'correct'
     if (feedback === 'correct') return;
 
+    // Prevent selecting an answer if DIT/DASH is active, unless in review mode.
+    if ((answer.isDit || answer.isDash) && !isReviewing) return;
+
     if (isInstaGrade) {
         const isDitOrDash = answer.isDit || answer.isDash;
 
@@ -77,11 +80,15 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
 
   const toggleDit = () => {
     if (feedback === 'correct') return;
+    // Prevent setting DIT if an answer is already selected, unless in review mode.
+    if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDit: !answer.isDit, isDash: false });
   };
 
   const toggleDash = () => {
     if (feedback === 'correct') return;
+    // Prevent setting DASH if an answer is already selected, unless in review mode.
+    if (answer.selectedAnswer && !isReviewing) return;
     onAnswerChange(questionNumber, { isDash: !answer.isDash, isDit: false });
   };
   
@@ -97,13 +104,26 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
     return 'outline';
   }
 
+  // New disabling logic variables
+  const isAnswerFlagSet = answer.isDit || answer.isDash;
+  const isAnswerSelected = !!answer.selectedAnswer;
+
   const isButtonDisabled = (choice: string) => {
     // In Insta-Grade, only disable if the user was correct.
     if (isInstaGrade) {
-        return feedback === 'correct';
+        if (feedback === 'correct') return true;
     }
-    // In Mock-Exam, buttons are never disabled.
+    // In normal mode, disable if a flag is set and we are not reviewing.
+    if (isAnswerFlagSet && !isReviewing) return true;
+    
+    // In Mock-Exam, buttons are never disabled (unless the above condition is met).
     return false;
+  }
+
+  const isFlagButtonDisabled = () => {
+      if (feedback === 'correct') return true;
+      if (isAnswerSelected && !isReviewing) return true;
+      return false;
   }
 
   return (
@@ -115,7 +135,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDit}
             aria-pressed={answer.isDit}
             className="w-24"
-            disabled={feedback === 'correct'}
+            disabled={isFlagButtonDisabled()}
         >
             <Circle className={cn("h-5 w-5 mr-2", answer.isDit ? "fill-current" : "")} />
             DIT
@@ -126,7 +146,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
             onClick={toggleDash}
             aria-pressed={answer.isDash}
             className="w-24"
-            disabled={feedback === 'correct'}
+            disabled={isFlagButtonDisabled()}
         >
             <Minus className="h-5 w-5 mr-2" />
             DASH
