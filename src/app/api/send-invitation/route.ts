@@ -4,6 +4,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
+import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -29,19 +30,21 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
     
-    // This is the simplest data structure that successfully triggers an email.
-    // The subject and body are expected to come from the 'invitation' template
-    // in the database.
+    // Construct the email body using our template function
+    const htmlBody = getInvitationEmailHtml({ 
+        name, 
+        email, 
+        role, 
+        signInLink: signInLink.toString() 
+    });
+
+    // Use the 'message' object to directly specify subject and html.
+    // This bypasses the database template lookup.
     await db.collection('mail').add({
       to: email,
-      template: {
-        name: 'invitation',
-        data: {
-            name,
-            email,
-            role,
-            signInLink: signInLink.toString(),
-        },
+      message: {
+        subject: "You're invited to join Tactical Testing!",
+        html: htmlBody,
       },
     });
 
