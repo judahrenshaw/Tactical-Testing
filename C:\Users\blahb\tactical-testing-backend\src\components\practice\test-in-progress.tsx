@@ -52,13 +52,15 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const initialAnswers = useMemo(() => {
     let qNum = 1;
     return sectionsToTake.flatMap(sec => 
-        Array.from({ length: sec.questionCount }, () => ({
+        Array.from({ length: sec.questionCount }, (): AnswerAttempt => ({
             questionNumber: qNum++,
             crossedOutAnswers: [],
             isDit: false,
             isDash: false,
             timeSpent: 0,
             isFinal: false,
+            selectedAnswer: undefined,
+            firstAnswer: undefined
         }))
     );
   }, [sectionsToTake]);
@@ -72,6 +74,31 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const [summaryData, setSummaryData] = useState<Omit<TestSummaryData, 'id' | 'completedAt'>[] | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<number[]>([]);
   const [isReviewPhase, setIsReviewPhase] = useState(false);
+  const isInitialMount = useRef(true);
+
+  useEffect(() => {
+    if (isInitialMount.current) {
+        isInitialMount.current = false;
+        return;
+    }
+
+    if (isFinished) return;
+
+    const firstAnswers = answers.map(a => a.firstAnswer || null);
+    const selectedAnswers = answers.map(a => a.selectedAnswer || null);
+
+    toast({
+        title: `Answer Arrays Updated`,
+        description: (
+          <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
+            <code className="text-white text-xs">
+              {`firstAnswer: ${JSON.stringify(firstAnswers)}\nselectedAnswer: ${JSON.stringify(selectedAnswers)}`}
+            </code>
+          </pre>
+        ),
+    });
+
+  }, [answers, toast, isFinished]);
 
   const totalQuestions = useMemo(() => {
     return sectionsToTake.reduce((sum, sec) => sum + sec.questionCount, 0);
@@ -146,20 +173,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
         newAnswers[questionNumber - 1] = updatedAnswer;
         
-        const firstAnswers = newAnswers.map(a => a.firstAnswer || null);
-        const selectedAnswers = newAnswers.map(a => a.selectedAnswer || null);
-
-        toast({
-            title: `Answer Change (Q#${questionNumber})`,
-            description: (
-              <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
-                <code className="text-white text-xs">
-                  {`firstAnswer: ${JSON.stringify(firstAnswers)}\nselectedAnswer: ${JSON.stringify(selectedAnswers)}`}
-                </code>
-              </pre>
-            ),
-        });
-
         return newAnswers;
     });
   };
@@ -190,19 +203,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const handleFinish = useCallback(() => {
     recordTime();
     
-    const firstAnswers = answers.map(a => a.firstAnswer || null);
-    const selectedAnswers = answers.map(a => a.selectedAnswer || null);
-    toast({
-        title: `Final State for Scoring`,
-        description: (
-            <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
-            <code className="text-white text-xs">
-                {`firstAnswer: ${JSON.stringify(firstAnswers)}\nselectedAnswer: ${JSON.stringify(selectedAnswers)}`}
-            </code>
-            </pre>
-        ),
-    });
-
     const ditQuestions = answers.filter((a) => a.isDit && !a.isFinal).map((a) => a.questionNumber);
     const dashQuestions = answers.filter((a) => a.isDash && !a.isFinal).map((a) => a.questionNumber);
     const flaggedQuestions = [...ditQuestions, ...dashQuestions];
@@ -249,7 +249,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         setSummaryData(summaries);
         setIsFinished(true);
     }
-  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest, isInstaGrade, toast]);
+  }, [recordTime, answers, isReviewPhase, sectionsToTake, isMockExam, answerKey, test, getChartForTest, isInstaGrade]);
   
   const handleAutoAdvance = useCallback(() => {
     if (isInstaGrade && !isLastQuestion) {
@@ -306,7 +306,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     return isMockExam ? 'Submit Full Exam' : 'Finish Section';
   }
   
-  const canGoNext = !isInstaGrade || !!currentAnswer?.firstAnswer;
+  const canGoNext = !isInstaGrade || (!!currentAnswer?.firstAnswer && currentAnswer?.firstAnswer === answerKey[currentQuestion - 1]);
 
 
   return (

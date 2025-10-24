@@ -49,7 +49,6 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
         // Send the latest selection up to the parent.
         onAnswerChange(questionNumber, { 
             selectedAnswer: choice,
-            isFinal: true // Mark as final to trigger feedback and scoring logic
         });
     
         const isFirstAnswerCorrect = (answer.firstAnswer || choice) === correctAnswer;
@@ -116,7 +115,7 @@ export default function QuestionControls({ section, answer, onAnswerChange, ques
       if (feedback === 'correct') return true;
       // In review mode, flags can be toggled even with an answer.
       // In normal mode, if an answer is selected, flags can't be changed.
-      if (answer.selectedAnswer && !isReviewing) return true;
+      if (answer.firstAnswer && !isReviewing) return true;
       return false;
   }
 
