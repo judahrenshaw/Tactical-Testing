@@ -1,135 +1,137 @@
 /**
  * @file Firestore Security Rules
- * @description This ruleset enforces a role-based access control model, leveraging custom claims for authorization.
+ * @description This ruleset enforces a role-based access control system, primarily leveraging the `role` claim embedded in user authentication tokens.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles, accessible only to the user themselves.
- * - /users/{userId}/attempts/{attemptId}: Stores test attempts, accessible only to the user themselves.
- * - /tests/{testId}: Stores test definitions, publicly readable, writable only by admins.
- * - /invitations/{invitationId}: Stores invitations, writable only by admins.
+ * - /users/{userId}: User profiles, accessible only to the owning user.
+ * - /users/{userId}/attempts/{attemptId}: Student test attempts, only accessible to the owning user.
+ * - /tests/{testId}: Practice test definitions, publicly readable but only writable by admins.
+ * - /invitations/{invitationId}: Invitations for new users, manageable only by admins.
  *
  * Key Security Decisions:
- * - Strict user ownership for user profiles and associated subcollections.
+ * - Strict user ownership for profile data and test attempts.
  * - Role-based access control for managing tests and invitations.
- * - Public read access for test definitions.
- *
- * Denormalization for Authorization:
- * - The `role` claim is embedded in the user's auth token to avoid costly `get()` calls for role verification.
+ * - Denormalization: The `role` claim in the user's auth token is used for efficient access control, avoiding extra database reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile data.
+     * @description Controls access to user profiles. Users can only read and write their own profile data.
      * @path /users/{userId}
-     * @allow (create) - User with ID 'user123' can create their profile if authenticated as 'user123'.
-     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their profile if authenticated as 'user123'.
-     * @deny (create) - User with ID 'user456' cannot create a profile for 'user123'.
-     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete the profile of 'user123'.
-     * @principle Enforces document ownership for all operations on user profiles.
+     * @allow (create) User with ID 'user123' creates their own profile.
+     *   - Auth: {uid: 'user123'}
+     *   - Request Data: {id: 'user123', role: 'Student'}
+     * @allow (get) User with ID 'user123' reads their own profile.
+     *   - Auth: {uid: 'user123'}
+     * @allow (update) User with ID 'user123' updates their own profile.
+     *   - Auth: {uid: 'user123'}
+     * @allow (delete) User with ID 'user123' deletes their own profile.
+     *   - Auth: {uid: 'user123'}
+     * @deny (create) User with ID 'user123' attempts to create a profile for 'otherUser'.
+     *   - Auth: {uid: 'user123'}
+     *   - Request Data: {id: 'otherUser', role: 'Student'}
+     * @deny (get) User with ID 'user123' attempts to read the profile of 'otherUser'.
+     *   - Auth: {uid: 'user123'}
+     * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
+      // Helper function to check if the authenticated user is the owner of the document.
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
-
+      // Helper function to check if the authenticated user is the existing owner of the document.
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
-
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to student test attempts.
+     * @description Controls access to student test attempts. Users can only access their own attempts.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) - User with ID 'user123' can create an attempt under their profile.
-     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their attempts.
-     * @deny (create) - User with ID 'user456' cannot create an attempt under 'user123's profile.
-     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete attempts under 'user123's profile.
-     * @principle Enforces document ownership for all operations on student attempts.
+     * @allow (create) User with ID 'user123' creates a new test attempt.
+     *   - Auth: {uid: 'user123'}
+     *   - Request Data: {studentId: 'student456', sectionId: 'section789', answers: [], timeSpent: 120}
+     * @allow (get) User with ID 'user123' reads their own test attempt.
+     *   - Auth: {uid: 'user123'}
+     * @allow (update) User with ID 'user123' updates their own test attempt.
+     *   - Auth: {uid: 'user123'}
+     * @allow (delete) User with ID 'user123' deletes their own test attempt.
+     *   - Auth: {uid: 'user123'}
+     * @deny (create) User with ID 'user123' attempts to create a test attempt for 'otherUser'.
+     *   - Auth: {uid: 'user123'}
+     *   - Request Data: {studentId: 'otherStudent', sectionId: 'section789', answers: [], timeSpent: 120}
+     * @deny (get) User with ID 'user123' attempts to read a test attempt of 'otherUser'.
+     *   - Auth: {uid: 'user123'}
+     * @principle Enforces path-based ownership for test attempts.
      */
     match /users/{userId}/attempts/{attemptId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
+      // Helper function to check if the authenticated user is the owner of the document.
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
-
+      // Helper function to check if the authenticated user is the existing owner of the document.
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
-
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.studentId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.studentId == resource.data.studentId;
+      allow create: if isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == userId;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to test definitions.
+     * @description Controls access to test definitions. All users can read tests, but only admins can create, update, or delete them.
      * @path /tests/{testId}
-     * @allow (get, list) - Any authenticated user can read test definitions.
-     * @allow (create, update, delete) - Only admins and super admins can modify test definitions.
-     * @deny (create, update, delete) - Non-admin users cannot modify test definitions.
-     * @principle Grants public read access with restricted write access to administrators.
+     * @allow (get) Any authenticated user can read test definitions.
+     *   - Auth: {uid: 'user123'}
+     * @allow (create) Admin user creates a new test definition.
+     *   - Auth: {uid: 'admin456', token: {role: 'Admin'}}
+     *   - Request Data: {version: '1.0', title: 'Sample Test', sectionIds: []}
+     * @deny (create) Non-admin user attempts to create a test definition.
+     *   - Auth: {uid: 'user123', token: {role: 'Student'}}
+     *   - Request Data: {version: '1.0', title: 'Sample Test', sectionIds: []}
+     * @principle Role-based access control for managing test definitions.
      */
     match /tests/{testId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
+      // Helper function to check if the authenticated user has the 'Admin' or 'Super Admin' role.
       function isAdmin() {
-        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+        return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
       }
-
-      function isExistingAdmin() {
-        return isAdmin() && resource != null;
-      }
-
       allow get, list: if true;
       allow create: if isAdmin();
-      allow update: if isExistingAdmin();
-      allow delete: if isExistingAdmin();
+      allow update: if isAdmin() && resource != null;
+      allow delete: if isAdmin() && resource != null;
     }
 
     /**
-     * @description Controls access to invitations.
+     * @description Controls access to invitations. Only admins can create invitations.
      * @path /invitations/{invitationId}
-     * @allow (create) - Only admins and super admins can create invitations.
-     * @deny (create) - Non-admin users cannot create invitations.
-     * @principle Restricts invitation creation to administrators.
+     * @allow (create) Admin user creates an invitation.
+     *   - Auth: {uid: 'admin456', token: {role: 'Admin'}}
+     *   - Request Data: {name: 'New User', email: 'newuser@example.com', role: 'Student'}
+     * @deny (create) Non-admin user attempts to create an invitation.
+     *   - Auth: {uid: 'user123', token: {role: 'Student'}}
+     *   - Request Data: {name: 'New User', email: 'newuser@example.com', role: 'Student'}
+     * @principle Role-based access control for managing invitations.
      */
     match /invitations/{invitationId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
+      // Helper function to check if the authenticated user has the 'Admin' or 'Super Admin' role.
       function isAdmin() {
-        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+        return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
       }
-
-      function isExistingAdmin() {
-        return isAdmin() && resource != null;
-      }
-
       allow get: if isAdmin();
       allow list: if isAdmin();
       allow create: if isAdmin();
-      allow update: if isExistingAdmin();
-      allow delete: if isExistingAdmin();
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
