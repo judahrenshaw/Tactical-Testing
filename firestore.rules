@@ -1,78 +1,80 @@
 /**
  * @file Firestore Security Rules
- * @description This ruleset enforces a role-based access control system, primarily leveraging the `role` claim on the user's authentication token.
+ * @description This ruleset enforces a role-based access control model, leveraging custom claims for authorization.
  *
  * Data Structure:
  * - /users/{userId}: Stores user profiles, accessible only to the user themselves.
  * - /users/{userId}/attempts/{attemptId}: Stores test attempts, accessible only to the user themselves.
- * - /tests/{testId}: Stores test definitions, publicly readable but writable only by admins.
+ * - /tests/{testId}: Stores test definitions, publicly readable, writable only by admins.
  * - /invitations/{invitationId}: Stores invitations, writable only by admins.
  *
  * Key Security Decisions:
- * - User data is strictly owned by the user; no listing of users is allowed.
- * - Public read access is granted for test definitions to allow open access to content.
- * - Admin role is required for managing invitations and test definitions.
- * - The ruleset does not enforce schema validation beyond authorization-critical fields, allowing for flexible data shapes during prototyping.
+ * - Strict user ownership for user profiles and associated subcollections.
+ * - Role-based access control for managing tests and invitations.
+ * - Public read access for test definitions.
  *
  * Denormalization for Authorization:
- *   The `role` claim is embedded in the user's auth token. This avoids having to read the `/users/{userId}` document to determine the user's role, which would be slow and expensive.
- *
- * Structural Segregation:
- *   The application uses separate collections to store public (tests) and private (user data) information, ensuring that listing operations can be safely allowed on the public collections without exposing private data.
+ * - The `role` claim is embedded in the user's auth token to avoid costly `get()` calls for role verification.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profiles.
+     * @description Controls access to user profile data.
      * @path /users/{userId}
-     * @allow (create) - User with ID 'user123' creates their own profile.
-     *   `request.auth.uid == 'user123'`
-     *   `request.resource.data.id == 'user123'`
-     * @allow (get, update, delete) - User with ID 'user123' reads/updates/deletes their own profile.
-     *   `request.auth.uid == 'user123'`
-     * @deny (create) - User with ID 'user456' attempts to create a profile for 'user123'.
-     *   `request.auth.uid == 'user456'`
-     *   `request.resource.data.id == 'user123'`
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - User with ID 'user123' can create their profile if authenticated as 'user123'.
+     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their profile if authenticated as 'user123'.
+     * @deny (create) - User with ID 'user456' cannot create a profile for 'user123'.
+     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete the profile of 'user123'.
+     * @principle Enforces document ownership for all operations on user profiles.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
+
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
+
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to test attempts for a specific user.
+     * @description Controls access to student test attempts.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) - User with ID 'user123' creates a new attempt.
-     *   `request.auth.uid == 'user123'`
-     * @allow (get, update, delete) - User with ID 'user123' reads/updates/deletes their own attempt.
-     *   `request.auth.uid == 'user123'`
-     * @deny (create) - User with ID 'user456' attempts to create an attempt for 'user123'.
-     *   `request.auth.uid == 'user456'`
-     * @principle Restricts access to a user's own data tree.
+     * @allow (create) - User with ID 'user123' can create an attempt under their profile.
+     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their attempts.
+     * @deny (create) - User with ID 'user456' cannot create an attempt under 'user123's profile.
+     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete attempts under 'user123's profile.
+     * @principle Enforces document ownership for all operations on student attempts.
      */
     match /users/{userId}/attempts/{attemptId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
+
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
+
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.studentId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.studentId == resource.data.studentId;
       allow delete: if isExistingOwner(userId);
     }
 
@@ -80,19 +82,23 @@ service cloud.firestore {
      * @description Controls access to test definitions.
      * @path /tests/{testId}
      * @allow (get, list) - Any authenticated user can read test definitions.
-     * @allow (create, update, delete) - Only admins can modify test definitions.
-     *   `request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin'`
-     * @deny (create, update, delete) - Non-admin user attempts to modify test definitions.
-     *   `request.auth.token.role == 'Educator'`
-     * @principle Restricts write access to administrators.
+     * @allow (create, update, delete) - Only admins and super admins can modify test definitions.
+     * @deny (create, update, delete) - Non-admin users cannot modify test definitions.
+     * @principle Grants public read access with restricted write access to administrators.
      */
     match /tests/{testId} {
-      function isAdmin() {
-        return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
+      function isSignedIn() {
+        return request.auth != null;
       }
+
+      function isAdmin() {
+        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+      }
+
       function isExistingAdmin() {
         return isAdmin() && resource != null;
       }
+
       allow get, list: if true;
       allow create: if isAdmin();
       allow update: if isExistingAdmin();
@@ -102,19 +108,23 @@ service cloud.firestore {
     /**
      * @description Controls access to invitations.
      * @path /invitations/{invitationId}
-     * @allow (create) - Only admins can create invitations.
-     *   `request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin'`
-     * @deny (create) - Non-admin user attempts to create invitations.
-     *   `request.auth.token.role == 'Educator'`
-     * @principle Restricts write access to administrators.
+     * @allow (create) - Only admins and super admins can create invitations.
+     * @deny (create) - Non-admin users cannot create invitations.
+     * @principle Restricts invitation creation to administrators.
      */
     match /invitations/{invitationId} {
-      function isAdmin() {
-        return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
+      function isSignedIn() {
+        return request.auth != null;
       }
-       function isExistingAdmin() {
+
+      function isAdmin() {
+        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+      }
+
+      function isExistingAdmin() {
         return isAdmin() && resource != null;
       }
+
       allow get: if isAdmin();
       allow list: if isAdmin();
       allow create: if isAdmin();
