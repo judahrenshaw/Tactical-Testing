@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'Email_templates/invitations',
+        name: 'test_invitation',
         data: {
           name: name,
           email: email,
