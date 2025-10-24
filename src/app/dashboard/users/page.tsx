@@ -145,7 +145,7 @@ function AddUserDialog({
           <DialogHeader>
             <DialogTitle>Add New {userType}</DialogTitle>
             <DialogDescription>
-              Enter the details for the new user.
+              Enter the details for the new user. They will be invited to create an account.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit}>
@@ -214,7 +214,7 @@ function AddUserDialog({
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit">Create User</Button>
+              <Button type="submit">Create Invitation</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -370,7 +370,7 @@ function EditUserDialog({
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="email">Email</Label>
-                    <Input id="email" type="email" value={editedUser.email} onChange={(e) => handleValueChange('email', e.target.value)} />
+                    <Input id="email" type="email" value={editedUser.email} disabled />
                 </div>
               </div>
               <div className="space-y-2">

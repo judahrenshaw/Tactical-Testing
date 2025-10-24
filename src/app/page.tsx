@@ -15,6 +15,7 @@ import { useAuth, type UserRole } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 function GoogleIcon() {
   return (
@@ -28,22 +29,78 @@ function GoogleIcon() {
   );
 }
 
+function LoginForm({ isDemo = false }: { isDemo?: boolean }) {
+  const { login } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  const handleLogin = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    login(email, password);
+  };
+  
+  if (isDemo) {
+    return (
+      <div className="grid w-full grid-cols-2 gap-2">
+        <Button size="sm" variant="secondary" onClick={() => login('student@example.com', 'password')}>View as Student</Button>
+        <Button size="sm" variant="secondary" onClick={() => login('educator@example.com', 'password')}>View as Educator</Button>
+        <Button size="sm" variant="secondary" onClick={() => login('admin@example.com', 'password')}>View as Admin</Button>
+        <Button size="sm" variant="secondary" onClick={() => login('superadmin@example.com', 'password')}>View as Super Admin</Button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleLogin} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="email">Email</Label>
+        <Input id="email" type="email" placeholder="m@example.com" required value={email} onChange={e => setEmail(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="password">Password</Label>
+        <Input id="password" type="password" required value={password} onChange={e => setPassword(e.target.value)} />
+      </div>
+      <Button type="submit" className="w-full">Sign In</Button>
+    </form>
+  )
+}
+
+function SignUpForm() {
+  const { signUpWithEmail } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  const handleSignUp = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    signUpWithEmail(email, password);
+  };
+  
+  return (
+     <form onSubmit={handleSignUp} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="signup-email">Email</Label>
+        <Input id="signup-email" type="email" placeholder="m@example.com" required value={email} onChange={e => setEmail(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="signup-password">Password</Label>
+        <Input id="signup-password" type="password" required value={password} onChange={e => setPassword(e.target.value)} />
+      </div>
+      <Button type="submit" className="w-full">Create Account</Button>
+    </form>
+  )
+}
+
+
 export default function LoginPage() {
-  const { login, signInWithGoogle, isAuthenticated, isAuthLoading, user } = useAuth();
+  const { signInWithGoogle, isAuthenticated, isAuthLoading } = useAuth();
   const router = useRouter();
 
 
   useEffect(() => {
-    // Only redirect when loading is complete and user is authenticated.
     if (!isAuthLoading && isAuthenticated) {
       router.replace('/dashboard');
     }
   }, [isAuthenticated, isAuthLoading, router]);
-
-  const handleDemoLogin = async (role: UserRole) => {
-    await login(role);
-    // The useEffect above will handle the redirect
-  };
 
   const handleGoogleSignIn = async () => {
     await signInWithGoogle();
@@ -57,7 +114,6 @@ export default function LoginPage() {
     )
   }
 
-  // If already authenticated, show a personalized loading message.
   if (isAuthenticated) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
@@ -78,51 +134,50 @@ export default function LoginPage() {
               Welcome to Tactical Testing
             </CardTitle>
             <CardDescription>
-              Sign in to continue to your dashboard
+              Sign in or create an account to continue
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
-              <GoogleIcon />
-              Sign in with Google
-            </Button>
+            <Tabs defaultValue="signin">
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="signin">Sign In</TabsTrigger>
+                    <TabsTrigger value="signup">Sign Up</TabsTrigger>
+                </TabsList>
+                <TabsContent value="signin" className="pt-4 space-y-4">
+                    <LoginForm />
+                    <div className="relative">
+                        <div className="absolute inset-0 flex items-center">
+                            <span className="w-full border-t" />
+                        </div>
+                        <div className="relative flex justify-center text-xs uppercase">
+                            <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
+                        </div>
+                    </div>
+                    <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
+                      <GoogleIcon />
+                      Sign in with Google
+                    </Button>
+                </TabsContent>
+                <TabsContent value="signup" className="pt-4 space-y-4">
+                    <SignUpForm />
+                     <div className="relative">
+                        <div className="absolute inset-0 flex items-center">
+                            <span className="w-full border-t" />
+                        </div>
+                        <div className="relative flex justify-center text-xs uppercase">
+                            <span className="bg-background px-2 text-muted-foreground">Or sign up with</span>
+                        </div>
+                    </div>
+                    <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
+                      <GoogleIcon />
+                      Sign up with Google
+                    </Button>
+                </TabsContent>
+            </Tabs>
           </CardContent>
           <CardFooter className="flex flex-col gap-4">
             <p className="text-xs text-muted-foreground">For demonstration purposes, you can preview the UI for different roles:</p>
-            <div className="grid w-full grid-cols-2 gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => handleDemoLogin('Student')}
-                disabled={isAuthLoading}
-              >
-                View as Student
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => handleDemoLogin('Educator')}
-                disabled={isAuthLoading}
-              >
-                View as Educator
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => handleDemoLogin('Admin')}
-                disabled={isAuthLoading}
-              >
-                View as Admin
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => handleDemoLogin('Super Admin')}
-                disabled={isAuthLoading}
-              >
-                View as Super Admin
-              </Button>
-            </div>
+            <LoginForm isDemo />
           </CardFooter>
         </Card>
       </div>
