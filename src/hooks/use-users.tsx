@@ -46,26 +46,22 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
     const addUser = useCallback((newUser: Partial<User>) => {
         if (!firestore || !newUser.email) {
-            console.error("Firestore not available or user email is missing for invitation");
+            console.error("Firestore not available or user email is missing");
             return;
         }
-        
-        // Create an invitation document instead of a user document
-        const invitationRef = doc(firestore, 'invitations', newUser.email);
-        const invitationData: Invitation = {
-            name: newUser.name!,
-            email: newUser.email!,
-            role: newUser.role!,
-            // Include other fields as needed
-            ...('accommodations' in newUser && { accommodations: (newUser as any).accommodations }),
-            ...('assignedStudentIds' in newUser && { assignedStudentIds: (newUser as any).assignedStudentIds }),
-        };
 
-        setDoc(invitationRef, invitationData).catch(serverError => {
+        const finalNewUser: Partial<User> = {
+            ...newUser,
+            id: newUser.email, // Using email as ID for pre-registered user
+            status: 'pre-registered',
+        };
+        
+        const userRef = doc(firestore, 'users', finalNewUser.id!);
+        setDoc(userRef, finalNewUser).catch(serverError => {
             const contextualError = new FirestorePermissionError({
-                path: invitationRef.path,
+                path: userRef.path,
                 operation: 'create',
-                requestResourceData: invitationData
+                requestResourceData: finalNewUser
             });
             errorEmitter.emit('permission-error', contextualError);
         });

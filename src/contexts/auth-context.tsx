@@ -29,7 +29,7 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 /**
- * Fetches a user profile from Firestore or creates a new one if an invitation exists.
+ * Fetches a user profile from Firestore or creates a new one if a pre-registration exists.
  */
 const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser | null> => {
     const userDocRef = doc(firestore, 'users', firebaseUser.uid);
@@ -39,33 +39,33 @@ const getOrCreateUser = async (firestore: Firestore, firebaseUser: FirebaseUser)
         return userDoc.data() as AppUser;
     }
 
-    // If user doc doesn't exist, check for an invitation
-    const invitationRef = firebaseUser.email ? doc(firestore, 'invitations', firebaseUser.email) : null;
-    if (!invitationRef) return null; // Should not happen if email exists
+    // If user doc doesn't exist, check for a pre-registered doc using their email as the ID
+    const preRegisteredUserRef = firebaseUser.email ? doc(firestore, 'users', firebaseUser.email) : null;
+    if (!preRegisteredUserRef) return null; // Should not happen if email exists
 
-    const invitationDoc = await getDoc(invitationRef);
+    const preRegisteredUserDoc = await getDoc(preRegisteredUserRef);
     
-    if (!invitationDoc.exists()) {
-        // This is the critical security check. No invitation found for a new user.
+    if (!preRegisteredUserDoc.exists()) {
+        // No existing user, no pre-registration. Access denied.
         return null; 
     }
 
-    // Invitation exists, create the user profile from it
-    const invitationData = invitationDoc.data() as Partial<AppUser>;
+    // Pre-registration exists, create the final user profile from it
+    const preRegData = preRegisteredUserDoc.data() as Partial<AppUser>;
     const finalUserData: AppUser = {
-        id: firebaseUser.uid,
-        name: firebaseUser.displayName || invitationData.name || 'New User',
+        id: firebaseUser.uid, // Use the real UID now
+        name: firebaseUser.displayName || preRegData.name || 'New User',
         email: firebaseUser.email!,
         avatar: `https://picsum.photos/seed/${firebaseUser.uid}/100/100`,
         status: 'active',
-        // Copy all properties from invitation, including role and accommodations
-        ...invitationData,
+        // Copy all properties from the pre-registered doc
+        ...preRegData,
     } as AppUser;
 
-    // Use a batch write to create the user and delete the invitation atomically
+    // Use a batch write to create the new user doc (with UID) and delete the pre-registered doc (with email ID)
     const batch = writeBatch(firestore);
     batch.set(userDocRef, finalUserData);
-    batch.delete(invitationRef);
+    batch.delete(preRegisteredUserRef);
     await batch.commit();
 
     return finalUserData;
@@ -94,15 +94,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (userProfile) {
                 setAppUser(userProfile);
             } else {
-                // This case handles a user who authenticated but wasn't invited.
+                // This case handles a user who authenticated but wasn't invited/pre-registered.
                 toast({
                     variant: 'destructive',
                     title: "Access Denied",
                     description: "This email has not been registered. An admin must invite you first.",
                     duration: 9000,
                 });
-                // We don't want to delete the user in case the invitation was just created.
-                // Just signing them out is enough. They can try again.
                 await auth.signOut();
                 setAppUser(null);
             }
