@@ -1,12 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { initializeApp, getApps, cert, App } from 'firebase-admin/app';
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
 
 // Initialize Firebase Admin SDK if not already initialized
-// This ensures that we don't try to re-initialize the app on every request,
-// especially important in a development environment with hot-reloading.
 if (!getApps().length) {
   initializeApp({
     credential: cert(serviceAccount),
@@ -35,8 +33,12 @@ export async function POST(req: NextRequest) {
 
     // Create the mail document in the /mail collection.
     // The Trigger Email extension will pick this up and send the email.
+    // We are adding a subject line to prevent emails from going to spam.
     await db.collection('mail').add({
       to: email,
+      message: {
+        subject: "You're invited to join Tactical Testing!",
+      },
       template: {
         name: 'invitation',
         data: {
