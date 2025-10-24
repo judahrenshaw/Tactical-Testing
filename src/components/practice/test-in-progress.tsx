@@ -110,24 +110,33 @@ export default function TestInProgress({
     setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
     setCurrentQuestion(1);
     setIsPristine(true);
+    setIsCalculatorOpen(false);
+    setIsRevealMode(false);
   }, [currentSection, timeMultiplier]);
 
   useEffect(() => {
     if (isTestFinished || isPristine) return;
 
     const timer = setInterval(() => {
-      setTimeRemaining((prevTime) => (prevTime > 0 ? prevTime - 1 : 0));
-      setAnswers((prevAnswers) =>
-        prevAnswers.map((ans, index) =>
-          index === currentQuestion - 1
-            ? { ...ans, timeSpent: ans.timeSpent + 1 }
-            : ans
-        )
-      );
+      setTimeRemaining((prevTime) => {
+        if (prevTime > 1) {
+          setAnswers((prevAnswers) =>
+            prevAnswers.map((ans, index) =>
+              index === currentQuestion - 1
+                ? { ...ans, timeSpent: ans.timeSpent + 1 }
+                : ans
+            )
+          );
+          return prevTime - 1;
+        } else {
+          handleGradeOrFinish(); // Auto-finish when timer reaches zero
+          return 0;
+        }
+      });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isTestFinished, currentQuestion, isPristine]);
+  }, [isTestFinished, currentQuestion, isPristine, handleGradeOrFinish]);
 
   const handleAnswerSelect = (value: string) => {
     setIsPristine(false);
@@ -213,6 +222,8 @@ export default function TestInProgress({
 
   const handleGradeOrFinish = useCallback(() => {
     const finalAnswers = answers.map((a) => ({ ...a, isFinal: true }));
+    // We can't use the state updater function form of setAnswers here because
+    // it won't be updated in time for calculateScore.
     setAnswers(finalAnswers);
 
     const summary = calculateScore(currentSection, finalAnswers);
@@ -222,12 +233,15 @@ export default function TestInProgress({
       setTestSummaryData(updatedSummaries);
 
       if (currentSectionIndex < examSections.length - 1) {
+        // Move to the next section
         setCurrentSectionIndex(currentSectionIndex + 1);
       } else {
+        // Finished the last section of the mock exam
         setIsTestFinished(true);
         setIsGrading(true);
       }
     } else {
+      // This is a single practice section
       setTestSummaryData([summary]);
       setIsTestFinished(true);
       setIsGrading(true);
@@ -428,16 +442,17 @@ export default function TestInProgress({
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure you want to finish?</AlertDialogTitle>
+            <AlertDialogTitle>Are you sure you want to finish this section?</AlertDialogTitle>
             <AlertDialogDescription>
-              Any unanswered questions will be marked as incorrect. You cannot
-              return to this section once you finish.
+              {isMockExam && currentSectionIndex < examSections.length - 1
+                ? 'You cannot return to this section. You will proceed to the next section.'
+                : 'Any unanswered questions will be marked as incorrect. You cannot return to this section once you finish.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmGrade}>
-              Finish & Grade
+              {isMockExam && currentSectionIndex < examSections.length - 1 ? 'Next Section' : 'Finish & Grade'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
