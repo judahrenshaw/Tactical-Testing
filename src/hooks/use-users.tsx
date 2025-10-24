@@ -5,6 +5,7 @@ import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebas
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { sendInvitationEmail } from '@/lib/mail';
 
 
 interface UsersContextType {
@@ -60,6 +61,10 @@ export function UsersProvider({ children }: { children: ReactNode }) {
             });
             errorEmitter.emit('permission-error', contextualError);
         });
+        
+        // Also send the email
+        sendInvitationEmail(invitation);
+
     }, [firestore]);
 
     const updateUser = useCallback((updatedUser: User) => {
