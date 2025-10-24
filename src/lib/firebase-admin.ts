@@ -1,24 +1,26 @@
 
-import * as admin from 'firebase-admin';
+import { initializeApp, getApps, cert, App } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import type { Invitation } from '@/app/lib/types';
 import serviceAccount from '../../service-account.json';
 
-function initializeAdmin() {
+function initializeAdmin(): App {
   console.log("Attempting to initialize Firebase Admin SDK...");
   
-  if (admin.apps.length > 0) {
+  const apps = getApps();
+  if (apps.length > 0) {
     console.log("Firebase Admin SDK already initialized.");
-    return admin.app();
+    return apps[0]!;
   }
 
   try {
     console.log("Initializing with imported service account file...");
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount as admin.ServiceAccount),
+    const app = initializeApp({
+      credential: cert(serviceAccount as any),
     });
     
     console.log("Firebase Admin SDK initialized successfully.");
-    return admin.app();
+    return app;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
     console.error('CRITICAL: Firebase admin initialization failed.', errorMessage);
@@ -31,7 +33,7 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
     
     try {
         const app = initializeAdmin();
-        const db = admin.firestore(app);
+        const db = getFirestore(app);
 
         const invitationData: Partial<Invitation> & { status: string } = {
           name,
