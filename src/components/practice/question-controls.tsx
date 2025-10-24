@@ -1,8 +1,8 @@
+
 'use client';
 import {
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
   CheckCircle,
   Calculator,
   X,
@@ -17,7 +17,6 @@ import {
 interface QuestionControlsProps {
   onNext: () => void;
   onPrev: () => void;
-  onReset: () => void;
   onGrade: () => void;
   onToggleCalculator: () => void;
   isCalculatorOpen: boolean;
@@ -25,19 +24,20 @@ interface QuestionControlsProps {
   isLastQuestion: boolean;
   isInstaGrade: boolean;
   showCalculator: boolean;
+  canAdvance: boolean;
 }
 
 export default function QuestionControls({
   onNext,
   onPrev,
   onGrade,
-  onReset,
   onToggleCalculator,
   isCalculatorOpen,
   isFirstQuestion,
   isLastQuestion,
   isInstaGrade,
   showCalculator,
+  canAdvance,
 }: QuestionControlsProps) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -61,7 +61,7 @@ export default function QuestionControls({
               variant="outline"
               size="icon"
               onClick={onNext}
-              disabled={isLastQuestion}
+              disabled={isLastQuestion || !canAdvance}
             >
               <ChevronRight />
             </Button>
@@ -71,14 +71,6 @@ export default function QuestionControls({
       </div>
 
       <div className="flex items-center gap-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="outline" size="icon" onClick={onReset}>
-              <RotateCcw />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Reset Answer</TooltipContent>
-        </Tooltip>
         {showCalculator && (
           <Tooltip>
             <TooltipTrigger asChild>
