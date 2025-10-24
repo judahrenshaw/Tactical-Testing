@@ -5,7 +5,6 @@ import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebas
 import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { sendInvitationEmail } from '@/lib/mail';
 
 
 interface UsersContextType {
@@ -53,18 +52,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
         const invitationRef = doc(firestore, 'invitations', invitation.email);
         
-        // First, write the invitation document to the database.
-        // This is still necessary for the user creation flow on first login.
-        setDoc(invitationRef, invitation).then(() => {
-            // After successfully creating the invitation, send the email.
-            sendInvitationEmail(firestore, {
-                email: invitation.email,
-                name: invitation.name,
-                role: invitation.role,
-                // Assumes the app is hosted at the default Firebase domain
-                signInLink: `https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || window.location.origin}`
-            });
-        }).catch(serverError => {
+        setDoc(invitationRef, invitation).catch(serverError => {
             const contextualError = new FirestorePermissionError({
                 path: invitationRef.path,
                 operation: 'create',
