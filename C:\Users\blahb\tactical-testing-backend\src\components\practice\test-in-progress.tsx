@@ -244,12 +244,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
       if (event.key === 'Enter') {
         event.preventDefault();
         
-        const isCorrectInInstaGrade = isInstaGrade && currentAnswer?.firstAnswer === answerKey[currentQuestion - 1];
-
-        if(isInstaGrade && !isCorrectInInstaGrade && currentAnswer?.selectedAnswer){
-            return;
-        }
-
         if (isLastQuestion) {
           handleFinish();
         } else {
@@ -261,7 +255,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleNext, handleFinish, isLastQuestion, isInstaGrade, currentAnswer, answerKey, currentQuestion]);
+  }, [handleNext, handleFinish, isLastQuestion, currentAnswer, answerKey, currentQuestion]);
 
   if (!currentQuestion || !currentAnswer || !answerKey || answerKey.length === 0) {
     return <div>Loading test... If this persists, the answer key may be missing for this test.</div>;
