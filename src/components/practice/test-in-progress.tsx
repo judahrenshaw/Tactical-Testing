@@ -35,6 +35,7 @@ import {
   Eye,
   EyeOff,
   Calculator,
+  X,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
 import QuestionControls from './question-controls';
