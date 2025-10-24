@@ -129,24 +129,26 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    const existingAnswer = answers[questionNumber - 1];
+    setAnswers((prev) => {
+        const existingAnswer = prev[questionNumber - 1];
+        let updatedAnswer = { ...existingAnswer, ...newAnswer };
 
-    // In Insta-Grade, if an answer is already selected and the new change is for the answer, don't allow it to be changed.
-    if (isInstaGrade && existingAnswer.selectedAnswer && 'selectedAnswer' in newAnswer) {
-      return; // The first answer is locked for scoring purposes.
-    }
+        // NEW LOGIC: Authoritatively enforce the first answer in Insta-Grade mode.
+        if (isInstaGrade && existingAnswer.selectedAnswer) {
+            // If a new answer is being submitted, overwrite it with the existing one.
+            if ('selectedAnswer' in newAnswer) {
+                updatedAnswer.selectedAnswer = existingAnswer.selectedAnswer;
+            }
+        }
+        
+        if (isMockExam) {
+            updatedAnswer.isFinal = false;
+        }
 
-    // For all other cases (Mock Exam, or first answer in Practice), update as normal.
-    const updatedAnswer = { ...existingAnswer, ...newAnswer };
-    if (isMockExam) {
-        updatedAnswer.isFinal = false;
-    }
-
-    setAnswers((prev) =>
-      prev.map((ans, i) =>
-        i === questionNumber - 1 ? updatedAnswer : ans
-      )
-    );
+        return prev.map((ans, i) =>
+            i === questionNumber - 1 ? updatedAnswer : ans
+        );
+    });
   };
   
   const navigate = useCallback((newQuestionIndex: number) => {
