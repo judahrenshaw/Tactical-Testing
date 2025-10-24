@@ -51,7 +51,7 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
   const initialAnswers = useMemo(() => {
     let qNum = 1;
-    const answers = sectionsToTake.flatMap(sec => 
+    return sectionsToTake.flatMap(sec => 
         Array.from({ length: sec.questionCount }, () => ({
             questionNumber: qNum++,
             crossedOutAnswers: [],
@@ -61,8 +61,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             isFinal: false,
         }))
     );
-    console.log('[TestInProgress] Initial Answers Array Created:', answers);
-    return answers;
   }, [sectionsToTake]);
 
 
@@ -133,7 +131,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
 
 
   const handleAnswerChange = (questionNumber: number, newAnswer: Partial<AnswerAttempt>) => {
-    console.log(`[TestInProgress] handleAnswerChange called for Q#${questionNumber} with payload:`, newAnswer);
     setAnswers((prev) => {
         const newAnswers = [...prev];
         const existingAnswer = newAnswers[questionNumber - 1];
@@ -163,7 +160,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             ),
         });
 
-        console.log(`[TestInProgress] Answer for Q#${questionNumber} updated. Before:`, existingAnswer, 'After:', updatedAnswer);
         return newAnswers;
     });
   };
@@ -250,8 +246,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
             questionOffset += sec.questionCount;
         }
 
-        console.log('[TestInProgress] handleFinish called. Final answers array:', answers);
-        console.log('[TestInProgress] Final summaries array created:', summaries);
         setSummaryData(summaries);
         setIsFinished(true);
     }
@@ -368,5 +362,3 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
     </div>
   );
 }
-
-    
