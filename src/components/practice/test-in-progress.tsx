@@ -148,7 +148,7 @@ export default function TestInProgress({
     },
     [test, getChartForTest, isMockExam]
   );
-
+  
   const handleGradeOrFinish = useCallback(() => {
     const finalAnswers = answers.map((a) => ({ ...a, isFinal: true }));
     setAnswers(finalAnswers);
@@ -232,7 +232,7 @@ export default function TestInProgress({
   }, [currentSection, timeMultiplier, isMockExam]);
 
   const handleAnswerSelect = (value: string) => {
-    if (answerStatus === 'correct') return;
+    if (answerStatus === 'correct' && isInstaGrade) return;
 
     setIsPristine(false);
     setAnswers((prev) =>
@@ -364,20 +364,19 @@ export default function TestInProgress({
               | 'outline'
               | 'destructive'
               | 'success' = 'outline';
-            if (isSelected) {
-              if (answerStatus === 'correct') {
+              
+            if (isInstaGrade) {
+              if (isSelected) {
+                if (answerStatus === 'correct') buttonVariant = 'success';
+                else if (answerStatus === 'incorrect') buttonVariant = 'destructive';
+                else buttonVariant = 'secondary';
+              } else if (isRevealMode && isCorrect) {
                 buttonVariant = 'success';
-              } else if (answerStatus === 'incorrect') {
-                buttonVariant = 'destructive';
-              } else {
+              }
+            } else {
+              if (isSelected) {
                 buttonVariant = 'secondary';
               }
-            } else if (
-              isInstaGrade &&
-              isRevealMode &&
-              isCorrect
-            ) {
-              buttonVariant = 'success';
             }
 
             return (
@@ -390,7 +389,7 @@ export default function TestInProgress({
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
                   onClick={() => handleAnswerSelect(choice)}
-                  disabled={isCrossedOut || answerStatus === 'correct'}
+                  disabled={isCrossedOut || (isInstaGrade && answerStatus === 'correct')}
                 >
                   {choice}
                 </Button>
