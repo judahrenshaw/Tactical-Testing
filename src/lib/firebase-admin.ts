@@ -1,6 +1,7 @@
 
 import * as admin from 'firebase-admin';
 import type { Invitation } from '@/app/lib/types';
+import serviceAccount from '../../../service-account.json';
 
 function initializeAdmin() {
   console.log("Attempting to initialize Firebase Admin SDK...");
@@ -11,19 +12,7 @@ function initializeAdmin() {
   }
 
   try {
-    // When deployed to App Hosting, these variables are set automatically.
-    // For local development, they are read from .env.local.
-    const serviceAccount = {
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-    };
-
-    if (!serviceAccount.projectId || !serviceAccount.privateKey || !serviceAccount.clientEmail) {
-      throw new Error('Firebase service account environment variables are not set.');
-    }
-    
-    console.log("Initializing with service account from environment variables...");
+    console.log("Initializing with imported service account file...");
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount as admin.ServiceAccount),
     });
