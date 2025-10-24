@@ -4,6 +4,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Invitation } from '@/app/lib/types';
 import serviceAccount from '@/../service-account.json';
+import { getInvitationEmailHtml } from '@/lib/email-templates';
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!getApps().length) {
@@ -29,19 +30,16 @@ export async function POST(req: NextRequest) {
     const signInLink = new URL(req.nextUrl.origin);
     signInLink.searchParams.set('email', email);
     
-    // This correctly triggers the Trigger Email extension.
-    // However, the email is empty because the extension's configuration
-    // in the Firebase Console is likely pointing to the wrong templates collection.
-    // The collection should be set to "Email_templates".
+    // This is a hybrid approach.
+    // 1. We include `template: { name: 'invitation' }` because we know this is required to trigger the extension.
+    // 2. We include top-level `subject` and `html` fields, hoping the extension will use these as direct overrides.
     await db.collection('mail').add({
       to: email,
       template: {
-        name: 'invitation', 
-        data: {
-          name: name,
-          signInLink: signInLink.toString(),
-        },
+        name: 'invitation', // Required to trigger the extension
       },
+      subject: `You're invited to join Tactical Testing, ${name}!`,
+      html: getInvitationEmailHtml({ name, email, role, signInLink: signInLink.toString() }),
     });
 
     return NextResponse.json(
