@@ -1,122 +1,95 @@
-/**
- * @fileoverview Firestore Security Rules for Adaptive Prep Prototype
- *
- * Core Philosophy:
- * This ruleset enforces a role-based access control model with strict ownership constraints where applicable.
- * Users can only manage their own profiles and attempts.
- * Administrators and Super Admins have elevated privileges for managing tests.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profiles, with the 'role' field crucial for authorization.
- * - /users/{userId}/attempts/{attemptId}: Stores test attempts, accessible only to the owning user.
- * - /tests/{testId}: Stores test definitions, write-accessible only to admins.
- * - /scaleCharts/{scaleChartId} Public data
- *
- * Key Security Decisions:
- * - User listing is disabled to protect privacy.
- * - Admin/Super Admin roles are verified via custom claims on the user's auth token.
- * - All write operations require authentication.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the user is signed in.
-     */
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    /**
-     * @description Checks if the user's ID matches the requested user ID.
-     * @param {string} userId The user ID to compare against.
-     */
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    /**
-     * @description Checks if the user is an existing owner of the document.
-     * @param {string} userId The user ID to compare against.
-     */
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
-    }
-
-    /**
-     * @description Checks if the user has the 'Super Admin' role.
-     */
-    function isSuperAdmin() {
-      return isSignedIn() && request.auth.token.role == 'Super Admin';
-    }
-
-    /**
-     * @description Checks if the user has the 'Admin' role.
-     */
-    function isAdmin() {
-      return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
-    }
-    /**
-     * @description Rules for user profiles.
+     * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (create) User 'user_abc' can create their profile if their auth UID matches the userId.
-     * @allow (get,update,delete) User 'user_abc' can read/update/delete their profile if their auth UID matches the userId.
-     * @deny (create) User 'user_xyz' cannot create a profile for 'user_abc'.
-     * @deny (update) User 'user_xyz' cannot update the profile of 'user_abc'.
-     * @principle Enforces document ownership for writes, restricts access to a user's own data.
+     * @allow (create) - User with ID 'user123' can create their own profile.
+     *    Request: auth.uid = 'user123', resource.data.id = 'user123'
+     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their own profile.
+     *    Request: auth.uid = 'user123'
+     * @deny (create) - User with ID 'user456' cannot create a profile for 'user123'.
+     *    Request: auth.uid = 'user456', resource.data.id = 'user123'
+     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete the profile of 'user123'.
+     *    Request: auth.uid = 'user456'
+     * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
+      // Function to check if the user is signed in
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      //Function to check if the user is the owner of the account
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isExistingOwner(userId);
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isOwner(userId);
+      allow delete: if isOwner(userId);
     }
 
     /**
-     * @description Rules for student test attempts.
+     * @description Controls access to student attempt documents nested under a user profile.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create) User 'user_abc' can create an attempt under their profile.
-     * @allow (get,update,delete) User 'user_abc' can read/update/delete their own attempts.
-     * @deny (create) User 'user_xyz' cannot create an attempt under 'user_abc' profile.
-     * @deny (update) User 'user_xyz' cannot update the attempt of 'user_abc'.
-     * @principle Enforces document ownership for writes, restricts access to a user's own data tree.
+     * @allow (create) - User with ID 'user123' can create an attempt under their profile.
+     *    Request: auth.uid = 'user123'
+     * @allow (get, update, delete) - User with ID 'user123' can read/update/delete their own attempt 'attempt001'.
+     *    Request: auth.uid = 'user123'
+     * @deny (create) - User with ID 'user456' cannot create an attempt under the profile of 'user123'.
+     *    Request: auth.uid = 'user456'
+     * @deny (get, update, delete) - User with ID 'user456' cannot read/update/delete attempt 'attempt001' under the profile of 'user123'.
+     *    Request: auth.uid = 'user456'
+     * @principle Restricts access to a user's own data tree.
      */
     match /users/{userId}/attempts/{attemptId} {
+      // Function to check if the user is signed in
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      //Function to check if the user is the owner of the account
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
+      allow list: if false;
       allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if isOwner(userId);
     }
 
     /**
-     * @description Rules for test definitions.
+     * @description Controls access to test definition documents.
      * @path /tests/{testId}
-     * @allow (get,list) All authenticated users can read tests.
-     * @allow (create,update,delete) Only Admins and Super Admins can create/update/delete tests.
-     * @deny (create,update,delete) Regular users cannot create/update/delete tests.
-     * @principle Requires elevated privileges for managing tests.
+     * @allow (get, list) - Any signed-in user can read tests.
+     *    Request: auth.uid = 'user123'
+     * @allow (create, update, delete) - Only users with the 'Admin' or 'Super Admin' role can create, update, or delete tests.
+     *    Request: auth.uid = 'admin456', auth.token.role = 'Admin'
+     * @deny (create, update, delete) - User with ID 'user123' cannot create, update, or delete tests.
+     *    Request: auth.uid = 'user123'
+     * @principle Enforces role-based access control for administrative operations.
      */
     match /tests/{testId} {
-      allow get, list: if isSignedIn();
-      allow create: if isAdmin();
-      allow update: if isAdmin() && resource != null;
-      allow delete: if isAdmin() && resource != null;
-    }
+      // Function to check if the user is signed in
+      function isSignedIn() {
+        return request.auth != null;
+      }
 
-    /**
-     * @description Rules for scale charts.
-     * @path /scaleCharts/{scaleChartId}
-     * @allow (get,list) All users can read scale charts.
-     * @allow (create,update,delete) Only Admins and Super Admins can create/update/delete scale charts.
-     */
-    match /scaleCharts/{scaleChartId} {
-        allow get, list: if true;
-        allow create: if isSuperAdmin() || isAdmin();
-        allow update: if isSuperAdmin() || isAdmin() && resource != null;
-        allow delete: if isSuperAdmin() || isAdmin() && resource != null;
+      function isAdmin() {
+        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
+      }
+
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
   }
 }
