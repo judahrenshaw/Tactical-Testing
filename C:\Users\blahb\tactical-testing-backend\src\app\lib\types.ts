@@ -49,7 +49,7 @@ export interface ScaleMapping {
 }
 
 export interface ScaleChart {
-  id:string;
+  id: string;
   type: 'old' | 'new';
   sectionName: string;
   scale: ScaleMapping[];

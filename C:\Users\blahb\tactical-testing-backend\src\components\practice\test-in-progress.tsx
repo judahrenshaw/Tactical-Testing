@@ -10,7 +10,6 @@ import { useAuth } from '@/contexts/auth-context';
 import DesmosCalculator from './desmos-calculator';
 import { useAddMultipleAttempts } from '@/hooks/use-test-attempts';
 import { useScaleCharts } from '@/hooks/use-scale-charts';
-import { useToast } from '@/hooks/use-toast';
 
 const getScaledScore = (rawScore: number, scaleChart: ScaleChart | undefined): number => {
     if (!scaleChart || scaleChart.scale.length === 0) return 1; // Default to lowest score if no chart
@@ -41,7 +40,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
   const { user } = useAuth();
   const { getChartForTest } = useScaleCharts();
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const { toast } = useToast();
   
   const sectionsToTake = useMemo(() => isMockExam && examSections.length > 0 ? examSections : [section], [isMockExam, examSections, section]);
 
@@ -152,39 +150,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
         )
     );
   };
-
-  const handleAnswerSelectForToast = (choice: string) => {
-    // This function is just for the toast.
-    // It simulates the state update to show what the arrays will look like after the real update.
-    const questionNumber = currentQuestion;
-    const existingAnswer = answers[questionNumber - 1];
-    
-    const futureAnswers = answers.map((ans, i) => {
-      if (i === questionNumber - 1) {
-        const updatedAnswer: AnswerAttempt = { ...ans, selectedAnswer: choice };
-        if (isInstaGrade && !existingAnswer.firstAnswer) {
-          updatedAnswer.firstAnswer = choice;
-        }
-        return updatedAnswer;
-      }
-      return ans;
-    });
-
-    const firstAnswers = futureAnswers.map(a => a.firstAnswer ?? null);
-    const selectedAnswers = futureAnswers.map(a => a.selectedAnswer ?? null);
-    
-    toast({
-        title: `Answer Clicked (Q#${questionNumber})`,
-        description: (
-          <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
-            <code className="text-white text-xs whitespace-pre-wrap">
-              {`firstAnswers: ${JSON.stringify(firstAnswers)}\n\nselectedAnswers: ${JSON.stringify(selectedAnswers)}`}
-            </code>
-          </pre>
-        ),
-        duration: 5000,
-    });
-  }
   
   const navigate = useCallback((newQuestionIndex: number) => {
     if (advanceTimerRef.current) {
@@ -348,7 +313,6 @@ export default function TestInProgress({ test, section, onFinishTest, isInstaGra
                     section={currentSectionInfo.section}
                     answer={currentAnswer}
                     onAnswerChange={handleAnswerChange}
-                    onAnswerSelect={handleAnswerSelectForToast}
                     correctAnswer={isInstaGrade ? answerKey[currentQuestion - 1] : undefined}
                     onAdvance={handleAutoAdvance}
                     isReviewing={isReviewPhase}
