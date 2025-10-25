@@ -1,3 +1,4 @@
+
 'use client';
 
 import { AppSidebar } from '@/components/app-sidebar';
@@ -50,7 +51,7 @@ export default function DashboardLayout({
           <Sidebar>
             <AppSidebar />
           </Sidebar>
-          <div className="flex w-full flex-1 flex-col bg-pink-500">
+          <div className="flex w-full flex-1 flex-col bg-background">
             <header className="flex h-14 items-center gap-4 border-b bg-background px-4 md:hidden">
                 <SidebarTrigger />
                 <Logo />
