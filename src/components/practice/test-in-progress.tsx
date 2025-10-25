@@ -32,6 +32,7 @@ import {
   Minus,
   CheckCircle,
   Eye,
+  EyeOff,
   X,
   RefreshCw,
 } from 'lucide-react';
@@ -114,7 +115,7 @@ export default function TestInProgress({
       : 1;
 
   const answerChoices = useMemo(() => {
-    // For practice mode, always generate choices dynamically.
+    // Always use dynamic choices for practice mode. For mock exam, prefer pre-defined if available.
     if (isInstaGrade) {
         const isEven = currentQuestion % 2 === 0;
         const isMath = currentSection.name === 'Math';
@@ -130,8 +131,12 @@ export default function TestInProgress({
     }
     
     // Fallback for mock exams if choices aren't in the data for some reason.
+    const isEven = currentQuestion % 2 === 0;
     const isMath = currentSection.name === 'Math';
-    return isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+    if (isMath) {
+      return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
+    }
+    return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
   }, [currentSection, currentQuestion, isInstaGrade]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
@@ -547,7 +552,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'flex-1 justify-start p-3 h-auto',
+                    'flex-1 justify-start p-3 h-auto w-[calc(100%*1.4)]',
                     !isSelected && 'hover:bg-secondary/50',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
