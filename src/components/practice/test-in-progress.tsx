@@ -446,10 +446,7 @@ export default function TestInProgress({
                     <span className="font-semibold">
                         Correct Answer: {correctChoiceForDisplay}
                     </span>
-                </div>
-                <p className="text-sm text-green-700/90 dark:text-green-400/90">
-                    Explanation would appear here.
-                </p>
+                </div>             
             </div>
         </div>
     );
