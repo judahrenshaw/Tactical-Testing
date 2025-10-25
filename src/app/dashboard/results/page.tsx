@@ -10,7 +10,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { useTestAttempts, useDeleteAttempt } from '@/hooks/use-test-attempts';
-import type { TestSummaryData, Student } from '@/app/lib/types';
+import type { TestSummaryData } from '@/app/lib/types';
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -41,6 +41,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import Link from 'next/link';
+import { useScaleCharts } from '@/hooks/use-scale-charts';
 
 function DeleteAttemptDialog({
   attempt,
@@ -208,27 +209,39 @@ function ResultsPageContent() {
   const studentId = authUser?.role === 'Student' ? authUser.id : undefined;
 
   const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
+  const { getChartForTest, isLoading: isChartsLoading } = useScaleCharts();
   const deleteAttempt = useDeleteAttempt();
   const [attemptToDelete, setAttemptToDelete] = useState<TestSummaryData | null>(null);
 
-  const isLoading = isUserLoading || isAttemptsLoading;
+  const isLoading = isUserLoading || isAttemptsLoading || isChartsLoading;
   
   const canDelete = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
   
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
     const practice: TestSummaryData[] = [];
     const mock: TestSummaryData[] = [];
+    
     attempts.forEach(attempt => {
-      if (attempt.isMockExam) {
-        mock.push(attempt);
+      const scaleChart = getChartForTest(attempt.test, attempt.sectionName);
+      let scaledScore = 0;
+      if (scaleChart) {
+          const mapping = scaleChart.scale.find(m => m.raw === attempt.rawScore);
+          scaledScore = mapping ? mapping.scaled : 0;
+      }
+      
+      const updatedAttempt = { ...attempt, scaledScore };
+
+      if (updatedAttempt.isMockExam) {
+        mock.push(updatedAttempt);
       } else {
-        practice.push(attempt);
+        practice.push(updatedAttempt);
       }
     });
+
     practice.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
     mock.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
     return { practiceAttempts: practice, mockExamAttempts: mock };
-  }, [attempts]);
+  }, [attempts, getChartForTest]);
 
   const handleDeleteClick = (attempt: TestSummaryData) => {
     if (!canDelete) return;
@@ -318,5 +331,3 @@ function ResultsPageContent() {
 export default function ResultsPage() {
     return <ResultsPageContent />;
 }
-
-    

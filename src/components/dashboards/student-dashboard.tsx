@@ -20,6 +20,7 @@ import { ScoreProgressChart, type SectionScoresData } from '../charts/score-prog
 import { CompositeScoreChart, type CompositeScoreData } from '../charts/composite-score-chart';
 import { TimePerQuestionChart } from '../charts/time-per-question-chart';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useScaleCharts } from '@/hooks/use-scale-charts';
 
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
@@ -29,7 +30,7 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
     Science: 52.5,
 };
 
-function generateChartData(attempts: TestSummaryData[], isMockExam: boolean) {
+function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, getChartForTest: Function) {
     
     const sortedAttempts = [...attempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
@@ -58,11 +59,18 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean) {
         const compositeEligibleScores: number[] = [];
 
         instance.forEach(sectionAttempt => {
+            const scaleChart = getChartForTest(sectionAttempt.test, sectionAttempt.sectionName);
+            let scaledScore = 0;
+            if (scaleChart) {
+                const mapping = scaleChart.scale.find((m: any) => m.raw === sectionAttempt.rawScore);
+                scaledScore = mapping ? mapping.scaled : 0;
+            }
+
             if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(sectionAttempt.sectionName)) {
-                (sectionScoreData as any)[sectionAttempt.sectionName] = sectionAttempt.scaledScore;
+                (sectionScoreData as any)[sectionAttempt.sectionName] = scaledScore;
 
                 if (isMockExam && ['English', 'Math', 'Reading', 'Science'].includes(sectionAttempt.sectionName)) {
-                    compositeEligibleScores.push(sectionAttempt.scaledScore);
+                    compositeEligibleScores.push(scaledScore);
                 }
             }
         });
@@ -107,15 +115,17 @@ function PerformanceCharts({
     attempts,
     isMockExam,
     isOwnDashboard,
+    getChartForTest
 }: {
     attempts: TestSummaryData[];
     isMockExam: boolean;
     isOwnDashboard: boolean;
+    getChartForTest: Function;
 }) {
     const { sectionScores, compositeScores, timePerQuestion } = useMemo(() => {
         if (!attempts || attempts.length === 0) return { sectionScores: [], compositeScores: [], timePerQuestion: [] };
-        return generateChartData(attempts, isMockExam);
-      }, [attempts, isMockExam]);
+        return generateChartData(attempts, isMockExam, getChartForTest);
+      }, [attempts, isMockExam, getChartForTest]);
 
     const hasChartData = sectionScores.length > 0;
 
@@ -185,6 +195,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
+  const { getChartForTest, isLoading: areChartsLoading } = useScaleCharts();
   
   const user = useMemo(() => {
     if (studentId) {
@@ -194,7 +205,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   }, [studentId, authUser, users]);
   
   const isOwnDashboard = !studentId || authUser?.id === studentId;
-  const isLoading = isAttemptsLoading || isUsersLoading;
+  const isLoading = isAttemptsLoading || isUsersLoading || areChartsLoading;
 
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
     const practice: TestSummaryData[] = [];
@@ -237,10 +248,10 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
                 <TabsTrigger value="practice">Practice Section Performance</TabsTrigger>
             </TabsList>
             <TabsContent value="mock_exams">
-                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} />
+                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} getChartForTest={getChartForTest} />
             </TabsContent>
             <TabsContent value="practice">
-                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} />
+                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} getChartForTest={getChartForTest} />
             </TabsContent>
         </Tabs>
       </div>
