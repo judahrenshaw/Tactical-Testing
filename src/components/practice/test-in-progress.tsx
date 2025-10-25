@@ -112,6 +112,27 @@ export default function TestInProgress({
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
 
+  const handleGoToNextQuestion = useCallback(() => {
+    if (currentQuestion < currentSection.questionCount) {
+      setCurrentQuestion(currentQuestion + 1);
+      setAnswerStatus('unanswered');
+      setIsRevealMode(false);
+    } else {
+        // If it's the last question, just finish the test
+        setIsConfirming(true);
+    }
+  }, [currentQuestion, currentSection.questionCount]);
+
+  useEffect(() => {
+    if (isInstaGrade && answerStatus === 'correct') {
+        const timer = setTimeout(() => {
+            handleGoToNextQuestion();
+        }, 700);
+
+        return () => clearTimeout(timer);
+    }
+  }, [answerStatus, isInstaGrade, handleGoToNextQuestion]);
+
   const calculateScore = useCallback(
     (
       section: TestSection,
@@ -213,13 +234,6 @@ export default function TestInProgress({
     };
   }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
 
-  const handleGoToNextQuestion = () => {
-    if (currentQuestion < currentSection.questionCount) {
-      setCurrentQuestion(currentQuestion + 1);
-      setAnswerStatus('unanswered');
-      setIsRevealMode(false);
-    }
-  };
   
   useEffect(() => {
     setAnswers(getInitialAnswers(currentSection));
@@ -412,8 +426,8 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'flex-1 justify-start p-3 h-auto hover:bg-muted/50',
-                    isSelected && !isInstaGrade && 'bg-secondary hover:bg-secondary/80',
+                    'flex-1 justify-start p-3 h-auto',
+                    !isSelected && 'hover:bg-secondary/50',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
