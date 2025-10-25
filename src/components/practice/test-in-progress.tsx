@@ -455,9 +455,9 @@ export default function TestInProgress({
             {isInstaGrade && (
                 <div className="w-full">
                     {answerStatus === 'incorrect' && !isRevealMode && (
-                        <div className="flex flex-wrap gap-4 items-center justify-center rounded-md border bg-muted p-4 w-full">
-                            <p className="font-semibold text-muted-foreground text-center sm:text-left">Not quite. Try again or reveal the answer.</p>
-                            <div className="flex gap-2">
+                        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 rounded-md border bg-muted p-4 w-full">
+                            <p className="font-semibold text-muted-foreground text-center sm:text-left flex-1">Not quite. Try again or reveal the answer.</p>
+                            <div className="flex gap-2 shrink-0">
                                 <Button variant="secondary" onClick={handleTryAgain}>
                                     <RefreshCw className="mr-2 h-4 w-4" /> Try Again
                                 </Button>
