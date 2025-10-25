@@ -1,0 +1,611 @@
+
+'use client';
+import type {
+  Test,
+  TestSection,
+  AnswerAttempt,
+  TestSummaryData,
+  Student,
+} from '@/app/lib/types';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '../ui/card';
+import { Button } from '../ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Progress } from '../ui/progress';
+import {
+  Circle,
+  Minus,
+  CheckCircle,
+  Eye,
+  EyeOff,
+  X,
+  RefreshCw,
+} from 'lucide-react';
+import AnswerGrid from './answer-sheet';
+import QuestionControls from './question-controls';
+import TestSummary from './test-summary';
+import { useAuth } from '@/contexts/auth-context';
+import { useScaleCharts } from '@/hooks/use-scale-charts';
+import { Skeleton } from '../ui/skeleton';
+import DesmosCalculator from './desmos-calculator';
+import { cn } from '@/lib/utils';
+import Script from 'next/script';
+
+const ODD_CHOICES_4 = ['A', 'B', 'C', 'D'];
+const EVEN_CHOICES_4 = ['F', 'G', 'H', 'J'];
+const ODD_CHOICES_5 = ['A', 'B', 'C', 'D', 'E'];
+const EVEN_CHOICES_5 = ['F', 'G', 'H', 'J', 'K'];
+
+
+function getInitialAnswers(section: TestSection): AnswerAttempt[] {
+  return Array.from({ length: section.questionCount }, (_, i) => ({
+    questionNumber: i + 1,
+    crossedOutAnswers: [],
+    isDit: false,
+    isDash: false,
+    timeSpent: 0,
+    isFinal: false,
+  }));
+}
+
+interface TestInProgressProps {
+  test: Test;
+  section: TestSection;
+  onFinishTest: () => void;
+  isInstaGrade: boolean;
+  isMockExam?: boolean;
+  examSections?: TestSection[];
+}
+
+export default function TestInProgress({
+  test,
+  section: initialSection,
+  onFinishTest,
+  isInstaGrade,
+  isMockExam = false,
+  examSections = [],
+}: TestInProgressProps) {
+  const { user } = useAuth();
+  const { getChartForTest, isLoading: areChartsLoading } = useScaleCharts();
+
+  const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
+  const currentSection = isMockExam
+    ? examSections[currentSectionIndex]
+    : initialSection;
+
+  const [answers, setAnswers] = useState<AnswerAttempt[]>(() =>
+    getInitialAnswers(currentSection)
+  );
+  const [currentQuestion, setCurrentQuestion] = useState(1);
+  const [timeRemaining, setTimeRemaining] = useState(
+    currentSection.timeInMinutes * 60
+  );
+  const [isTestFinished, setIsTestFinished] = useState(false);
+  const [isGrading, setIsGrading] = useState(false);
+  const [isPristine, setIsPristine] = useState(true);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isRevealMode, setIsRevealMode] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  const [testSummaryData, setTestSummaryData] = useState<
+    Omit<TestSummaryData, 'id' | 'completedAt'>[]
+  >([]);
+
+  const [answerStatus, setAnswerStatus] = useState<
+    'unanswered' | 'correct' | 'incorrect'
+  >('unanswered');
+
+  const timeMultiplier =
+    user?.role === 'Student'
+      ? (user as Student).accommodations?.timeMultiplier || 1
+      : 1;
+
+  const answerChoices = useMemo(() => {
+    if (currentSection.answerChoices && currentSection.answerChoices.length > 0) {
+      return currentSection.answerChoices;
+    }
+    const isEven = currentQuestion % 2 === 0;
+    const isMath = currentSection.name === 'Math';
+    
+    if (isMath) {
+      return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
+    }
+    return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
+  }, [currentSection, currentQuestion]);
+
+  const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
+
+  const handleGoToNextQuestion = useCallback(() => {
+    if (currentQuestion < currentSection.questionCount) {
+      setCurrentQuestion(currentQuestion + 1);
+      setAnswerStatus('unanswered');
+      setIsRevealMode(false);
+    } else {
+        // If it's the last question, just finish the test
+        setIsConfirming(true);
+    }
+  }, [currentQuestion, currentSection.questionCount]);
+
+  useEffect(() => {
+    if (isInstaGrade && answerStatus === 'correct') {
+        const timer = setTimeout(() => {
+            handleGoToNextQuestion();
+        }, 700);
+
+        return () => clearTimeout(timer);
+    }
+  }, [answerStatus, isInstaGrade, handleGoToNextQuestion]);
+
+  const calculateScore = useCallback(
+    (
+      section: TestSection,
+      finalAnswers: AnswerAttempt[]
+    ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
+      const rawScore = finalAnswers.reduce((score, ans, index) => {
+        const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
+        const isCorrect =
+          answerToGrade === section.answers[index]?.trim();
+        return isCorrect ? score + 1 : score;
+      }, 0);
+
+      let scaledScore = 0;
+      const scaleChart = getChartForTest(test, section.name);
+      if (scaleChart) {
+        const mapping = scaleChart.scale.find((m) => m.raw === rawScore);
+        scaledScore = mapping ? mapping.scaled : 0;
+      }
+
+      const totalTime = finalAnswers.reduce(
+        (sum, ans) => sum + ans.timeSpent,
+        0
+      );
+
+      const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
+        test,
+        sectionName: section.name,
+        answers: finalAnswers,
+        rawScore,
+        scaledScore,
+        totalTime,
+        isMockExam,
+      };
+
+      return summary;
+    },
+    [test, getChartForTest, isMockExam]
+  );
+  
+  const handleGradeOrFinish = useCallback(() => {
+    const finalAnswers = answers.map((a) => ({ ...a, isFinal: true }));
+    setAnswers(finalAnswers);
+
+    const summary = calculateScore(currentSection, finalAnswers);
+
+    if (isMockExam) {
+      const updatedSummaries = [...testSummaryData, summary];
+      setTestSummaryData(updatedSummaries);
+
+      if (currentSectionIndex < examSections.length - 1) {
+        setCurrentSectionIndex(currentSectionIndex + 1);
+      } else {
+        setIsTestFinished(true);
+        setIsGrading(true);
+      }
+    } else {
+      setTestSummaryData([summary]);
+      setIsTestFinished(true);
+      setIsGrading(true);
+    }
+  }, [
+    answers,
+    calculateScore,
+    currentSection,
+    isMockExam,
+    testSummaryData,
+    currentSectionIndex,
+    examSections.length,
+  ]);
+
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+
+    if (!isTestFinished && !isPristine) {
+      timer = setInterval(() => {
+        if (isMockExam) {
+          setTimeRemaining((prevTime) => {
+            if (prevTime > 1) {
+              return prevTime - 1;
+            } else {
+              handleGradeOrFinish();
+              return 0;
+            }
+          });
+        }
+
+        setAnswers((prevAnswers) =>
+          prevAnswers.map((ans, index) =>
+            index === currentQuestion - 1
+              ? { ...ans, timeSpent: ans.timeSpent + 1 }
+              : ans
+          )
+        );
+      }, 1000);
+    }
+
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
+
+  
+  useEffect(() => {
+    setAnswers(getInitialAnswers(currentSection));
+    if (isMockExam) {
+      setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
+    }
+    setCurrentQuestion(1);
+    setIsPristine(true);
+    setIsCalculatorOpen(false);
+    setIsRevealMode(false);
+    setAnswerStatus('unanswered');
+  }, [currentSection, timeMultiplier, isMockExam]);
+
+  const handleAnswerSelect = (value: string) => {
+    if (answerStatus === 'correct' && isInstaGrade) return;
+
+    setIsPristine(false);
+    setAnswers((prev) =>
+      prev.map((ans, i) =>
+        i === currentQuestion - 1
+          ? {
+              ...ans,
+              selectedAnswer: value,
+              firstAnswer:
+                ans.firstAnswer === undefined ? value : ans.firstAnswer,
+            }
+          : ans
+      )
+    );
+
+    if (isInstaGrade) {
+      if (value === correctAnswer) {
+        setAnswerStatus('correct');
+      } else {
+        setAnswerStatus('incorrect');
+      }
+    }
+  };
+
+  const handleCrossOut = (choice: string) => {
+    setAnswers((prev) =>
+      prev.map((ans, i) => {
+        if (i !== currentQuestion - 1) return ans;
+        const crossed = ans.crossedOutAnswers.includes(choice)
+          ? ans.crossedOutAnswers.filter((c) => c !== choice)
+          : [...ans.crossedOutAnswers, choice];
+        return { ...ans, crossedOutAnswers: crossed };
+      })
+    );
+  };
+
+  const handleMark = (markType: 'isDit' | 'isDash') => {
+    setAnswers((prev) =>
+      prev.map((ans, i) => {
+        if (i !== currentQuestion - 1) return ans;
+        const isDit = markType === 'isDit' ? !ans.isDit : false;
+        const isDash = markType === 'isDash' ? !ans.isDash : false;
+        return { ...ans, isDit, isDash };
+      })
+    );
+  };
+
+  const handleTryAgain = () => {
+    setAnswerStatus('unanswered');
+    setIsRevealMode(false);
+    setAnswers((prev) =>
+      prev.map((ans, i) =>
+        i === currentQuestion - 1
+          ? {
+              ...ans,
+              selectedAnswer: undefined,
+            }
+          : ans
+      )
+    );
+  };
+
+  const confirmGrade = () => {
+    setIsConfirming(false);
+    handleGradeOrFinish();
+  };
+
+  const currentAnswer = answers[currentQuestion - 1];
+  const progress = (currentQuestion / currentSection.questionCount) * 100;
+  const minutes = Math.floor(timeRemaining / 60);
+  const seconds = timeRemaining % 60;
+  const showCalculator = currentSection.name === 'Math';
+  const canAdvance = !isInstaGrade || answerStatus === 'correct';
+
+  if (areChartsLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Skeleton className="h-96 w-full max-w-4xl" />
+      </div>
+    );
+  }
+
+  if (isGrading) {
+    return (
+      <TestSummary
+        data={testSummaryData}
+        onStartNewTest={onFinishTest}
+        isMockExam={isMockExam}
+      />
+    );
+  }
+
+  const renderFeedback = () => {
+    // This container is always rendered but its content is conditional, preventing layout shifts
+    // The min-height ensures it occupies space even when empty.
+    return (
+      <div className="w-full min-h-[96px] flex flex-col items-center justify-center">
+        {/* Incorrect Feedback */}
+        <div
+          className={cn(
+            'w-full transition-opacity',
+            answerStatus === 'incorrect' && !isRevealMode
+              ? 'opacity-100'
+              : 'opacity-0 h-0'
+          )}
+        >
+          <div className="rounded-md border bg-muted p-4">
+              <div className="flex flex-col gap-4 items-center">
+                  <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
+                  <div className="flex gap-2 justify-center">
+                      <Button variant="secondary" onClick={handleTryAgain}>
+                          <RefreshCw className="mr-2 h-4 w-4" /> Try Again
+                      </Button>
+                      <Button
+                          variant="outline"
+                          onClick={() => setIsRevealMode(true)}
+                      >
+                          <Eye className="mr-2 h-4 w-4" />
+                          Reveal
+                      </Button>
+                  </div>
+              </div>
+          </div>
+        </div>
+  
+        {/* Correct/Reveal Feedback */}
+        <div
+          className={cn(
+            'w-full transition-opacity',
+            isRevealMode || answerStatus === 'correct'
+              ? 'opacity-100'
+              : 'opacity-0 h-0'
+          )}
+        >
+           <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2">
+              <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
+                  <CheckCircle className="h-5 w-5" />
+                  <span className="font-semibold">
+                      Correct Answer: {correctAnswer}
+                  </span>
+              </div>
+              <p className="text-sm text-green-700/90 dark:text-green-400/90">
+                  Explanation would appear here.
+              </p>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const mainContent = (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between">
+          <div>
+            <CardTitle className="font-headline text-2xl">
+              {test.title} - {currentSection.name}
+            </CardTitle>
+            <div className="flex items-center gap-4 mt-1">
+              <p className="text-sm text-muted-foreground">
+                Question {currentQuestion} of {currentSection.questionCount}
+              </p>
+               <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleMark('isDit')}
+                  className={cn(
+                      'h-auto px-2 py-1 text-xs',
+                      currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+                  )}
+                >
+                  <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleMark('isDash')}
+                  className={cn(
+                    'h-auto px-2 py-1 text-xs',
+                    currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+                  )}
+                >
+                  <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+                </Button>
+              </div>
+            </div>
+          </div>
+          {isMockExam && (
+            <div className="flex flex-col items-end">
+              <div className="text-lg font-semibold">
+                {minutes}:{seconds < 10 ? `0${seconds}` : seconds}
+              </div>
+              <p className="text-xs text-muted-foreground">Time Remaining</p>
+            </div>
+          )}
+        </div>
+        <Progress value={progress} className="mt-4" />
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <p className="font-semibold text-lg">Question {currentQuestion}</p>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {answerChoices.map((choice) => {
+            const isCrossedOut =
+              currentAnswer?.crossedOutAnswers.includes(choice);
+            const isSelected = currentAnswer?.selectedAnswer === choice;
+            const isCorrect = choice === correctAnswer;
+
+            let buttonVariant:
+              | 'secondary'
+              | 'outline'
+              | 'destructive'
+              | 'success' = 'outline';
+              
+            if (isInstaGrade) {
+              if (isSelected) {
+                if (answerStatus === 'correct') buttonVariant = 'success';
+                else if (answerStatus === 'incorrect') buttonVariant = 'destructive';
+                else buttonVariant = 'secondary';
+              } else if (isRevealMode && isCorrect) {
+                buttonVariant = 'success';
+              }
+            } else {
+              if (isSelected) {
+                buttonVariant = 'secondary';
+              }
+            }
+
+            return (
+              <div key={choice} className="flex items-center gap-3">
+                <Button
+                  variant={buttonVariant}
+                  className={cn(
+                    'flex-1 justify-start p-3 h-auto',
+                    !isSelected && 'hover:bg-secondary/50',
+                    isCrossedOut &&
+                      'cursor-not-allowed text-muted-foreground line-through'
+                  )}
+                  onClick={() => handleAnswerSelect(choice)}
+                  disabled={isCrossedOut || (isInstaGrade && answerStatus === 'correct')}
+                >
+                  {choice}
+                </Button>
+                {!isInstaGrade && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => handleCrossOut(choice)}
+                    aria-label={`Cross out answer ${choice}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {isCalculatorOpen && showCalculator && <DesmosCalculator />}
+      </CardContent>
+      <CardFooter className="flex flex-col gap-4">
+        <QuestionControls
+          onNext={handleGoToNextQuestion}
+          onPrev={() =>
+            setCurrentQuestion((q) => {
+              const newQ = Math.max(q - 1, 1);
+              if (newQ !== q) {
+                setAnswerStatus('unanswered');
+                setIsRevealMode(false);
+              }
+              return newQ;
+            })
+          }
+          onGrade={() => setIsConfirming(true)}
+          onToggleCalculator={() => setIsCalculatorOpen((o) => !o)}
+          isCalculatorOpen={isCalculatorOpen}
+          isFirstQuestion={currentQuestion === 1}
+          isLastQuestion={currentQuestion === currentSection.questionCount}
+          isInstaGrade={isInstaGrade}
+          showCalculator={showCalculator}
+          canAdvance={canAdvance}
+        />
+      </CardFooter>
+    </Card>
+  );
+
+  return (
+    <div className="container mx-auto max-w-7xl py-4 sm:py-8">
+      <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
+      {isInstaGrade ? (
+        <div className="mx-auto max-w-3xl">
+          {mainContent}
+          <div className="mt-4">
+            {renderFeedback()}
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">{mainContent}</div>
+          <div className="order-first lg:order-last">
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-headline">Answer Sheet</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <AnswerGrid
+                  section={currentSection}
+                  answers={answers}
+                  currentQuestion={currentQuestion}
+                  onQuestionSelect={setCurrentQuestion}
+                />
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Are you sure you want to finish this section?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {isMockExam && currentSectionIndex < examSections.length - 1
+                ? 'You cannot return to this section. You will proceed to the next section.'
+                : 'Any unanswered questions will be marked as incorrect. You cannot return to this section once you finish.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmGrade}>
+              {isMockExam && currentSectionIndex < examSections.length - 1
+                ? 'Next Section'
+                : 'Finish & Grade'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
