@@ -545,7 +545,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-full justify-start p-3 h-auto hover:bg-secondary',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
