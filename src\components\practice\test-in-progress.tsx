@@ -366,8 +366,8 @@ export default function TestInProgress({
         <div className="w-full min-h-[108px] flex flex-col justify-center relative">
             {/* Incorrect Feedback */}
             <div className={cn(
-                "rounded-md border bg-muted p-4 transition-opacity w-full",
-                showIncorrect ? "opacity-100" : "opacity-0"
+                "rounded-md border bg-muted p-4 transition-opacity w-full absolute top-0 left-0",
+                showIncorrect ? "opacity-100" : "opacity-0 pointer-events-none"
             )}>
                 <div className="flex flex-col gap-4 items-center">
                     <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
