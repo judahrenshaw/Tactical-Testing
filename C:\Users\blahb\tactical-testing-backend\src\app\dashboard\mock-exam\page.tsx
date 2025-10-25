@@ -84,13 +84,13 @@ function MockExamPageContent() {
   }
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="max-w-4xl mx-auto py-8">
       <PageHeader
         title="Mock Exam"
         description="Take a full-length mock exam to simulate test day."
       />
-      <div className="flex-1 flex items-center justify-center p-4">
-        <Card className="w-full max-w-2xl">
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <Card className="w-full">
           <CardHeader>
             <CardTitle className="font-headline">
               Start a New Mock Exam
