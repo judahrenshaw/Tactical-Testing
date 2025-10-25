@@ -28,11 +28,11 @@ body {
     --border: 206 30% 88%;
     --input: 206 30% 88%;
     --ring: 14 69% 62%;
-    --chart-1: 220 70% 50%; /* Royal Blue */
-    --chart-2: 0 70% 50%; /* Red */
-    --chart-3: 120 60% 45%; /* Green */
-    --chart-4: 60 90% 60%;  /* Yellow */
-    --chart-5: 280 70% 55%; /* Purple */
+    --chart-1: 220 70% 50%; /* Royal Blue for English */
+    --chart-2: 0 70% 50%;   /* Red for Math */
+    --chart-3: 120 60% 45%; /* Green for Science */
+    --chart-4: 60 90% 60%;  /* Yellow for Writing */
+    --chart-5: 280 70% 55%; /* Purple for Reading */
     --radius: 0.5rem;
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 210 25% 20%;
@@ -63,11 +63,11 @@ body {
     --border: 210 25% 20%;
     --input: 210 25% 20%;
     --ring: 14 69% 62%;
-    --chart-1: 220 70% 60%; /* Lighter Royal Blue */
-    --chart-2: 0 70% 60%; /* Lighter Red */
-    --chart-3: 120 60% 55%; /* Lighter Green */
-    --chart-4: 60 90% 70%;  /* Lighter Yellow */
-    --chart-5: 280 70% 65%; /* Lighter Purple */
+    --chart-1: 220 70% 60%; /* Lighter Royal Blue for English */
+    --chart-2: 0 70% 60%;   /* Lighter Red for Math */
+    --chart-3: 120 60% 55%; /* Lighter Green for Science */
+    --chart-4: 60 90% 70%;  /* Lighter Yellow for Writing */
+    --chart-5: 280 70% 65%; /* Lighter Purple for Reading */
     --sidebar-background: 210 25% 12%;
     --sidebar-foreground: 206 44% 95%;
     --sidebar-primary: 206 44% 95%;

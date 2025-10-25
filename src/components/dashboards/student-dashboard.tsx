@@ -30,7 +30,7 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
     Science: 52.5,
 };
 
-function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, getChartForTest: Function) {
+function generateChartData(attempts: TestSummaryData[], isMockExam: boolean) {
     
     const sortedAttempts = [...attempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
@@ -39,7 +39,7 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, get
     if (isMockExam) {
         const instancesMap = new Map<string, TestSummaryData[]>();
         sortedAttempts.forEach(attempt => {
-            const key = attempt.sessionId || attempt.id;
+            const key = attempt.sessionId || `session_${attempt.id}`; // fallback for older data
             if (!instancesMap.has(key)) {
                 instancesMap.set(key, []);
             }
@@ -60,16 +60,7 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, get
         const compositeEligibleScores: number[] = [];
 
         instance.forEach(sectionAttempt => {
-            const scaleChart = getChartForTest(sectionAttempt.test, sectionAttempt.sectionName);
-            let scaledScore = 0;
-            if (scaleChart) {
-                const mapping = scaleChart.scale.find((m: any) => m.raw === sectionAttempt.rawScore);
-                scaledScore = mapping ? mapping.scaled : 0;
-            } else {
-                // If no scale chart, use raw score for display if needed, or keep 0
-                // For this dashboard, we need scaled scores, so 0 is a reasonable default.
-                scaledScore = sectionAttempt.scaledScore || 0;
-            }
+            const scaledScore = sectionAttempt.scaledScore || 0;
 
             if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(sectionAttempt.sectionName)) {
                 (sectionScoreData as any)[sectionAttempt.sectionName] = scaledScore;
@@ -119,18 +110,16 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, get
 function PerformanceCharts({
     attempts,
     isMockExam,
-    isOwnDashboard,
-    getChartForTest
+    isOwnDashboard
 }: {
     attempts: TestSummaryData[];
     isMockExam: boolean;
     isOwnDashboard: boolean;
-    getChartForTest: Function;
 }) {
     const { sectionScores, compositeScores, timePerQuestion } = useMemo(() => {
         if (!attempts || attempts.length === 0) return { sectionScores: [], compositeScores: [], timePerQuestion: [] };
-        return generateChartData(attempts, isMockExam, getChartForTest);
-      }, [attempts, isMockExam, getChartForTest]);
+        return generateChartData(attempts, isMockExam);
+      }, [attempts, isMockExam]);
 
     const hasChartData = sectionScores.length > 0;
 
@@ -153,7 +142,7 @@ function PerformanceCharts({
     return (
         <div className="grid gap-6 xl:grid-cols-2">
             {isMockExam && compositeScores.length > 0 && (
-                <Card className="shadow-sm">
+                <Card className="shadow-sm xl:col-span-2">
                     <CardHeader>
                         <CardTitle className="font-headline">Composite Score Trend</CardTitle>
                         <CardDescription>
@@ -177,7 +166,7 @@ function PerformanceCharts({
                 </CardContent>
             </Card>
             {timePerQuestion.length > 0 && (
-                 <Card className="shadow-sm xl:col-span-2">
+                 <Card className="shadow-sm">
                     <CardHeader>
                         <CardTitle className="font-headline">
                         Average Time Per Question
@@ -200,7 +189,6 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
-  const { getChartForTest, isLoading: areChartsLoading } = useScaleCharts();
   
   const user = useMemo(() => {
     if (studentId) {
@@ -210,7 +198,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   }, [studentId, authUser, users]);
   
   const isOwnDashboard = !studentId || authUser?.id === studentId;
-  const isLoading = isAttemptsLoading || isUsersLoading || areChartsLoading;
+  const isLoading = isAttemptsLoading || isUsersLoading;
 
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
     const practice: TestSummaryData[] = [];
@@ -253,10 +241,10 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
                 <TabsTrigger value="practice">Practice Section Performance</TabsTrigger>
             </TabsList>
             <TabsContent value="mock_exams">
-                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} getChartForTest={getChartForTest} />
+                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} />
             </TabsContent>
             <TabsContent value="practice">
-                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} getChartForTest={getChartForTest} />
+                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} />
             </TabsContent>
         </Tabs>
       </div>
@@ -269,5 +257,3 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
         <StudentDashboardContent studentId={studentId} />
     )
 }
-
-    

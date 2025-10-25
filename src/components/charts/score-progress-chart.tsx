@@ -25,10 +25,6 @@ const chartConfig = {
     label: 'Math',
     color: 'hsl(var(--chart-2))',
   },
-  Reading: {
-    label: 'Reading',
-    color: 'hsl(var(--chart-5))',
-  },
   Science: {
     label: 'Science',
     color: 'hsl(var(--chart-3))',
@@ -36,6 +32,10 @@ const chartConfig = {
   Writing: {
     label: 'Writing',
     color: 'hsl(var(--chart-4))',
+  },
+  Reading: {
+    label: 'Reading',
+    color: 'hsl(var(--chart-5))',
   },
 };
 
