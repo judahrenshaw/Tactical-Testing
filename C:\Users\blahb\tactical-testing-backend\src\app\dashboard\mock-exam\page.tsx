@@ -84,7 +84,7 @@ function MockExamPageContent() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto py-8">
+    <>
       <PageHeader
         title="Mock Exam"
         description="Take a full-length mock exam to simulate test day."
@@ -129,7 +129,7 @@ function MockExamPageContent() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </>
   );
 }
 

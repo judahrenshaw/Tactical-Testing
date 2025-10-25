@@ -67,7 +67,7 @@ function PracticePageContent() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto py-8">
+    <>
       <PageHeader
         title="Practice Test"
         description="Choose a test and section to begin."
@@ -147,7 +147,7 @@ function PracticePageContent() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </>
   );
 }
 
