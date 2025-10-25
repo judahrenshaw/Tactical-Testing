@@ -35,6 +35,8 @@ import {
   EyeOff,
   X,
   RefreshCw,
+  StepForward,
+  StepBack,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
 import QuestionControls from './question-controls';
@@ -70,6 +72,7 @@ interface TestInProgressProps {
   isInstaGrade: boolean;
   isMockExam?: boolean;
   examSections?: TestSection[];
+  initialState?: any | null;
 }
 
 export default function TestInProgress({
@@ -79,31 +82,34 @@ export default function TestInProgress({
   isInstaGrade,
   isMockExam = false,
   examSections = [],
+  initialState = null
 }: TestInProgressProps) {
   const { user } = useAuth();
   const { getChartForTest, isLoading: areChartsLoading } = useScaleCharts();
 
-  const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
+  const [currentSectionIndex, setCurrentSectionIndex] = useState(initialState?.currentSectionIndex || 0);
   const currentSection = isMockExam
     ? examSections[currentSectionIndex]
     : initialSection;
 
-  const [answers, setAnswers] = useState<AnswerAttempt[]>(() =>
-    getInitialAnswers(currentSection)
+  const [answers, setAnswers] = useState<AnswerAttempt[]>(
+    initialState?.answers || (() => getInitialAnswers(currentSection))
   );
-  const [currentQuestion, setCurrentQuestion] = useState(1);
+  const [currentQuestion, setCurrentQuestion] = useState(initialState?.currentQuestion || 1);
   const [timeRemaining, setTimeRemaining] = useState(
-    currentSection.timeInMinutes * 60
+    initialState?.timeRemaining || currentSection.timeInMinutes * 60
   );
   const [isTestFinished, setIsTestFinished] = useState(false);
   const [isGrading, setIsGrading] = useState(false);
-  const [isPristine, setIsPristine] = useState(true);
+  const [isPristine, setIsPristine] = useState(!initialState);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [reviewStage, setReviewStage] = useState<'dits' | 'dashes' | null>(null);
+  const [showReviewPrompt, setShowReviewPrompt] = useState(false);
   const [isRevealMode, setIsRevealMode] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
     Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]
-  >([]);
+  >(initialState?.testSummaryData || []);
 
   const [answerStatus, setAnswerStatus] = useState<
     'unanswered' | 'correct' | 'incorrect'
@@ -113,6 +119,24 @@ export default function TestInProgress({
     user?.role === 'Student'
       ? (user as Student).accommodations?.timeMultiplier || 1
       : 1;
+
+  const ditQuestionNumbers = useMemo(() => {
+    return answers
+      .filter(a => a.isDit)
+      .map(a => a.questionNumber);
+  }, [answers]);
+
+  const dashQuestionNumbers = useMemo(() => {
+    return answers
+      .filter(a => a.isDash)
+      .map(a => a.questionNumber);
+  }, [answers]);
+
+  const currentMarkedReviewSet = useMemo(() => {
+    if (reviewStage === 'dits') return ditQuestionNumbers;
+    if (reviewStage === 'dashes') return dashQuestionNumbers;
+    return [];
+  }, [reviewStage, ditQuestionNumbers, dashQuestionNumbers]);
 
   const answerChoices = useMemo(() => {
     // Always use dynamic choices for practice mode.
@@ -141,16 +165,64 @@ export default function TestInProgress({
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
 
+  // Save state to localStorage
+  useEffect(() => {
+    if (isPristine || isTestFinished) return;
+
+    const stateToSave = {
+        testId: test.id,
+        answers,
+        currentQuestion,
+        ...(isMockExam && {
+            examSections,
+            currentSectionIndex,
+            timeRemaining,
+            testSummaryData,
+        }),
+        ...(!isMockExam && { sectionId: currentSection.id })
+    };
+
+    try {
+        const key = isMockExam ? 'inProgressMockExam' : 'inProgressPracticeTest';
+        localStorage.setItem(key, JSON.stringify(stateToSave));
+    } catch (error) {
+        console.error("Could not save test state:", error);
+    }
+  }, [answers, currentQuestion, timeRemaining, currentSectionIndex, isPristine, isTestFinished, test.id, currentSection.id, isMockExam, examSections, testSummaryData]);
+
+
   const handleGoToNextQuestion = useCallback(() => {
+    if (reviewStage) return; // Navigation handled by review buttons
     if (currentQuestion < currentSection.questionCount) {
       setCurrentQuestion(currentQuestion + 1);
       setAnswerStatus('unanswered');
       setIsRevealMode(false);
     } else {
-        // If it's the last question, just finish the test
-        setIsConfirming(true);
+        handleFinishAttempt();
     }
-  }, [currentQuestion, currentSection.questionCount]);
+  }, [currentQuestion, currentSection.questionCount, reviewStage]);
+  
+  // Enter key listener
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            // In mock exams, 'Enter' always advances.
+            // In practice, it only advances if the question is answered/revealed.
+            if (isMockExam && !reviewStage) {
+                handleGoToNextQuestion();
+            } else if (isInstaGrade && canAdvance) {
+                handleGoToNextQuestion();
+            }
+        }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    
+    return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMockExam, isInstaGrade, canAdvance, handleGoToNextQuestion, reviewStage]);
 
   useEffect(() => {
     if (isInstaGrade && answerStatus === 'correct') {
@@ -167,9 +239,14 @@ export default function TestInProgress({
       section: TestSection,
       finalAnswers: AnswerAttempt[]
     ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
-      const rawScore = finalAnswers.reduce((score, ans, index) => {
+      if (!user) {
+        throw new Error("User is not authenticated, cannot calculate score.");
+      }
+        
+      const rawScore = finalAnswers.reduce((score, ans) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        const correctChoice = section.answers[index]?.trim();
+        const correctChoice = section.answers[ans.questionNumber - 1]?.trim();
+        
         const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
@@ -198,7 +275,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam]
+    [test, getChartForTest, isMockExam, user]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -265,6 +342,9 @@ export default function TestInProgress({
 
   
   useEffect(() => {
+    // Only reset if we're not resuming
+    if (initialState) return;
+
     setAnswers(getInitialAnswers(currentSection));
     if (isMockExam) {
       setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
@@ -274,7 +354,8 @@ export default function TestInProgress({
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
     setAnswerStatus('unanswered');
-  }, [currentSection, timeMultiplier, isMockExam]);
+    setReviewStage(null);
+  }, [currentSection, timeMultiplier, isMockExam, initialState]);
 
   const handleAnswerSelect = (value: string) => {
     if (answerStatus === 'correct' && isInstaGrade) return;
@@ -294,7 +375,18 @@ export default function TestInProgress({
     );
 
     if (isInstaGrade) {
-      if (value === correctAnswer) {
+        let correctChoice = correctAnswer;
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoice);
+
+        if(isEven && correctIndex !== -1) {
+            correctChoice = evenChoices[correctIndex];
+        }
+
+      if (value === correctChoice) {
         setAnswerStatus('correct');
       } else {
         setAnswerStatus('incorrect');
@@ -340,6 +432,65 @@ export default function TestInProgress({
     );
   };
 
+  const handleFinishAttempt = () => {
+    if (ditQuestionNumbers.length > 0) {
+      setReviewStage('dits');
+      setShowReviewPrompt(true);
+    } else if (dashQuestionNumbers.length > 0) {
+      setReviewStage('dashes');
+      setShowReviewPrompt(true);
+    } else {
+      setIsConfirming(true);
+    }
+  };
+
+  const startReviewingMarked = () => {
+      setShowReviewPrompt(false);
+      if (reviewStage === 'dits' && ditQuestionNumbers.length > 0) {
+        setCurrentQuestion(ditQuestionNumbers[0]);
+      } else if (reviewStage === 'dashes' && dashQuestionNumbers.length > 0) {
+        setCurrentQuestion(dashQuestionNumbers[0]);
+      }
+  }
+
+  const navigateMarked = (direction: 'next' | 'prev') => {
+    const set = currentMarkedReviewSet;
+    const currentIndex = set.indexOf(currentQuestion);
+    
+    if (currentIndex === -1) {
+        if (set.length > 0) setCurrentQuestion(set[0]);
+        return;
+    }
+    
+    const nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
+
+    if (nextIndex >= 0 && nextIndex < set.length) {
+        setCurrentQuestion(set[nextIndex]);
+    } else if (direction === 'next') {
+        // At the end of the current review set
+        if (reviewStage === 'dits' && dashQuestionNumbers.length > 0) {
+            setReviewStage('dashes');
+            setShowReviewPrompt(true);
+        } else {
+            setReviewStage(null);
+            setIsConfirming(true);
+        }
+    } else if (direction === 'prev' && nextIndex < 0) {
+        // At the beginning, do nothing
+    }
+  };
+
+  const skipReview = () => {
+    setShowReviewPrompt(false);
+    if (reviewStage === 'dits' && dashQuestionNumbers.length > 0) {
+      setReviewStage('dashes');
+      setShowReviewPrompt(true);
+    } else {
+      setReviewStage(null);
+      setIsConfirming(true);
+    }
+  };
+
   const confirmGrade = () => {
     setIsConfirming(false);
     handleGradeOrFinish();
@@ -372,6 +523,18 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
+    
+    let correctChoiceForDisplay = correctAnswer;
+    if (isInstaGrade) {
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoiceForDisplay);
+        if (isEven && correctIndex !== -1) {
+            correctChoiceForDisplay = evenChoices[correctIndex];
+        }
+    }
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
@@ -406,7 +569,7 @@ export default function TestInProgress({
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
                     <span className="font-semibold">
-                        Correct Answer: {correctAnswer}
+                        Correct Answer: {correctChoiceForDisplay}
                     </span>
                 </div>
             </div>
@@ -435,6 +598,11 @@ export default function TestInProgress({
             </div>
           )}
         </div>
+        {reviewStage && (
+            <div className="p-2 bg-accent/50 border border-accent rounded-md text-sm text-accent-foreground">
+                You are reviewing questions marked with a '{reviewStage === 'dits' ? 'dit' : 'dash'}'.
+            </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex items-center justify-center gap-2">
@@ -467,7 +635,20 @@ export default function TestInProgress({
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
             const isSelected = currentAnswer?.selectedAnswer === choice;
-            const isCorrect = choice === correctAnswer;
+            
+            let correctChoice = correctAnswer;
+            if (isInstaGrade) {
+                const isEven = currentQuestion % 2 === 0;
+                const isMath = currentSection.name === 'Math';
+                const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+                const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+                const correctIndex = oddChoices.indexOf(correctChoice);
+                if (isEven && correctIndex !== -1) {
+                    correctChoice = evenChoices[correctIndex];
+                }
+            }
+
+            const isCorrect = choice === correctChoice;
 
             let buttonVariant:
               | 'secondary'
@@ -494,7 +675,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-full justify-start p-3 h-auto hover:bg-secondary',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -524,6 +705,18 @@ export default function TestInProgress({
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
+        {reviewStage && (
+             <div className="flex w-full items-center justify-center gap-2">
+                <Button variant="outline" onClick={() => navigateMarked('prev')} disabled={currentMarkedReviewSet.indexOf(currentQuestion) === 0}>
+                    <StepBack className="mr-2 h-4 w-4" />
+                    Previous Marked
+                </Button>
+                 <Button variant="outline" onClick={() => navigateMarked('next')}>
+                    Next Marked
+                    <StepForward className="ml-2 h-4 w-4" />
+                </Button>
+             </div>
+        )}
         <QuestionControls
           onNext={handleGoToNextQuestion}
           onPrev={() =>
@@ -532,15 +725,16 @@ export default function TestInProgress({
               if (newQ !== q) {
                 setAnswerStatus('unanswered');
                 setIsRevealMode(false);
+                setReviewStage(null);
               }
               return newQ;
             })
           }
-          onGrade={() => setIsConfirming(true)}
+          onGrade={handleFinishAttempt}
           onToggleCalculator={() => setIsCalculatorOpen((o) => !o)}
           isCalculatorOpen={isCalculatorOpen}
-          isFirstQuestion={currentQuestion === 1}
-          isLastQuestion={currentQuestion === currentSection.questionCount}
+          isFirstQuestion={currentQuestion === 1 && !reviewStage}
+          isLastQuestion={currentQuestion === currentSection.questionCount && !reviewStage}
           isInstaGrade={isInstaGrade}
           showCalculator={showCalculator}
           canAdvance={canAdvance}
@@ -577,6 +771,7 @@ export default function TestInProgress({
                   onQuestionSelect={(q) => {
                     setAnswerStatus('unanswered');
                     setIsRevealMode(false);
+                    setReviewStage(null);
                     setCurrentQuestion(q);
                   }}
                 />
@@ -604,6 +799,25 @@ export default function TestInProgress({
               {isMockExam && currentSectionIndex < examSections.length - 1
                 ? 'Next Section'
                 : 'Finish & Grade'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+       <AlertDialog open={showReviewPrompt} onOpenChange={setShowReviewPrompt}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Review Marked Questions?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have {reviewStage === 'dits' ? ditQuestionNumbers.length : dashQuestionNumbers.length} question(s) marked with a '{reviewStage === 'dits' ? 'dit' : 'dash'}'. Would you like to review them now?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={skipReview}>
+              Skip & Continue
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={startReviewingMarked}>
+              Review Marked Questions
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
