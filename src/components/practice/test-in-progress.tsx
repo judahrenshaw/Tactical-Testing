@@ -102,7 +102,7 @@ export default function TestInProgress({
   const [isRevealMode, setIsRevealMode] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
-    Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]
+    Omit<TestSummaryData, 'id' | 'completedAt'>[]
   >([]);
 
   const [answerStatus, setAnswerStatus] = useState<
@@ -166,7 +166,7 @@ export default function TestInProgress({
     (
       section: TestSection,
       finalAnswers: AnswerAttempt[]
-    ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
+    ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
         
@@ -192,7 +192,16 @@ export default function TestInProgress({
       let scaledScore = 0;
       const scaleChart = getChartForTest(test, section.name);
       if (scaleChart) {
-        const mapping = scaleChart.scale.find((m) => m.raw === rawScore);
+        // Find the best mapping. If an exact match is found, use it.
+        // Otherwise, find the highest raw score in the chart that is less than or equal to the user's raw score.
+        let mapping = scaleChart.scale.find((m) => m.raw === rawScore);
+        if (!mapping) {
+            const possibleMappings = scaleChart.scale.filter(m => m.raw <= rawScore);
+            if (possibleMappings.length > 0) {
+                // Get the closest one
+                mapping = possibleMappings.reduce((prev, curr) => (Math.abs(curr.raw - rawScore) < Math.abs(prev.raw - rawScore) ? curr : prev));
+            }
+        }
         scaledScore = mapping ? mapping.scaled : 0;
       }
 
@@ -201,7 +210,8 @@ export default function TestInProgress({
         0
       );
 
-      const summary: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> = {
+      const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
+        studentId: user?.id || 'unknown',
         test,
         sectionName: section.name,
         answers: finalAnswers,
@@ -213,7 +223,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam, isInstaGrade]
+    [test, getChartForTest, isMockExam, isInstaGrade, user]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -545,7 +555,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-full justify-start p-3 h-auto',
+                    'w-full justify-start p-3 h-auto hover:bg-secondary',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -663,4 +673,3 @@ export default function TestInProgress({
   );
 }
 
-    

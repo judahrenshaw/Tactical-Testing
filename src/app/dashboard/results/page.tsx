@@ -193,7 +193,6 @@ function ResultsTable({
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                  </DropdownMenu>
                   </TableCell>
                 )}
               </TableRow>
