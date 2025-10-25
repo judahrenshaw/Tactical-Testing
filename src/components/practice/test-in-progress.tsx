@@ -344,22 +344,24 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     if (!isInstaGrade) return null;
-
+  
     if (answerStatus === 'incorrect' && !isRevealMode) {
       return (
         <div className="rounded-md border bg-muted p-4 w-full">
-          <p className="font-semibold text-muted-foreground text-center mb-4">Not quite. Try again or reveal the answer.</p>
-          <div className="flex gap-2 justify-center">
-              <Button variant="secondary" onClick={handleTryAgain}>
-                  <RefreshCw className="mr-2 h-4 w-4" /> Try Again
-              </Button>
-              <Button
-                  variant="outline"
-                  onClick={() => setIsRevealMode(true)}
-              >
-                  <Eye className="mr-2 h-4 w-4" />
-                  Reveal
-              </Button>
+          <div className="flex flex-col gap-4 items-center">
+            <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
+            <div className="flex gap-2 justify-center">
+                <Button variant="secondary" onClick={handleTryAgain}>
+                    <RefreshCw className="mr-2 h-4 w-4" /> Try Again
+                </Button>
+                <Button
+                    variant="outline"
+                    onClick={() => setIsRevealMode(true)}
+                >
+                    <Eye className="mr-2 h-4 w-4" />
+                    Reveal
+                </Button>
+            </div>
           </div>
         </div>
       );
@@ -381,12 +383,10 @@ export default function TestInProgress({
       );
     }
     
-    // Return a placeholder to maintain height
-    return <div className="min-h-[96px] w-full"></div>;
+    return <div className="min-h-[108px] w-full"></div>;
   };
 
   const mainContent = (
-    <>
     <Card>
       <CardHeader>
         <div className="flex items-start justify-between">
@@ -521,19 +521,18 @@ export default function TestInProgress({
         />
       </CardFooter>
     </Card>
-    {isInstaGrade && (
-      <div className="mt-4">
-        {renderFeedback()}
-      </div>
-    )}
-    </>
   );
 
   return (
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
-        <div className="mx-auto max-w-3xl">{mainContent}</div>
+        <div className="mx-auto max-w-3xl">
+          {mainContent}
+          <div className="mt-4">
+            {renderFeedback()}
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">{mainContent}</div>
