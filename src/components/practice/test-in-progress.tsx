@@ -115,7 +115,7 @@ export default function TestInProgress({
       : 1;
 
   const answerChoices = useMemo(() => {
-    // Always use dynamic choices for practice mode. For mock exam, prefer pre-defined if available.
+    // For practice mode, always generate choices dynamically.
     if (isInstaGrade) {
         const isEven = currentQuestion % 2 === 0;
         const isMath = currentSection.name === 'Math';
@@ -131,12 +131,8 @@ export default function TestInProgress({
     }
     
     // Fallback for mock exams if choices aren't in the data for some reason.
-    const isEven = currentQuestion % 2 === 0;
     const isMath = currentSection.name === 'Math';
-    if (isMath) {
-      return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
-    }
-    return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
+    return isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
   }, [currentSection, currentQuestion, isInstaGrade]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
@@ -169,22 +165,7 @@ export default function TestInProgress({
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        
-        let correctChoice = section.answers[index]?.trim();
-        
-        // This is complex, but it handles the A/F, B/G mapping for grading
-        if (isInstaGrade) {
-            const isEven = (ans.questionNumber % 2 === 0);
-            const isMath = section.name === 'Math';
-            const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-            const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-
-            const correctIndex = oddChoices.indexOf(correctChoice);
-            if(isEven && correctIndex !== -1) {
-                correctChoice = evenChoices[correctIndex];
-            }
-        }
-        
+        const correctChoice = section.answers[index]?.trim();
         const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
@@ -213,7 +194,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam, isInstaGrade]
+    [test, getChartForTest, isMockExam]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -309,18 +290,7 @@ export default function TestInProgress({
     );
 
     if (isInstaGrade) {
-        let correctChoice = correctAnswer;
-        const isEven = currentQuestion % 2 === 0;
-        const isMath = currentSection.name === 'Math';
-        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-        const correctIndex = oddChoices.indexOf(correctChoice);
-
-        if(isEven && correctIndex !== -1) {
-            correctChoice = evenChoices[correctIndex];
-        }
-
-      if (value === correctChoice) {
+      if (value === correctAnswer) {
         setAnswerStatus('correct');
       } else {
         setAnswerStatus('incorrect');
@@ -398,18 +368,6 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
-    
-    let correctChoiceForDisplay = correctAnswer;
-    if (isInstaGrade) {
-        const isEven = currentQuestion % 2 === 0;
-        const isMath = currentSection.name === 'Math';
-        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-        const correctIndex = oddChoices.indexOf(correctChoiceForDisplay);
-        if (isEven && correctIndex !== -1) {
-            correctChoiceForDisplay = evenChoices[correctIndex];
-        }
-    }
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
@@ -444,7 +402,7 @@ export default function TestInProgress({
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
                     <span className="font-semibold">
-                        Correct Answer: {correctChoiceForDisplay}
+                        Correct Answer: {correctAnswer}
                     </span>
                 </div>
                 <p className="text-sm text-green-700/90 dark:text-green-400/90">
@@ -512,20 +470,7 @@ export default function TestInProgress({
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
             const isSelected = currentAnswer?.selectedAnswer === choice;
-            
-            let correctChoice = correctAnswer;
-            if (isInstaGrade) {
-                const isEven = currentQuestion % 2 === 0;
-                const isMath = currentSection.name === 'Math';
-                const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-                const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-                const correctIndex = oddChoices.indexOf(correctChoice);
-                if (isEven && correctIndex !== -1) {
-                    correctChoice = evenChoices[correctIndex];
-                }
-            }
-
-            const isCorrect = choice === correctChoice;
+            const isCorrect = choice === correctAnswer;
 
             let buttonVariant:
               | 'secondary'
