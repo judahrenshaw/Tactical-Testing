@@ -503,7 +503,7 @@ export default function TestInProgress({
             </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 justify-items-center gap-4 sm:grid-cols-2">
           {answerChoices.map((choice) => {
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
@@ -544,11 +544,11 @@ export default function TestInProgress({
             }
 
             return (
-              <div key={choice} className="flex items-center gap-3">
+              <div key={choice} className="flex w-full items-center justify-center">
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-full justify-start p-3 h-auto',
+                    'w-64 justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -563,7 +563,7 @@ export default function TestInProgress({
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
                     className={cn(
-                        isInstaGrade && 'invisible'
+                        isMockExam && 'invisible'
                     )}
                   >
                     <X className="h-4 w-4" />
