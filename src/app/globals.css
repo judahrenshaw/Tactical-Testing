@@ -21,16 +21,17 @@ body {
     --secondary-foreground: 208 39% 28%;
     --muted: 208 30% 90%;
     --muted-foreground: 210 25% 45%;
-    --accent: 208 30% 90%;
-    --accent-foreground: 208 39% 28%;
+    --accent: 14 69% 62%;
+    --accent-foreground: 0 0% 98%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
     --border: 206 30% 88%;
     --input: 206 30% 88%;
-    --ring: 208 39% 28%;
+    --ring: 14 69% 62%;
     --chart-1: 220 70% 50%; /* Royal Blue */
-    --chart-3: 160 60% 45%; /* Teal */
-    --chart-4: 40 90% 60%;  /* Orange */
+    --chart-2: 0 70% 50%; /* Red */
+    --chart-3: 120 60% 45%; /* Green */
+    --chart-4: 60 90% 60%;  /* Yellow */
     --chart-5: 280 70% 55%; /* Purple */
     --radius: 0.5rem;
     --sidebar-background: 0 0% 100%;
@@ -55,16 +56,17 @@ body {
     --secondary-foreground: 206 44% 95%;
     --muted: 210 25% 20%;
     --muted-foreground: 206 44% 75%;
-    --accent: 210 25% 20%;
-    --accent-foreground: 206 44% 95%;
+    --accent: 14 69% 62%;
+    --accent-foreground: 0 0% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
     --border: 210 25% 20%;
     --input: 210 25% 20%;
-    --ring: 206 44% 95%;
+    --ring: 14 69% 62%;
     --chart-1: 220 70% 60%; /* Lighter Royal Blue */
-    --chart-3: 160 60% 55%; /* Lighter Teal */
-    --chart-4: 40 90% 70%;  /* Lighter Orange */
+    --chart-2: 0 70% 60%; /* Lighter Red */
+    --chart-3: 120 60% 55%; /* Lighter Green */
+    --chart-4: 60 90% 70%;  /* Lighter Yellow */
     --chart-5: 280 70% 65%; /* Lighter Purple */
     --sidebar-background: 210 25% 12%;
     --sidebar-foreground: 206 44% 95%;

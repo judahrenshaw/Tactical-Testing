@@ -27,15 +27,15 @@ const chartConfig = {
   },
   Reading: {
     label: 'Reading',
-    color: 'hsl(var(--chart-3))',
+    color: 'hsl(var(--chart-5))',
   },
   Science: {
     label: 'Science',
-    color: 'hsl(var(--chart-4))',
+    color: 'hsl(var(--chart-3))',
   },
   Writing: {
     label: 'Writing',
-    color: 'hsl(var(--chart-5))',
+    color: 'hsl(var(--chart-4))',
   },
 };
 

@@ -34,21 +34,22 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, get
     
     const sortedAttempts = [...attempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
-    const examInstancesMap = new Map<string, TestSummaryData[]>();
+    let examInstances: TestSummaryData[][] = [];
 
     if (isMockExam) {
+        const instancesMap = new Map<string, TestSummaryData[]>();
         sortedAttempts.forEach(attempt => {
             const dateKey = `${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
-            if (!examInstancesMap.has(dateKey)) {
-                examInstancesMap.set(dateKey, []);
+            if (!instancesMap.has(dateKey)) {
+                instancesMap.set(dateKey, []);
             }
-            examInstancesMap.get(dateKey)!.push(attempt);
+            instancesMap.get(dateKey)!.push(attempt);
         });
+        examInstances = Array.from(instancesMap.values());
+    } else {
+        // For practice, each attempt is its own "instance"
+        examInstances = sortedAttempts.map(a => [a]);
     }
-
-    const examInstances = isMockExam 
-        ? Array.from(examInstancesMap.values())
-        : sortedAttempts.map(a => [a]); // For practice, treat each attempt as an "instance"
 
     const sectionScores: SectionScoresData[] = [];
     const compositeScores: CompositeScoreData[] = [];
