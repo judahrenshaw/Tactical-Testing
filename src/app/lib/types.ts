@@ -1,3 +1,4 @@
+
 export type UserRole = 'Super Admin' | 'Admin' | 'Educator' | 'Student';
 
 export interface BaseUser {
@@ -117,12 +118,12 @@ export interface AnswerAttempt {
 
 export interface TestSummaryData {
     id: string;
+    studentId: string;
     completedAt: string;
     test: Test;
     sectionName: string;
     answers: AnswerAttempt[];
     totalTime: number;
-    // This will be calculated from the answer key
     rawScore: number;
     scaledScore: number;
     isMockExam?: boolean;

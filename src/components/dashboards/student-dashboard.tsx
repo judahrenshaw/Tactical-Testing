@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { ScoreProgressChart, type SectionScoresData } from '../charts/score-progress-chart';
 import { CompositeScoreChart, type CompositeScoreData } from '../charts/composite-score-chart';
 import { TimePerQuestionChart } from '../charts/time-per-question-chart';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
@@ -28,30 +29,25 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
     Science: 52.5,
 };
 
-function generateChartData(attempts: TestSummaryData[]) {
-    const mockExamAttempts = attempts.filter(a => a.isMockExam);
+function generateChartData(attempts: TestSummaryData[], isMockExam: boolean) {
+    
+    const sortedAttempts = [...attempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
     const examInstancesMap = new Map<string, TestSummaryData[]>();
-    
-    const sortedAttempts = [...mockExamAttempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
-    sortedAttempts.forEach(attempt => {
-        let foundGroup = false;
-        for (const key of examInstancesMap.keys()) {
-            const groupTimestamp = new Date(key).getTime();
-            const currentTimestamp = new Date(attempt.completedAt).getTime();
-            if (Math.abs(currentTimestamp - groupTimestamp) < 5000) {
-                examInstancesMap.get(key)?.push(attempt);
-                foundGroup = true;
-                break;
+    if (isMockExam) {
+        sortedAttempts.forEach(attempt => {
+            const dateKey = `${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
+            if (!examInstancesMap.has(dateKey)) {
+                examInstancesMap.set(dateKey, []);
             }
-        }
-        if (!foundGroup) {
-            examInstancesMap.set(attempt.completedAt, [attempt]);
-        }
-    });
+            examInstancesMap.get(dateKey)!.push(attempt);
+        });
+    }
 
-    const examInstances = Array.from(examInstancesMap.values());
+    const examInstances = isMockExam 
+        ? Array.from(examInstancesMap.values())
+        : sortedAttempts.map(a => [a]); // For practice, treat each attempt as an "instance"
 
     const sectionScores: SectionScoresData[] = [];
     const compositeScores: CompositeScoreData[] = [];
@@ -65,7 +61,7 @@ function generateChartData(attempts: TestSummaryData[]) {
             if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(sectionAttempt.sectionName)) {
                 (sectionScoreData as any)[sectionAttempt.sectionName] = sectionAttempt.scaledScore;
 
-                if (['English', 'Math', 'Reading', 'Science'].includes(sectionAttempt.sectionName)) {
+                if (isMockExam && ['English', 'Math', 'Reading', 'Science'].includes(sectionAttempt.sectionName)) {
                     compositeEligibleScores.push(sectionAttempt.scaledScore);
                 }
             }
@@ -73,7 +69,7 @@ function generateChartData(attempts: TestSummaryData[]) {
 
         sectionScores.push(sectionScoreData);
 
-        if (compositeEligibleScores.length >= 4) {
+        if (isMockExam && compositeEligibleScores.length >= 4) {
              const avg = compositeEligibleScores.reduce((sum, score) => sum + score, 0) / compositeEligibleScores.length;
              compositeScores.push({
                  name: attemptName,
@@ -95,6 +91,7 @@ function generateChartData(attempts: TestSummaryData[]) {
             });
         }
     });
+
      const latestTimePerQuestion = Object.values(timePerQuestion.reduce((acc, cur) => {
         const existing = acc[cur.section];
         if (!existing || new Date(cur.attemptId) > new Date(existing.attemptId)) {
@@ -104,6 +101,83 @@ function generateChartData(attempts: TestSummaryData[]) {
     }, {} as Record<string, TimePerQuestionData>));
 
     return { sectionScores, compositeScores, timePerQuestion: latestTimePerQuestion };
+}
+
+function PerformanceCharts({
+    attempts,
+    isMockExam,
+    isOwnDashboard,
+}: {
+    attempts: TestSummaryData[];
+    isMockExam: boolean;
+    isOwnDashboard: boolean;
+}) {
+    const { sectionScores, compositeScores, timePerQuestion } = useMemo(() => {
+        if (!attempts || attempts.length === 0) return { sectionScores: [], compositeScores: [], timePerQuestion: [] };
+        return generateChartData(attempts, isMockExam);
+      }, [attempts, isMockExam]);
+
+    const hasChartData = sectionScores.length > 0;
+
+    if (!hasChartData) {
+        return (
+            <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
+                <CardTitle className="font-headline">No {isMockExam ? "Mock Exam" : "Practice"} Data Yet</CardTitle>
+                <CardDescription className="mt-2">Complete a {isMockExam ? "mock exam" : "practice session"} to see your progress charts.</CardDescription>
+                {isOwnDashboard && (
+                    <Button asChild className="mt-4">
+                        <Link href={isMockExam ? "/dashboard/mock-exam" : "/dashboard/practice"}>
+                            {isMockExam ? "Take Mock Exam" : "Start Practice"}
+                        </Link>
+                    </Button>
+                )}
+            </Card>
+        )
+    }
+
+    return (
+        <div className="grid gap-6 xl:grid-cols-2">
+            {isMockExam && compositeScores.length > 0 && (
+                <Card className="shadow-sm">
+                    <CardHeader>
+                        <CardTitle className="font-headline">Composite Score Trend</CardTitle>
+                        <CardDescription>
+                        Overall composite scores from your mock exams.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <CompositeScoreChart data={compositeScores} />
+                    </CardContent>
+                </Card>
+            )}
+            <Card className="shadow-sm">
+                <CardHeader>
+                    <CardTitle className="font-headline">Section Score Progress</CardTitle>
+                    <CardDescription>
+                    Scaled scores (1-36) for each section.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <ScoreProgressChart data={sectionScores} />
+                </CardContent>
+            </Card>
+            {timePerQuestion.length > 0 && (
+                 <Card className="shadow-sm xl:col-span-2">
+                    <CardHeader>
+                        <CardTitle className="font-headline">
+                        Average Time Per Question
+                        </CardTitle>
+                        <CardDescription>
+                        Pacing on the latest attempts compared to the ideal time.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <TimePerQuestionChart data={timePerQuestion} />
+                    </CardContent>
+                </Card>
+            )}
+        </div>
+    )
 }
 
 
@@ -122,12 +196,18 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const isOwnDashboard = !studentId || authUser?.id === studentId;
   const isLoading = isAttemptsLoading || isUsersLoading;
 
-  const { sectionScores, compositeScores, timePerQuestion } = useMemo(() => {
-    if (!user || !attempts || attempts.length === 0) return { sectionScores: [], compositeScores: [], timePerQuestion: [] };
-    return generateChartData(attempts);
-  }, [attempts, user]);
-  
-  const hasChartData = sectionScores.length > 0 || compositeScores.length > 0;
+  const { practiceAttempts, mockExamAttempts } = useMemo(() => {
+    const practice: TestSummaryData[] = [];
+    const mock: TestSummaryData[] = [];
+    attempts.forEach(attempt => {
+      if (attempt.isMockExam) {
+        mock.push(attempt);
+      } else {
+        practice.push(attempt);
+      }
+    });
+    return { practiceAttempts: practice, mockExamAttempts: mock };
+  }, [attempts]);
 
 
   if (isLoading || (!isOwnDashboard && !user)) {
@@ -151,57 +231,18 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
         description={isOwnDashboard ? "Review your performance and track your progress." : `Viewing results for ${user?.name}.`}
       />
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-      {!hasChartData ? (
-            <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
-                <CardTitle className="font-headline">No Mock Exam Data Yet</CardTitle>
-                <CardDescription className="mt-2">Complete a mock exam to see your progress charts.</CardDescription>
-                {isOwnDashboard && (
-                    <Button asChild onClick={() => {}} className="mt-4">
-                        <Link href="/dashboard/mock-exam">Take Mock Exam</Link>
-                    </Button>
-                )}
-            </Card>
-        ) : (
-            <div className="grid gap-6 xl:grid-cols-2">
-                <Card className="shadow-sm">
-                    <CardHeader>
-                        <CardTitle className="font-headline">Composite Score Trend</CardTitle>
-                        <CardDescription>
-                        Overall composite scores from your mock exams.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <CompositeScoreChart data={compositeScores} />
-                    </CardContent>
-                </Card>
-                <Card className="shadow-sm">
-                    <CardHeader>
-                        <CardTitle className="font-headline">Section Score Progress</CardTitle>
-                        <CardDescription>
-                        Scaled scores (1-36) for each section across mock exams.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <ScoreProgressChart data={sectionScores} />
-                    </CardContent>
-                </Card>
-                {timePerQuestion.length > 0 && (
-                    <Card className="shadow-sm xl:col-span-2">
-                        <CardHeader>
-                            <CardTitle className="font-headline">
-                            Average Time Per Question
-                            </CardTitle>
-                            <CardDescription>
-                            Pacing on the latest attempts compared to the ideal time.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <TimePerQuestionChart data={timePerQuestion} />
-                        </CardContent>
-                    </Card>
-                )}
-            </div>
-        )}
+        <Tabs defaultValue="mock_exams">
+            <TabsList className="grid w-full grid-cols-2 mb-4">
+                <TabsTrigger value="mock_exams">Mock Exam Performance</TabsTrigger>
+                <TabsTrigger value="practice">Practice Section Performance</TabsTrigger>
+            </TabsList>
+            <TabsContent value="mock_exams">
+                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} />
+            </TabsContent>
+            <TabsContent value="practice">
+                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} />
+            </TabsContent>
+        </Tabs>
       </div>
     </>
   );
@@ -212,5 +253,3 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
         <StudentDashboardContent studentId={studentId} />
     )
 }
-
-    
