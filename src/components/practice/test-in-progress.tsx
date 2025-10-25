@@ -164,6 +164,7 @@ export default function TestInProgress({
   }, [currentSection, currentQuestion, isInstaGrade]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
+  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered' || isRevealMode;
 
   // Save state to localStorage
   useEffect(() => {
@@ -201,6 +202,28 @@ export default function TestInProgress({
         handleFinishAttempt();
     }
   }, [currentQuestion, currentSection.questionCount, reviewStage]);
+  
+  // Enter key listener
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            // In mock exams, 'Enter' always advances.
+            // In practice, it only advances if the question is answered/revealed.
+            if (isMockExam && !reviewStage) {
+                handleGoToNextQuestion();
+            } else if (isInstaGrade && canAdvance && !reviewStage) {
+                handleGoToNextQuestion();
+            }
+        }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    
+    return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMockExam, isInstaGrade, canAdvance, handleGoToNextQuestion, reviewStage]);
 
   useEffect(() => {
     if (isInstaGrade && answerStatus === 'correct') {
@@ -216,7 +239,7 @@ export default function TestInProgress({
     (
       section: TestSection,
       finalAnswers: AnswerAttempt[]
-    ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
+    ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       if (!user) {
         throw new Error("User is not authenticated, cannot calculate score.");
       }
@@ -241,7 +264,7 @@ export default function TestInProgress({
         0
       );
 
-      const summary: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> = {
+      const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
         test,
         sectionName: section.name,
         answers: finalAnswers,
@@ -249,6 +272,7 @@ export default function TestInProgress({
         scaledScore,
         totalTime,
         isMockExam,
+        studentId: user.id
       };
 
       return summary;
@@ -479,7 +503,6 @@ export default function TestInProgress({
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
-  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered' || isRevealMode;
 
   if (areChartsLoading) {
     return (
@@ -803,3 +826,5 @@ export default function TestInProgress({
     </>
   );
 }
+
+    
