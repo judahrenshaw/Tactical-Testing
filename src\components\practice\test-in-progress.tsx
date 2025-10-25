@@ -606,14 +606,39 @@ export default function TestInProgress({
   return (
     <>
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
-      <div className="mx-auto max-w-4xl">
-        {mainContent}
-        {isInstaGrade && (
+      {isInstaGrade || isMockExam ? (
+        <div className="mx-auto max-w-4xl">
+          {mainContent}
+          {isInstaGrade && (
             <div className="mt-4">
                 {renderFeedback()}
             </div>
-        )}
-      </div>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">{mainContent}</div>
+          <div className="order-first lg:order-last">
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-headline">Answer Sheet</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <AnswerGrid
+                  section={currentSection}
+                  answers={answers}
+                  currentQuestion={currentQuestion}
+                  onQuestionSelect={(q) => {
+                    setAnswerStatus('unanswered');
+                    setIsRevealMode(false);
+                    setCurrentQuestion(q);
+                  }}
+                />
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
 
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
