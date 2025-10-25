@@ -446,7 +446,7 @@ export default function TestInProgress({
                     <span className="font-semibold">
                         Correct Answer: {correctChoiceForDisplay}
                     </span>
-                </div>             
+                </div>
             </div>
         </div>
     );
@@ -545,7 +545,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-full justify-start p-3 h-auto',
+                    'w-full justify-start p-3 h-auto hover:bg-muted',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
