@@ -343,45 +343,50 @@ export default function TestInProgress({
   }
 
   const renderFeedback = () => {
-    if (answerStatus === 'incorrect' && !isRevealMode) {
-      return (
-        <div className="rounded-md border bg-muted p-4">
-          <div className="flex flex-col gap-4 items-center">
-            <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
-            <div className="flex gap-2 justify-center">
-                <Button variant="secondary" onClick={handleTryAgain}>
-                    <RefreshCw className="mr-2 h-4 w-4" /> Try Again
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={() => setIsRevealMode(true)}
-                >
-                    <Eye className="mr-2 h-4 w-4" />
-                    Reveal
-                </Button>
+    const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
+    const showCorrect = isRevealMode || answerStatus === 'correct';
+
+    return (
+        <div className="w-full min-h-[108px] flex flex-col justify-center">
+            {/* Incorrect Feedback */}
+            <div className={cn(
+                "rounded-md border bg-muted p-4 transition-opacity",
+                showIncorrect ? "opacity-100" : "opacity-0"
+            )}>
+                <div className="flex flex-col gap-4 items-center">
+                    <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
+                    <div className="flex gap-2 justify-center">
+                        <Button variant="secondary" onClick={handleTryAgain}>
+                            <RefreshCw className="mr-2 h-4 w-4" /> Try Again
+                        </Button>
+                        <Button
+                            variant="outline"
+                            onClick={() => setIsRevealMode(true)}
+                        >
+                            <Eye className="mr-2 h-4 w-4" />
+                            Reveal
+                        </Button>
+                    </div>
+                </div>
             </div>
-          </div>
-        </div>
-      );
-    }
-  
-    if (isRevealMode || answerStatus === 'correct') {
-      return (
-        <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
-                <CheckCircle className="h-5 w-5" />
-                <span className="font-semibold">
-                    Correct Answer: {correctAnswer}
-                </span>
+
+            {/* Correct/Reveal Feedback */}
+            <div className={cn(
+                "rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2 transition-opacity",
+                showCorrect ? "opacity-100" : "opacity-0"
+            )}>
+                <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
+                    <CheckCircle className="h-5 w-5" />
+                    <span className="font-semibold">
+                        Correct Answer: {correctAnswer}
+                    </span>
+                </div>
+                <p className="text-sm text-green-700/90 dark:text-green-400/90">
+                    Explanation would appear here.
+                </p>
             </div>
-            <p className="text-sm text-green-700/90 dark:text-green-400/90">
-                Explanation would appear here.
-            </p>
         </div>
-      );
-    }
-    
-    return null;
+    );
   };
 
   const mainContent = (
@@ -577,3 +582,5 @@ export default function TestInProgress({
     </div>
   );
 }
+
+    
