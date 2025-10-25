@@ -604,14 +604,16 @@ export default function TestInProgress({
   );
 
   return (
-    <div className="container mx-auto max-w-7xl py-4 sm:py-8">
+    <>
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
-      {isInstaGrade ? (
+      {isInstaGrade || isMockExam ? (
         <div className="mx-auto max-w-4xl">
           {mainContent}
-          <div className="mt-4">
-            {renderFeedback()}
-          </div>
+          {isInstaGrade && (
+            <div className="mt-4">
+                {renderFeedback()}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -660,6 +662,6 @@ export default function TestInProgress({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
