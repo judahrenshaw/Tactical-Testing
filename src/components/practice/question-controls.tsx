@@ -83,7 +83,7 @@ export default function QuestionControls({
         )}
       </div>
 
-      {isLastQuestion ? (
+      {isLastQuestion && (
          <Button
             onClick={onGrade}
             variant={'default'}
@@ -91,15 +91,6 @@ export default function QuestionControls({
         >
             <CheckCircle className="mr-2" />
             {isInstaGrade ? 'Submit' : 'Finish & Grade'}
-        </Button>
-      ) : !isInstaGrade && (
-        <Button
-            onClick={onGrade}
-            variant={'destructive'}
-            className="min-w-[200px]"
-        >
-            <CheckCircle className="mr-2" />
-            End & Grade Section
         </Button>
       )}
     </div>
