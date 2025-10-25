@@ -102,7 +102,7 @@ export default function TestInProgress({
   const [isRevealMode, setIsRevealMode] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
-    Omit<TestSummaryData, 'id' | 'completedAt'>[]
+    Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]
   >([]);
 
   const [answerStatus, setAnswerStatus] = useState<
@@ -166,7 +166,7 @@ export default function TestInProgress({
     (
       section: TestSection,
       finalAnswers: AnswerAttempt[]
-    ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
+    ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
         
@@ -201,7 +201,7 @@ export default function TestInProgress({
         0
       );
 
-      const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
+      const summary: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> = {
         test,
         sectionName: section.name,
         answers: finalAnswers,
@@ -662,3 +662,5 @@ export default function TestInProgress({
     </>
   );
 }
+
+    

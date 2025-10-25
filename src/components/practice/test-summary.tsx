@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { TestSummaryData } from '@/app/lib/types';
@@ -17,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { useRouter } from 'next/navigation';
 
 interface TestSummaryProps {
-  data: Omit<TestSummaryData, 'id' | 'completedAt'>[]; // Array for one or more sections
+  data: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]; // Array for one or more sections
   onStartNewTest: () => void;
   isMockExam?: boolean;
 }
@@ -113,3 +114,5 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
     </div>
   );
 }
+
+    
