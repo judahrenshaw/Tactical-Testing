@@ -1,3 +1,4 @@
+
 'use client';
 
 import { PageHeader } from '@/components/page-header';
@@ -56,17 +57,19 @@ function PracticePageContent() {
 
   if (isTestStarted && selectedTest && selectedSection) {
     return (
-      <TestInProgress
-        test={selectedTest}
-        section={selectedSection}
-        onFinishTest={handleFinishTest}
-        isInstaGrade={true}
-      />
+      <div className="container py-8">
+        <TestInProgress
+            test={selectedTest}
+            section={selectedSection}
+            onFinishTest={handleFinishTest}
+            isInstaGrade={true}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col">
       <PageHeader
         title="Practice Test"
         description="Choose a test and section to begin."

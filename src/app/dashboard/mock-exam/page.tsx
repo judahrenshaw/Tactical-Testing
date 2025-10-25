@@ -1,3 +1,4 @@
+
 'use client';
 
 import { PageHeader } from '@/components/page-header';
@@ -17,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import type { Test, Student } from '@/app/lib/types';
+import type { Test, Student, TestSection } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { notFound } from 'next/navigation';
@@ -65,7 +66,7 @@ function MockExamPageContent() {
         return true;
     });
 
-    const sortedSections = [...filteredSections].sort((a, b) => {
+    const sortedSections: TestSection[] = [...filteredSections].sort((a, b) => {
         return SECTION_ORDER.indexOf(a.name) - SECTION_ORDER.indexOf(b.name);
     });
 
@@ -83,7 +84,7 @@ function MockExamPageContent() {
   }
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col">
       <PageHeader
         title="Mock Exam"
         description="Take a full-length mock exam to simulate test day."
