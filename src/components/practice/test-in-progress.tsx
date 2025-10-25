@@ -169,22 +169,7 @@ export default function TestInProgress({
     ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        
-        let correctChoice = section.answers[index]?.trim();
-        
-        // This is complex, but it handles the A/F, B/G mapping for grading
-        if (isInstaGrade) {
-            const isEven = (ans.questionNumber % 2 === 0);
-            const isMath = section.name === 'Math';
-            const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-            const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-
-            const correctIndex = oddChoices.indexOf(correctChoice);
-            if(isEven && correctIndex !== -1) {
-                correctChoice = evenChoices[correctIndex];
-            }
-        }
-        
+        const correctChoice = section.answers[index]?.trim();
         const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
@@ -192,16 +177,7 @@ export default function TestInProgress({
       let scaledScore = 0;
       const scaleChart = getChartForTest(test, section.name);
       if (scaleChart) {
-        // Find the best mapping. If an exact match is found, use it.
-        // Otherwise, find the highest raw score in the chart that is less than or equal to the user's raw score.
-        let mapping = scaleChart.scale.find((m) => m.raw === rawScore);
-        if (!mapping) {
-            const possibleMappings = scaleChart.scale.filter(m => m.raw <= rawScore);
-            if (possibleMappings.length > 0) {
-                // Get the one with the highest raw score from the filtered list.
-                mapping = possibleMappings.reduce((prev, curr) => (curr.raw > prev.raw ? curr : prev));
-            }
-        }
+        const mapping = scaleChart.scale.find((m) => m.raw === rawScore);
         scaledScore = mapping ? mapping.scaled : 0;
       }
 
@@ -222,7 +198,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam, isInstaGrade]
+    [test, getChartForTest, isMockExam]
   );
   
   const handleGradeOrFinish = useCallback(() => {
