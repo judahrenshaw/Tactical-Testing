@@ -67,7 +67,7 @@ function PracticePageContent() {
   }
 
   return (
-    <div className="flex flex-col">
+    <div>
       <PageHeader
         title="Practice Test"
         description="Choose a test and section to begin."

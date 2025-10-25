@@ -597,7 +597,7 @@ export default function TestsPage() {
   const isLoading = isTestsLoading || isChartsLoading;
 
   return (
-    <div className="flex-1 space-y-4">
+    <div>
       <PageHeader
         title="Tests & Scales"
         description="Manage test data and scoring scales for the platform."

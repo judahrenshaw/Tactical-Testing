@@ -295,7 +295,7 @@ function ResultsPageContent() {
 
 export default function ResultsPage() {
   return (
-    <div className="flex-1 space-y-4">
+    <div>
       <PageHeader
         title="Results"
         description="Review your past performance and track your progress."

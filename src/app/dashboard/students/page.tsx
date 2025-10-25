@@ -156,7 +156,7 @@ function MyStudentsPageContent() {
 
 export default function MyStudentsPage() {
   return (
-    <div className="flex-1 space-y-4">
+    <div>
       <PageHeader
         title="My Students"
         description="View your assigned students and their progress."

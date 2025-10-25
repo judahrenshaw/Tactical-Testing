@@ -84,7 +84,7 @@ function MockExamPageContent() {
   }
 
   return (
-    <div className="flex flex-col">
+    <div>
       <PageHeader
         title="Mock Exam"
         description="Take a full-length mock exam to simulate test day."

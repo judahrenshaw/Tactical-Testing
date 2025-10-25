@@ -137,12 +137,12 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
 
   if (isLoading || !user) {
     return (
-        <div className="flex flex-col">
+        <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
             <PageHeader
                 title={isOwnDashboard ? "Your Dashboard" : "Student Dashboard"}
                 description="Ready for your next session? Let's get started."
             />
-             <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 xl:grid-cols-2">
+             <div className="grid gap-6 xl:grid-cols-2">
                 <Card><CardHeader><Skeleton className="h-6 w-1/2"/><Skeleton className="h-4 w-1/3"/></CardHeader><CardContent><Skeleton className="h-56 w-full"/></CardContent></Card>
                 <Card><CardHeader><Skeleton className="h-6 w-1/2"/><Skeleton className="h-4 w-1/3"/></CardHeader><CardContent><Skeleton className="h-56 w-full"/></CardContent></Card>
                 <Card className="xl:col-span-2"><CardHeader><Skeleton className="h-6 w-1/2"/><Skeleton className="h-4 w-1/3"/></CardHeader><CardContent><Skeleton className="h-56 w-full"/></CardContent></Card>
@@ -154,7 +154,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const hasChartData = sectionScores.length > 0 || compositeScores.length > 0;
 
   return (
-    <div className="flex flex-col">
+    <div>
       <PageHeader
         title={isOwnDashboard ? "Your Dashboard" : `${user?.name}'s Dashboard`}
         description={isOwnDashboard ? "Ready for your next session? Let's get started." : `Viewing analytics for ${user?.name}.`}
@@ -166,7 +166,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
           ) : undefined
         }
       />
-      <div className="p-4 sm:p-6 lg:p-8 pt-0">
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
         {!hasChartData ? (
              <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
                  <CardTitle className="font-headline">No Mock Exam Data Yet</CardTitle>

@@ -700,7 +700,7 @@ function UsersPageContent() {
   }
   
   return (
-    <div className="flex-1 space-y-4">
+    <div>
       <PageHeader
         title="Users"
         description="Manage all user accounts and their roles."

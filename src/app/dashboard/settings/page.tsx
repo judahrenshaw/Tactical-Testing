@@ -15,7 +15,7 @@ export default function SettingsPage() {
   const { user, isAuthLoading } = useAuth();
 
   return (
-    <div className="flex-1 space-y-4">
+    <div>
       <PageHeader
         title="Settings"
         description="Manage your account and application preferences."

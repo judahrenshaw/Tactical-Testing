@@ -8,7 +8,7 @@ export default function EducatorDashboard() {
         title="Educator Dashboard"
         description="Manage your students and track their progress."
       />
-      <div className="p-4 sm:p-6 lg:p-8 pt-0">
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
         <Card>
             <CardHeader>
                 <CardTitle className="font-headline">Welcome, Educator!</CardTitle>
