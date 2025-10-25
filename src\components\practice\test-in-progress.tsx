@@ -338,7 +338,7 @@ export default function TestInProgress({
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
-  const canAdvance = !isInstaGrade || answerStatus === 'correct';
+  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered';
 
   if (areChartsLoading) {
     return (
@@ -359,61 +359,46 @@ export default function TestInProgress({
   }
 
   const renderFeedback = () => {
-    // This container is always rendered but its content is conditional, preventing layout shifts
-    // The min-height ensures it occupies space even when empty.
-    return (
-      <div className="w-full min-h-[96px] flex flex-col items-center justify-center">
-        {/* Incorrect Feedback */}
-        <div
-          className={cn(
-            'w-full transition-opacity',
-            answerStatus === 'incorrect' && !isRevealMode
-              ? 'opacity-100'
-              : 'opacity-0 h-0'
-          )}
-        >
-          <div className="rounded-md border bg-muted p-4">
-              <div className="flex flex-col gap-4 items-center">
-                  <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
-                  <div className="flex gap-2 justify-center">
-                      <Button variant="secondary" onClick={handleTryAgain}>
-                          <RefreshCw className="mr-2 h-4 w-4" /> Try Again
-                      </Button>
-                      <Button
-                          variant="outline"
-                          onClick={() => setIsRevealMode(true)}
-                      >
-                          <Eye className="mr-2 h-4 w-4" />
-                          Reveal
-                      </Button>
-                  </div>
-              </div>
+    if (answerStatus === 'incorrect' && !isRevealMode) {
+      return (
+        <div className="rounded-md border bg-muted p-4 w-full">
+          <div className="flex flex-col gap-4 items-center">
+            <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
+            <div className="flex gap-2 justify-center">
+                <Button variant="secondary" onClick={handleTryAgain}>
+                    <RefreshCw className="mr-2 h-4 w-4" /> Try Again
+                </Button>
+                <Button
+                    variant="outline"
+                    onClick={() => setIsRevealMode(true)}
+                >
+                    <Eye className="mr-2 h-4 w-4" />
+                    Reveal
+                </Button>
+            </div>
           </div>
         </div>
+      );
+    }
   
-        {/* Correct/Reveal Feedback */}
-        <div
-          className={cn(
-            'w-full transition-opacity',
-            isRevealMode || answerStatus === 'correct'
-              ? 'opacity-100'
-              : 'opacity-0 h-0'
-          )}
-        >
-           <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
-                  <CheckCircle className="h-5 w-5" />
-                  <span className="font-semibold">
-                      Correct Answer: {correctAnswer}
-                  </span>
-              </div>
-              <p className="text-sm text-green-700/90 dark:text-green-400/90">
-                  Explanation would appear here.
-              </p>
-          </div>
+    if (isRevealMode || answerStatus === 'correct') {
+      return (
+        <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 w-full space-y-2">
+            <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
+                <CheckCircle className="h-5 w-5" />
+                <span className="font-semibold">
+                    Correct Answer: {correctAnswer}
+                </span>
+            </div>
+            <p className="text-sm text-green-700/90 dark:text-green-400/90">
+                Explanation would appear here.
+            </p>
         </div>
-      </div>
-    );
+      );
+    }
+    
+    // Return a placeholder to maintain height
+    return <div className="min-h-[96px] w-full"></div>;
   };
 
   const mainContent = (
