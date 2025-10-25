@@ -1,3 +1,4 @@
+
 'use client';
 import type {
   Test,
@@ -33,6 +34,7 @@ import {
   Eye,
   EyeOff,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
 import QuestionControls from './question-controls';
@@ -42,6 +44,7 @@ import { useScaleCharts } from '@/hooks/use-scale-charts';
 import { Skeleton } from '../ui/skeleton';
 import DesmosCalculator from './desmos-calculator';
 import { cn } from '@/lib/utils';
+import Script from 'next/script';
 
 const DEFAULT_ANSWER_CHOICES = ['A', 'B', 'C', 'D'];
 
@@ -98,10 +101,37 @@ export default function TestInProgress({
     Omit<TestSummaryData, 'id' | 'completedAt'>[]
   >([]);
 
+  const [answerStatus, setAnswerStatus] = useState<
+    'unanswered' | 'correct' | 'incorrect'
+  >('unanswered');
+
   const timeMultiplier =
     user?.role === 'Student'
       ? (user as Student).accommodations?.timeMultiplier || 1
       : 1;
+
+  const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
+
+  const handleGoToNextQuestion = useCallback(() => {
+    if (currentQuestion < currentSection.questionCount) {
+      setCurrentQuestion(currentQuestion + 1);
+      setAnswerStatus('unanswered');
+      setIsRevealMode(false);
+    } else {
+        // If it's the last question, just finish the test
+        setIsConfirming(true);
+    }
+  }, [currentQuestion, currentSection.questionCount]);
+
+  useEffect(() => {
+    if (isInstaGrade && answerStatus === 'correct') {
+        const timer = setTimeout(() => {
+            handleGoToNextQuestion();
+        }, 700);
+
+        return () => clearTimeout(timer);
+    }
+  }, [answerStatus, isInstaGrade, handleGoToNextQuestion]);
 
   const calculateScore = useCallback(
     (
@@ -109,8 +139,9 @@ export default function TestInProgress({
       finalAnswers: AnswerAttempt[]
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
+        const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
         const isCorrect =
-          ans.selectedAnswer === section.answers[index]?.trim();
+          answerToGrade === section.answers[index]?.trim();
         return isCorrect ? score + 1 : score;
       }, 0);
 
@@ -121,7 +152,10 @@ export default function TestInProgress({
         scaledScore = mapping ? mapping.scaled : 0;
       }
 
-      const totalTime = finalAnswers.reduce((sum, ans) => sum + ans.timeSpent, 0);
+      const totalTime = finalAnswers.reduce(
+        (sum, ans) => sum + ans.timeSpent,
+        0
+      );
 
       const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
         test,
@@ -173,47 +207,49 @@ export default function TestInProgress({
     let timer: NodeJS.Timeout;
 
     if (!isTestFinished && !isPristine) {
-        timer = setInterval(() => {
-            if(isMockExam) {
-                setTimeRemaining((prevTime) => {
-                    if (prevTime > 1) {
-                      return prevTime - 1;
-                    } else {
-                      handleGradeOrFinish();
-                      return 0;
-                    }
-                  });
+      timer = setInterval(() => {
+        if (isMockExam) {
+          setTimeRemaining((prevTime) => {
+            if (prevTime > 1) {
+              return prevTime - 1;
+            } else {
+              handleGradeOrFinish();
+              return 0;
             }
-            
-            setAnswers((prevAnswers) =>
-                prevAnswers.map((ans, index) =>
-                index === currentQuestion - 1
-                    ? { ...ans, timeSpent: ans.timeSpent + 1 }
-                    : ans
-                )
-            );
+          });
+        }
 
-        }, 1000);
+        setAnswers((prevAnswers) =>
+          prevAnswers.map((ans, index) =>
+            index === currentQuestion - 1
+              ? { ...ans, timeSpent: ans.timeSpent + 1 }
+              : ans
+          )
+        );
+      }, 1000);
     }
 
     return () => {
-        if(timer) clearInterval(timer);
-    }
+      if (timer) clearInterval(timer);
+    };
   }, [isTestFinished, isPristine, currentQuestion, isMockExam, handleGradeOrFinish]);
 
-
+  
   useEffect(() => {
     setAnswers(getInitialAnswers(currentSection));
-    if(isMockExam) {
+    if (isMockExam) {
       setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
     }
     setCurrentQuestion(1);
     setIsPristine(true);
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
+    setAnswerStatus('unanswered');
   }, [currentSection, timeMultiplier, isMockExam]);
 
   const handleAnswerSelect = (value: string) => {
+    if (answerStatus === 'correct' && isInstaGrade) return;
+
     setIsPristine(false);
     setAnswers((prev) =>
       prev.map((ans, i) =>
@@ -221,11 +257,20 @@ export default function TestInProgress({
           ? {
               ...ans,
               selectedAnswer: value,
-              firstAnswer: ans.firstAnswer === undefined ? value : ans.firstAnswer,
+              firstAnswer:
+                ans.firstAnswer === undefined ? value : ans.firstAnswer,
             }
           : ans
       )
     );
+
+    if (isInstaGrade) {
+      if (value === correctAnswer) {
+        setAnswerStatus('correct');
+      } else {
+        setAnswerStatus('incorrect');
+      }
+    }
   };
 
   const handleCrossOut = (choice: string) => {
@@ -251,16 +296,15 @@ export default function TestInProgress({
     );
   };
 
-  const handleResetAnswer = () => {
+  const handleTryAgain = () => {
+    setAnswerStatus('unanswered');
+    setIsRevealMode(false);
     setAnswers((prev) =>
       prev.map((ans, i) =>
         i === currentQuestion - 1
           ? {
               ...ans,
               selectedAnswer: undefined,
-              crossedOutAnswers: [],
-              isDit: false,
-              isDash: false,
             }
           : ans
       )
@@ -274,11 +318,11 @@ export default function TestInProgress({
 
   const answerChoices = currentSection.answerChoices || DEFAULT_ANSWER_CHOICES;
   const currentAnswer = answers[currentQuestion - 1];
-  const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
   const progress = (currentQuestion / currentSection.questionCount) * 100;
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
+  const canAdvance = !isInstaGrade || answerStatus === 'correct';
 
   if (areChartsLoading) {
     return (
@@ -290,9 +334,56 @@ export default function TestInProgress({
 
   if (isGrading) {
     return (
-      <TestSummary data={testSummaryData} onStartNewTest={onFinishTest} isMockExam={isMockExam} />
+      <TestSummary
+        data={testSummaryData}
+        onStartNewTest={onFinishTest}
+        isMockExam={isMockExam}
+      />
     );
   }
+
+  const renderFeedback = () => {
+    if (answerStatus === 'incorrect' && !isRevealMode) {
+      return (
+        <div className="rounded-md border bg-muted p-4 w-full">
+          <div className="flex flex-col gap-4 items-center">
+            <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
+            <div className="flex gap-2 justify-center">
+                <Button variant="secondary" onClick={handleTryAgain}>
+                    <RefreshCw className="mr-2 h-4 w-4" /> Try Again
+                </Button>
+                <Button
+                    variant="outline"
+                    onClick={() => setIsRevealMode(true)}
+                >
+                    <Eye className="mr-2 h-4 w-4" />
+                    Reveal
+                </Button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+  
+    if (isRevealMode || answerStatus === 'correct') {
+      return (
+        <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 w-full space-y-2">
+            <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
+                <CheckCircle className="h-5 w-5" />
+                <span className="font-semibold">
+                    Correct Answer: {correctAnswer}
+                </span>
+            </div>
+            <p className="text-sm text-green-700/90 dark:text-green-400/90">
+                Explanation would appear here.
+            </p>
+        </div>
+      );
+    }
+    
+    // Return a placeholder to maintain height
+    return <div className="min-h-[96px] w-full"></div>;
+  };
 
   const mainContent = (
     <Card>
@@ -302,16 +393,42 @@ export default function TestInProgress({
             <CardTitle className="font-headline text-2xl">
               {test.title} - {currentSection.name}
             </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Question {currentQuestion} of {currentSection.questionCount}
-            </p>
+            <div className="flex items-center gap-4 mt-1">
+              <p className="text-sm text-muted-foreground">
+                Question {currentQuestion} of {currentSection.questionCount}
+              </p>
+               <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleMark('isDit')}
+                  className={cn(
+                      'h-auto px-2 py-1 text-xs',
+                      currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+                  )}
+                >
+                  <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleMark('isDash')}
+                  className={cn(
+                    'h-auto px-2 py-1 text-xs',
+                    currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+                  )}
+                >
+                  <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+                </Button>
+              </div>
+            </div>
           </div>
           {isMockExam && (
             <div className="flex flex-col items-end">
-                <div className="text-lg font-semibold">
+              <div className="text-lg font-semibold">
                 {minutes}:{seconds < 10 ? `0${seconds}` : seconds}
-                </div>
-                <p className="text-xs text-muted-foreground">Time Remaining</p>
+              </div>
+              <p className="text-xs text-muted-foreground">Time Remaining</p>
             </div>
           )}
         </div>
@@ -319,37 +436,50 @@ export default function TestInProgress({
       </CardHeader>
       <CardContent className="space-y-6">
         <p className="font-semibold text-lg">Question {currentQuestion}</p>
-        {isRevealMode ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 rounded-md bg-green-100 p-3 text-green-800 dark:bg-green-900/50 dark:text-green-300">
-              <CheckCircle className="h-5 w-5" />
-              <span className="font-semibold">
-                Correct Answer: {correctAnswer}
-              </span>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Explanation would appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {answerChoices.map((choice) => {
-              const isCrossedOut = currentAnswer?.crossedOutAnswers.includes(choice);
-              const isSelected = currentAnswer?.selectedAnswer === choice;
 
-              return (
-                <div key={choice} className="flex items-center gap-3">
-                  <Button
-                    variant={isSelected ? 'secondary' : 'outline'}
-                    className={cn(
-                      'flex-1 justify-start p-3 h-auto',
-                      isCrossedOut && 'cursor-not-allowed text-muted-foreground line-through'
-                    )}
-                    onClick={() => handleAnswerSelect(choice)}
-                    disabled={isCrossedOut}
-                  >
-                    {choice}
-                  </Button>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {answerChoices.map((choice) => {
+            const isCrossedOut =
+              currentAnswer?.crossedOutAnswers.includes(choice);
+            const isSelected = currentAnswer?.selectedAnswer === choice;
+            const isCorrect = choice === correctAnswer;
+
+            let buttonVariant:
+              | 'secondary'
+              | 'outline'
+              | 'destructive'
+              | 'success' = 'outline';
+              
+            if (isInstaGrade) {
+              if (isSelected) {
+                if (answerStatus === 'correct') buttonVariant = 'success';
+                else if (answerStatus === 'incorrect') buttonVariant = 'destructive';
+                else buttonVariant = 'secondary';
+              } else if (isRevealMode && isCorrect) {
+                buttonVariant = 'success';
+              }
+            } else {
+              if (isSelected) {
+                buttonVariant = 'secondary';
+              }
+            }
+
+            return (
+              <div key={choice} className="flex items-center gap-3">
+                <Button
+                  variant={buttonVariant}
+                  className={cn(
+                    'flex-1 justify-start p-3 h-auto',
+                    !isSelected && 'hover:bg-secondary/50',
+                    isCrossedOut &&
+                      'cursor-not-allowed text-muted-foreground line-through'
+                  )}
+                  onClick={() => handleAnswerSelect(choice)}
+                  disabled={isCrossedOut || (isInstaGrade && answerStatus === 'correct')}
+                >
+                  {choice}
+                </Button>
+                {!isInstaGrade && (
                   <Button
                     size="icon"
                     variant="ghost"
@@ -358,84 +488,55 @@ export default function TestInProgress({
                   >
                     <X className="h-4 w-4" />
                   </Button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-          {isCalculatorOpen && showCalculator && <DesmosCalculator />}
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
         <QuestionControls
-          onNext={() =>
-            setCurrentQuestion((q) =>
-              Math.min(q + 1, currentSection.questionCount)
-            )
+          onNext={handleGoToNextQuestion}
+          onPrev={() =>
+            setCurrentQuestion((q) => {
+              const newQ = Math.max(q - 1, 1);
+              if (newQ !== q) {
+                setAnswerStatus('unanswered');
+                setIsRevealMode(false);
+              }
+              return newQ;
+            })
           }
-          onPrev={() => setCurrentQuestion((q) => Math.max(q - 1, 1))}
-          onReset={handleResetAnswer}
           onGrade={() => setIsConfirming(true)}
-          onToggleCalculator={() => setIsCalculatorOpen(o => !o)}
+          onToggleCalculator={() => setIsCalculatorOpen((o) => !o)}
           isCalculatorOpen={isCalculatorOpen}
           isFirstQuestion={currentQuestion === 1}
           isLastQuestion={currentQuestion === currentSection.questionCount}
           isInstaGrade={isInstaGrade}
           showCalculator={showCalculator}
+          canAdvance={canAdvance}
         />
-        <div className="flex w-full items-center justify-between pt-4">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleMark('isDit')}
-              className={
-                currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
-              }
-            >
-              <Circle className="mr-2 h-3 w-3" /> Dit
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleMark('isDash')}
-              className={
-                currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
-              }
-            >
-              <Minus className="mr-2 h-3 w-3" /> Dash
-            </Button>
-          </div>
-          {isInstaGrade && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsRevealMode(!isRevealMode)}
-            >
-              {isRevealMode ? (
-                <EyeOff className="mr-2 h-4 w-4" />
-              ) : (
-                <Eye className="mr-2 h-4 w-4" />
-              )}
-              {isRevealMode ? 'Hide' : 'Reveal'} Answer
-            </Button>
-          )}
-        </div>
       </CardFooter>
     </Card>
   );
 
-
   return (
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
+      <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
         <div className="mx-auto max-w-3xl">
           {mainContent}
+          {isInstaGrade && (
+            <div className="mt-4">
+              {renderFeedback()}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            {mainContent}
-          </div>
+          <div className="lg:col-span-2">{mainContent}</div>
           <div className="order-first lg:order-last">
             <Card>
               <CardHeader>
@@ -457,7 +558,9 @@ export default function TestInProgress({
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure you want to finish this section?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Are you sure you want to finish this section?
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {isMockExam && currentSectionIndex < examSections.length - 1
                 ? 'You cannot return to this section. You will proceed to the next section.'
@@ -467,7 +570,9 @@ export default function TestInProgress({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmGrade}>
-              {isMockExam && currentSectionIndex < examSections.length - 1 ? 'Next Section' : 'Finish & Grade'}
+              {isMockExam && currentSectionIndex < examSections.length - 1
+                ? 'Next Section'
+                : 'Finish & Grade'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
