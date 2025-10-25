@@ -20,7 +20,6 @@ import { ScoreProgressChart, type SectionScoresData } from '../charts/score-prog
 import { CompositeScoreChart, type CompositeScoreData } from '../charts/composite-score-chart';
 import { TimePerQuestionChart } from '../charts/time-per-question-chart';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useScaleCharts } from '@/hooks/use-scale-charts';
 
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
@@ -140,9 +139,9 @@ function PerformanceCharts({
     }
 
     return (
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="space-y-6">
             {isMockExam && compositeScores.length > 0 && (
-                <Card className="shadow-sm xl:col-span-2">
+                <Card className="shadow-sm">
                     <CardHeader>
                         <CardTitle className="font-headline">Composite Score Trend</CardTitle>
                         <CardDescription>
@@ -154,32 +153,34 @@ function PerformanceCharts({
                     </CardContent>
                 </Card>
             )}
-            <Card className="shadow-sm">
-                <CardHeader>
-                    <CardTitle className="font-headline">Section Score Progress</CardTitle>
-                    <CardDescription>
-                    Scaled scores (1-36) for each section.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <ScoreProgressChart data={sectionScores} />
-                </CardContent>
-            </Card>
-            {timePerQuestion.length > 0 && (
-                 <Card className="shadow-sm">
+            <div className="grid gap-6 xl:grid-cols-2">
+                <Card className="shadow-sm">
                     <CardHeader>
-                        <CardTitle className="font-headline">
-                        Average Time Per Question
-                        </CardTitle>
+                        <CardTitle className="font-headline">Section Score Progress</CardTitle>
                         <CardDescription>
-                        Pacing on the latest attempts compared to the ideal time.
+                        Scaled scores (1-36) for each section.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <TimePerQuestionChart data={timePerQuestion} />
+                        <ScoreProgressChart data={sectionScores} />
                     </CardContent>
                 </Card>
-            )}
+                {timePerQuestion.length > 0 && (
+                    <Card className="shadow-sm">
+                        <CardHeader>
+                            <CardTitle className="font-headline">
+                            Average Time Per Question
+                            </CardTitle>
+                            <CardDescription>
+                            Pacing on the latest attempts compared to the ideal time.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <TimePerQuestionChart data={timePerQuestion} />
+                        </CardContent>
+                    </Card>
+                )}
+            </div>
         </div>
     )
 }
