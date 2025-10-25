@@ -35,6 +35,8 @@ import {
   EyeOff,
   X,
   RefreshCw,
+  StepForward,
+  StepBack,
 } from 'lucide-react';
 import AnswerGrid from './answer-sheet';
 import QuestionControls from './question-controls';
@@ -99,6 +101,8 @@ export default function TestInProgress({
   const [isGrading, setIsGrading] = useState(false);
   const [isPristine, setIsPristine] = useState(true);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [showMarkedReviewPrompt, setShowMarkedReviewPrompt] = useState(false);
+  const [isReviewingMarked, setIsReviewingMarked] = useState(false);
   const [isRevealMode, setIsRevealMode] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
@@ -113,6 +117,12 @@ export default function TestInProgress({
     user?.role === 'Student'
       ? (user as Student).accommodations?.timeMultiplier || 1
       : 1;
+
+  const markedQuestionNumbers = useMemo(() => {
+    return answers
+        .filter(a => a.isDit || a.isDash)
+        .map(a => a.questionNumber);
+  }, [answers]);
 
   const answerChoices = useMemo(() => {
     // Always use dynamic choices for practice mode.
@@ -146,8 +156,8 @@ export default function TestInProgress({
       setCurrentQuestion(currentQuestion + 1);
       setAnswerStatus('unanswered');
       setIsRevealMode(false);
+      setIsReviewingMarked(false);
     } else {
-        // If it's the last question, just finish the test
         setIsConfirming(true);
     }
   }, [currentQuestion, currentSection.questionCount]);
@@ -167,9 +177,10 @@ export default function TestInProgress({
       section: TestSection,
       finalAnswers: AnswerAttempt[]
     ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
-      const rawScore = finalAnswers.reduce((score, ans, index) => {
+      const rawScore = finalAnswers.reduce((score, ans) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        const correctChoice = section.answers[index]?.trim();
+        const correctChoice = section.answers[ans.questionNumber - 1]?.trim();
+        
         const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
@@ -242,7 +253,7 @@ export default function TestInProgress({
             if (prevTime > 1) {
               return prevTime - 1;
             } else {
-              handleGradeOrFinish();
+              handleFinishAttempt();
               return 0;
             }
           });
@@ -274,6 +285,7 @@ export default function TestInProgress({
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
     setAnswerStatus('unanswered');
+    setIsReviewingMarked(false);
   }, [currentSection, timeMultiplier, isMockExam]);
 
   const handleAnswerSelect = (value: string) => {
@@ -294,18 +306,7 @@ export default function TestInProgress({
     );
 
     if (isInstaGrade) {
-        let correctChoice = correctAnswer;
-        const isEven = currentQuestion % 2 === 0;
-        const isMath = currentSection.name === 'Math';
-        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-        const correctIndex = oddChoices.indexOf(correctChoice);
-
-        if(isEven && correctIndex !== -1) {
-            correctChoice = evenChoices[correctIndex];
-        }
-
-      if (value === correctChoice) {
+      if (value === correctAnswer) {
         setAnswerStatus('correct');
       } else {
         setAnswerStatus('incorrect');
@@ -351,6 +352,41 @@ export default function TestInProgress({
     );
   };
 
+  const handleFinishAttempt = () => {
+    if (markedQuestionNumbers.length > 0 && !isReviewingMarked) {
+        setShowMarkedReviewPrompt(true);
+    } else {
+        setIsConfirming(true);
+    }
+  };
+
+  const startReviewingMarked = () => {
+      setShowMarkedReviewPrompt(false);
+      setIsReviewingMarked(true);
+      if (markedQuestionNumbers.length > 0) {
+        setCurrentQuestion(markedQuestionNumbers[0]);
+      }
+  }
+
+  const navigateMarked = (direction: 'next' | 'prev') => {
+    const currentIndex = markedQuestionNumbers.indexOf(currentQuestion);
+    if (currentIndex === -1) {
+        // If current question is not marked, go to first one
+        if (markedQuestionNumbers.length > 0) {
+            setCurrentQuestion(markedQuestionNumbers[0]);
+        }
+        return;
+    }
+    const nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
+
+    if (nextIndex >= 0 && nextIndex < markedQuestionNumbers.length) {
+        setCurrentQuestion(markedQuestionNumbers[nextIndex]);
+    } else if (direction === 'next') {
+        // If at the end of marked questions, prompt to finish
+        handleFinishAttempt();
+    }
+  }
+
   const confirmGrade = () => {
     setIsConfirming(false);
     handleGradeOrFinish();
@@ -383,18 +419,6 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
-    
-    let correctChoiceForDisplay = correctAnswer;
-    if (isInstaGrade) {
-        const isEven = currentQuestion % 2 === 0;
-        const isMath = currentSection.name === 'Math';
-        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-        const correctIndex = oddChoices.indexOf(correctChoiceForDisplay);
-        if (isEven && correctIndex !== -1) {
-            correctChoiceForDisplay = evenChoices[correctIndex];
-        }
-    }
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
@@ -429,7 +453,7 @@ export default function TestInProgress({
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
                     <span className="font-semibold">
-                        Correct Answer: {correctChoiceForDisplay}
+                        Correct Answer: {correctAnswer}
                     </span>
                 </div>
             </div>
@@ -458,6 +482,11 @@ export default function TestInProgress({
             </div>
           )}
         </div>
+        {isReviewingMarked && (
+            <div className="p-2 bg-accent/50 border border-accent rounded-md text-sm text-accent-foreground">
+                You are reviewing marked questions.
+            </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex items-center justify-center gap-2">
@@ -490,20 +519,7 @@ export default function TestInProgress({
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
             const isSelected = currentAnswer?.selectedAnswer === choice;
-            
-            let correctChoice = correctAnswer;
-            if (isInstaGrade) {
-                const isEven = currentQuestion % 2 === 0;
-                const isMath = currentSection.name === 'Math';
-                const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-                const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-                const correctIndex = oddChoices.indexOf(correctChoice);
-                if (isEven && correctIndex !== -1) {
-                    correctChoice = evenChoices[correctIndex];
-                }
-            }
-
-            const isCorrect = choice === correctChoice;
+            const isCorrect = choice === correctAnswer;
 
             let buttonVariant:
               | 'secondary'
@@ -560,6 +576,18 @@ export default function TestInProgress({
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
+        {isReviewingMarked && (
+             <div className="flex w-full items-center justify-center gap-2">
+                <Button variant="outline" onClick={() => navigateMarked('prev')}>
+                    <StepBack className="mr-2 h-4 w-4" />
+                    Previous Marked
+                </Button>
+                 <Button variant="outline" onClick={() => navigateMarked('next')}>
+                    Next Marked
+                    <StepForward className="ml-2 h-4 w-4" />
+                </Button>
+             </div>
+        )}
         <QuestionControls
           onNext={handleGoToNextQuestion}
           onPrev={() =>
@@ -568,15 +596,16 @@ export default function TestInProgress({
               if (newQ !== q) {
                 setAnswerStatus('unanswered');
                 setIsRevealMode(false);
+                setIsReviewingMarked(false);
               }
               return newQ;
             })
           }
-          onGrade={() => setIsConfirming(true)}
+          onGrade={handleFinishAttempt}
           onToggleCalculator={() => setIsCalculatorOpen((o) => !o)}
           isCalculatorOpen={isCalculatorOpen}
-          isFirstQuestion={currentQuestion === 1}
-          isLastQuestion={currentQuestion === currentSection.questionCount}
+          isFirstQuestion={currentQuestion === 1 && !isReviewingMarked}
+          isLastQuestion={currentQuestion === currentSection.questionCount && !isReviewingMarked}
           isInstaGrade={isInstaGrade}
           showCalculator={showCalculator}
           canAdvance={canAdvance}
@@ -613,6 +642,7 @@ export default function TestInProgress({
                   onQuestionSelect={(q) => {
                     setAnswerStatus('unanswered');
                     setIsRevealMode(false);
+                    setIsReviewingMarked(false);
                     setCurrentQuestion(q);
                   }}
                 />
@@ -640,6 +670,25 @@ export default function TestInProgress({
               {isMockExam && currentSectionIndex < examSections.length - 1
                 ? 'Next Section'
                 : 'Finish & Grade'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+       <AlertDialog open={showMarkedReviewPrompt} onOpenChange={setShowMarkedReviewPrompt}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Review Marked Questions?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have {markedQuestionNumbers.length} question(s) marked with a 'dit' or 'dash'. Would you like to review them before finishing?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setIsConfirming(true)}>
+              Finish & Grade Anyway
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={startReviewingMarked}>
+              Review Marked Questions
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

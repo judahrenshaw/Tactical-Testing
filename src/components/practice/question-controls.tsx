@@ -61,7 +61,7 @@ export default function QuestionControls({
               variant="outline"
               size="icon"
               onClick={onNext}
-              disabled={isLastQuestion || !canAdvance}
+              disabled={isLastQuestion && (isInstaGrade ? !canAdvance : true)}
             >
               <ChevronRight />
             </Button>
@@ -81,18 +81,15 @@ export default function QuestionControls({
             <TooltipContent>{isCalculatorOpen ? 'Close' : 'Open'} Calculator</TooltipContent>
           </Tooltip>
         )}
-      </div>
-
-      {isLastQuestion && (
          <Button
             onClick={onGrade}
             variant={'default'}
             className="min-w-[120px]"
         >
             <CheckCircle className="mr-2" />
-            {isInstaGrade ? 'Submit' : 'Finish & Grade'}
+            Finish & Grade
         </Button>
-      )}
+      </div>
     </div>
   );
 }
