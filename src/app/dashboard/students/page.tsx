@@ -49,7 +49,7 @@ function MyStudentsPageContent() {
 
   if (isLoading) {
     return (
-        <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <div>
             <Card>
                 <CardHeader><CardTitle>Loading Students...</CardTitle></CardHeader>
                 <CardContent>
@@ -62,7 +62,7 @@ function MyStudentsPageContent() {
 
   if (!user || user.role !== 'Educator') {
     return (
-        <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <div>
             <Card>
                 <CardHeader><CardTitle>Access Denied</CardTitle></CardHeader>
                 <CardContent><p>This page is for educators only.</p></CardContent>
@@ -76,7 +76,7 @@ function MyStudentsPageContent() {
   };
 
   return (
-    <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+    <div>
       <Card>
         <CardHeader>
           <CardTitle className="font-headline">My Students</CardTitle>
@@ -161,9 +161,11 @@ export default function MyStudentsPage() {
         title="My Students"
         description="View your assigned students and their progress."
       />
-      <ClientOnly>
-        <MyStudentsPageContent />
-      </ClientOnly>
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <ClientOnly>
+          <MyStudentsPageContent />
+        </ClientOnly>
+      </div>
     </div>
   );
 }

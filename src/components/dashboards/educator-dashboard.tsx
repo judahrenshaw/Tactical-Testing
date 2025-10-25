@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page-header';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 
 export default function EducatorDashboard() {
   return (
@@ -12,10 +12,13 @@ export default function EducatorDashboard() {
         <Card>
             <CardHeader>
                 <CardTitle className="font-headline">Welcome, Educator!</CardTitle>
+                <CardDescription>
+                    This is your dashboard. Use the sidebar to navigate to your student roster and settings.
+                </CardDescription>
             </CardHeader>
             <CardContent>
                 <p className="text-muted-foreground">
-                    This is your dashboard. Use the sidebar to navigate to your student roster and settings. More widgets and analytics will be available here soon.
+                    More widgets and analytics will be available here soon.
                 </p>
             </CardContent>
         </Card>

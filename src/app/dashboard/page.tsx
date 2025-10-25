@@ -4,14 +4,16 @@ import EducatorDashboard from '@/components/dashboards/educator-dashboard';
 import StudentDashboard from '@/components/dashboards/student-dashboard';
 import SuperAdminDashboard from '@/components/dashboards/super-admin-dashboard';
 import { useAuth } from '@/contexts/auth-context';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, isAuthLoading } = useAuth();
 
-  if (!user) {
+  if (isAuthLoading || !user) {
     return (
       <div className="p-4 sm:p-6 lg:p-8">
-        <div className="h-16 w-1/2 rounded-lg bg-muted animate-pulse" />
+        <Skeleton className="h-10 w-1/2 mb-4" />
+        <Skeleton className="h-32 w-full" />
       </div>
     );
   }

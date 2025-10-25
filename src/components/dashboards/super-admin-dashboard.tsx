@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page-header';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 
 export default function SuperAdminDashboard() {
   return (
@@ -12,10 +12,13 @@ export default function SuperAdminDashboard() {
         <Card>
             <CardHeader>
                 <CardTitle className="font-headline">Welcome, Super Admin!</CardTitle>
+                <CardDescription>
+                    You have full access to all platform features. Use the sidebar to manage tests, all user types, and application settings.
+                </CardDescription>
             </CardHeader>
             <CardContent>
                 <p className="text-muted-foreground">
-                    You have full access to all platform features. Use the sidebar to manage tests, all user types, and application settings.
+                    This space will soon feature high-level platform analytics.
                 </p>
             </CardContent>
         </Card>

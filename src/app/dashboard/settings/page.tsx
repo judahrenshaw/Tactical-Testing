@@ -20,7 +20,7 @@ export default function SettingsPage() {
         title="Settings"
         description="Manage your account and application preferences."
       />
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 grid gap-6">
+      <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
         <Card>
           <CardHeader>
             <CardTitle className="font-headline">My Profile Data</CardTitle>

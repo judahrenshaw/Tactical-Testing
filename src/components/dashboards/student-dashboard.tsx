@@ -166,7 +166,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
           ) : undefined
         }
       />
-      <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+      <div className="p-4 sm:p-6 lg:p-8 pt-0">
         {!hasChartData ? (
              <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
                  <CardTitle className="font-headline">No Mock Exam Data Yet</CardTitle>

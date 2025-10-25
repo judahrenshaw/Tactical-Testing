@@ -57,14 +57,12 @@ function PracticePageContent() {
 
   if (isTestStarted && selectedTest && selectedSection) {
     return (
-      <div className="container py-8">
-        <TestInProgress
-            test={selectedTest}
-            section={selectedSection}
-            onFinishTest={handleFinishTest}
-            isInstaGrade={true}
-        />
-      </div>
+      <TestInProgress
+        test={selectedTest}
+        section={selectedSection}
+        onFinishTest={handleFinishTest}
+        isInstaGrade={true}
+      />
     );
   }
 
@@ -74,8 +72,8 @@ function PracticePageContent() {
         title="Practice Test"
         description="Choose a test and section to begin."
       />
-      <div className="flex-1 flex items-center justify-center p-4">
-        <Card className="w-full max-w-2xl">
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <Card className="w-full max-w-2xl mx-auto">
           <CardHeader>
             <CardTitle className="font-headline">
               Start a New Practice Session

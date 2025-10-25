@@ -544,11 +544,11 @@ export default function TestInProgress({
             }
 
             return (
-              <div key={choice} className="flex w-full items-center justify-center">
+              <div key={choice} className="flex w-full items-center gap-3">
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-64 justify-start p-3 h-auto',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -563,7 +563,7 @@ export default function TestInProgress({
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
                     className={cn(
-                        isMockExam && 'invisible'
+                        isInstaGrade && 'invisible'
                     )}
                   >
                     <X className="h-4 w-4" />

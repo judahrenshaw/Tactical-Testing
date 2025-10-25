@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page-header';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 
 export default function AdminDashboard() {
   return (
@@ -12,10 +12,13 @@ export default function AdminDashboard() {
         <Card>
             <CardHeader>
                 <CardTitle className="font-headline">Welcome, Admin!</CardTitle>
+                 <CardDescription>
+                    This is your administrative dashboard. Use the sidebar to manage tests and users.
+                </CardDescription>
             </CardHeader>
             <CardContent>
                 <p className="text-muted-foreground">
-                    This is your administrative dashboard. Use the sidebar to manage tests and users. More summary analytics will be shown here in the future.
+                    More summary analytics will be shown here in the future.
                 </p>
             </CardContent>
         </Card>

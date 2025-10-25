@@ -228,7 +228,7 @@ function ResultsPageContent() {
 
   if (isLoading) {
     return (
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0 space-y-4">
+      <div className="space-y-4">
         <Skeleton className="h-10 w-64" />
         <Card>
           <CardContent className="pt-6">
@@ -241,7 +241,7 @@ function ResultsPageContent() {
 
   return (
     <>
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+      <div>
         <Tabs defaultValue="practice">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="practice">Practice Sections</TabsTrigger>
@@ -300,9 +300,11 @@ export default function ResultsPage() {
         title="Results"
         description="Review your past performance and track your progress."
       />
-      <ClientOnly>
-        <ResultsPageContent />
-      </ClientOnly>
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <ClientOnly>
+          <ResultsPageContent />
+        </ClientOnly>
+      </div>
     </div>
   );
 }
