@@ -4,12 +4,14 @@ import { AppSidebar } from '@/components/app-sidebar';
 import {
   SidebarProvider,
   Sidebar,
+  SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UsersProvider } from '@/hooks/use-users';
+import { Logo } from '@/components/logo';
 
 export default function DashboardLayout({
   children,
@@ -48,8 +50,12 @@ export default function DashboardLayout({
           <Sidebar>
             <AppSidebar />
           </Sidebar>
-          <div className="flex-1 overflow-auto">
-            <main className="h-full p-4 sm:p-6 lg:p-8">
+          <div className="flex w-full flex-1 flex-col">
+            <header className="flex h-14 items-center gap-4 border-b bg-background px-4 md:hidden">
+                <SidebarTrigger />
+                <Logo />
+            </header>
+            <main className="flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
               {children}
             </main>
           </div>
