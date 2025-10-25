@@ -115,17 +115,29 @@ export default function TestInProgress({
       : 1;
 
   const answerChoices = useMemo(() => {
-    if (currentSection.answerChoices && currentSection.answerChoices.length > 0) {
-      return currentSection.answerChoices;
+    // Always use dynamic choices for practice mode.
+    if (isInstaGrade) {
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        if (isMath) {
+            return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
+        }
+        return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
     }
+    
+    // For mock exams, use the choices from the data if they exist.
+    if (currentSection.answerChoices && currentSection.answerChoices.length > 0) {
+        return currentSection.answerChoices;
+    }
+    
+    // Fallback for mock exams if choices aren't in the data for some reason.
     const isEven = currentQuestion % 2 === 0;
     const isMath = currentSection.name === 'Math';
-    
     if (isMath) {
       return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
     }
     return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
-  }, [currentSection, currentQuestion]);
+  }, [currentSection, currentQuestion, isInstaGrade]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
 
@@ -157,8 +169,23 @@ export default function TestInProgress({
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        const isCorrect =
-          answerToGrade === section.answers[index]?.trim();
+        
+        let correctChoice = section.answers[index]?.trim();
+        
+        // This is complex, but it handles the A/F, B/G mapping for grading
+        if (isInstaGrade) {
+            const isEven = (ans.questionNumber % 2 === 0);
+            const isMath = section.name === 'Math';
+            const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+            const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+
+            const correctIndex = oddChoices.indexOf(correctChoice);
+            if(isEven && correctIndex !== -1) {
+                correctChoice = evenChoices[correctIndex];
+            }
+        }
+        
+        const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
 
@@ -186,7 +213,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam]
+    [test, getChartForTest, isMockExam, isInstaGrade]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -282,7 +309,18 @@ export default function TestInProgress({
     );
 
     if (isInstaGrade) {
-      if (value === correctAnswer) {
+        let correctChoice = correctAnswer;
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoice);
+
+        if(isEven && correctIndex !== -1) {
+            correctChoice = evenChoices[correctIndex];
+        }
+
+      if (value === correctChoice) {
         setAnswerStatus('correct');
       } else {
         setAnswerStatus('incorrect');
@@ -338,7 +376,7 @@ export default function TestInProgress({
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
-  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered';
+  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered' || isRevealMode;
 
   if (areChartsLoading) {
     return (
@@ -360,6 +398,18 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
+    
+    let correctChoiceForDisplay = correctAnswer;
+    if (isInstaGrade) {
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoiceForDisplay);
+        if (isEven && correctIndex !== -1) {
+            correctChoiceForDisplay = evenChoices[correctIndex];
+        }
+    }
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
@@ -394,7 +444,7 @@ export default function TestInProgress({
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
                     <span className="font-semibold">
-                        Correct Answer: {correctAnswer}
+                        Correct Answer: {correctChoiceForDisplay}
                     </span>
                 </div>
                 <p className="text-sm text-green-700/90 dark:text-green-400/90">
@@ -413,35 +463,9 @@ export default function TestInProgress({
             <CardTitle className="font-headline text-2xl">
               {test.title} - {currentSection.name}
             </CardTitle>
-            <div className="flex items-center gap-4 mt-1">
-              <p className="text-sm text-muted-foreground">
-                Question {currentQuestion} of {currentSection.questionCount}
-              </p>
-               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleMark('isDit')}
-                  className={cn(
-                      'h-auto px-2 py-1 text-xs',
-                      currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
-                  )}
-                >
-                  <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleMark('isDash')}
-                  className={cn(
-                    'h-auto px-2 py-1 text-xs',
-                    currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
-                  )}
-                >
-                  <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
-                </Button>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              Question {currentQuestion} of {currentSection.questionCount}
+            </p>
           </div>
           {isMockExam && (
             <div className="flex flex-col items-end">
@@ -452,17 +476,52 @@ export default function TestInProgress({
             </div>
           )}
         </div>
-        <Progress value={progress} className="mt-4" />
       </CardHeader>
       <CardContent className="space-y-6">
-        <p className="font-semibold text-lg">Question {currentQuestion}</p>
+        <div className="flex items-center justify-center gap-2">
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMark('isDit')}
+                className={cn(
+                    'h-auto px-2 py-1 text-xs',
+                    currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+                )}
+            >
+                <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+            </Button>
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMark('isDash')}
+                className={cn(
+                'h-auto px-2 py-1 text-xs',
+                currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+                )}
+            >
+                <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+            </Button>
+        </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {answerChoices.map((choice) => {
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
             const isSelected = currentAnswer?.selectedAnswer === choice;
-            const isCorrect = choice === correctAnswer;
+            
+            let correctChoice = correctAnswer;
+            if (isInstaGrade) {
+                const isEven = currentQuestion % 2 === 0;
+                const isMath = currentSection.name === 'Math';
+                const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+                const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+                const correctIndex = oddChoices.indexOf(correctChoice);
+                if (isEven && correctIndex !== -1) {
+                    correctChoice = evenChoices[correctIndex];
+                }
+            }
+
+            const isCorrect = choice === correctChoice;
 
             let buttonVariant:
               | 'secondary'
@@ -489,8 +548,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'flex-1 justify-start p-3 h-auto',
-                    !isSelected && 'hover:bg-secondary/50',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -499,20 +557,23 @@ export default function TestInProgress({
                 >
                   {choice}
                 </Button>
-                {!isInstaGrade && (
-                  <Button
+                <Button
                     size="icon"
                     variant="ghost"
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
+                    className={cn(
+                        isInstaGrade && 'invisible'
+                    )}
                   >
                     <X className="h-4 w-4" />
-                  </Button>
-                )}
+                </Button>
               </div>
             );
           })}
         </div>
+        
+        <Progress value={progress} />
 
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
@@ -546,7 +607,7 @@ export default function TestInProgress({
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-4xl">
           {mainContent}
           <div className="mt-4">
             {renderFeedback()}
@@ -565,7 +626,11 @@ export default function TestInProgress({
                   section={currentSection}
                   answers={answers}
                   currentQuestion={currentQuestion}
-                  onQuestionSelect={setCurrentQuestion}
+                  onQuestionSelect={(q) => {
+                    setAnswerStatus('unanswered');
+                    setIsRevealMode(false);
+                    setCurrentQuestion(q);
+                  }}
                 />
               </CardContent>
             </Card>
