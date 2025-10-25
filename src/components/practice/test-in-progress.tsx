@@ -46,7 +46,11 @@ import DesmosCalculator from './desmos-calculator';
 import { cn } from '@/lib/utils';
 import Script from 'next/script';
 
-const DEFAULT_ANSWER_CHOICES = ['A', 'B', 'C', 'D'];
+const ODD_CHOICES_4 = ['A', 'B', 'C', 'D'];
+const EVEN_CHOICES_4 = ['F', 'G', 'H', 'J'];
+const ODD_CHOICES_5 = ['A', 'B', 'C', 'D', 'E'];
+const EVEN_CHOICES_5 = ['F', 'G', 'H', 'J', 'K'];
+
 
 function getInitialAnswers(section: TestSection): AnswerAttempt[] {
   return Array.from({ length: section.questionCount }, (_, i) => ({
@@ -109,6 +113,19 @@ export default function TestInProgress({
     user?.role === 'Student'
       ? (user as Student).accommodations?.timeMultiplier || 1
       : 1;
+
+  const answerChoices = useMemo(() => {
+    if (currentSection.answerChoices && currentSection.answerChoices.length > 0) {
+      return currentSection.answerChoices;
+    }
+    const isEven = currentQuestion % 2 === 0;
+    const isMath = currentSection.name === 'Math';
+    
+    if (isMath) {
+      return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
+    }
+    return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
+  }, [currentSection, currentQuestion]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
 
@@ -316,7 +333,6 @@ export default function TestInProgress({
     handleGradeOrFinish();
   };
 
-  const answerChoices = currentSection.answerChoices || DEFAULT_ANSWER_CHOICES;
   const currentAnswer = answers[currentQuestion - 1];
   const progress = (currentQuestion / currentSection.questionCount) * 100;
   const minutes = Math.floor(timeRemaining / 60);
@@ -582,5 +598,3 @@ export default function TestInProgress({
     </div>
   );
 }
-
-    
