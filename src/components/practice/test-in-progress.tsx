@@ -32,7 +32,6 @@ import {
   Minus,
   CheckCircle,
   Eye,
-  EyeOff,
   X,
   RefreshCw,
 } from 'lucide-react';
@@ -558,16 +557,17 @@ export default function TestInProgress({
                 >
                   {choice}
                 </Button>
-                {!isInstaGrade && (
-                  <Button
+                <Button
                     size="icon"
                     variant="ghost"
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
+                    className={cn(
+                        isInstaGrade && 'invisible'
+                    )}
                   >
                     <X className="h-4 w-4" />
-                  </Button>
-                )}
+                </Button>
               </div>
             );
           })}
@@ -604,32 +604,33 @@ export default function TestInProgress({
   return (
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
-      
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">{mainContent}</div>
-        
-        <div className="order-first lg:order-last">
-            {isInstaGrade ? (
-                <div className="mt-4 lg:mt-0">
-                    {renderFeedback()}
-                </div>
-            ) : (
-                <Card>
-                <CardHeader>
-                    <CardTitle className="font-headline">Answer Sheet</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <AnswerGrid
-                    section={currentSection}
-                    answers={answers}
-                    currentQuestion={currentQuestion}
-                    onQuestionSelect={setCurrentQuestion}
-                    />
-                </CardContent>
-                </Card>
-            )}
+      {isInstaGrade ? (
+        <div className="mx-auto max-w-3xl">
+          {mainContent}
+          <div className="mt-4">
+            {renderFeedback()}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">{mainContent}</div>
+          <div className="order-first lg:order-last">
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-headline">Answer Sheet</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <AnswerGrid
+                  section={currentSection}
+                  answers={answers}
+                  currentQuestion={currentQuestion}
+                  onQuestionSelect={setCurrentQuestion}
+                />
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
 
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
