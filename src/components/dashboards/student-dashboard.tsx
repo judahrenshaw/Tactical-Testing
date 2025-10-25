@@ -29,57 +29,23 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
     Science: 52.5,
 };
 
-function generateChartData(attempts: TestSummaryData[], isMockExam: boolean) {
+function generateChartData(attempts: TestSummaryData[]) {
     
     const sortedAttempts = [...attempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
-    let examInstances: TestSummaryData[][] = [];
-
-    if (isMockExam) {
-        const instancesMap = new Map<string, TestSummaryData[]>();
-        sortedAttempts.forEach(attempt => {
-            const key = attempt.sessionId || `session_${attempt.id}`; // fallback for older data
-            if (!instancesMap.has(key)) {
-                instancesMap.set(key, []);
-            }
-            instancesMap.get(key)!.push(attempt);
-        });
-        examInstances = Array.from(instancesMap.values());
-    } else {
-        // For practice, each attempt is its own "instance"
-        examInstances = sortedAttempts.map(a => [a]);
-    }
-
     const sectionScores: SectionScoresData[] = [];
-    const compositeScores: CompositeScoreData[] = [];
-
-    examInstances.forEach((instance, index) => {
+    
+    sortedAttempts.forEach((attempt, index) => {
         const attemptName = `Attempt ${index + 1}`;
         const sectionScoreData: SectionScoresData = { name: attemptName };
-        const compositeEligibleScores: number[] = [];
+        const scaledScore = attempt.scaledScore || 0;
 
-        instance.forEach(sectionAttempt => {
-            const scaledScore = sectionAttempt.scaledScore || 0;
-
-            if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(sectionAttempt.sectionName)) {
-                (sectionScoreData as any)[sectionAttempt.sectionName] = scaledScore;
-
-                if (isMockExam && ['English', 'Math', 'Reading', 'Science'].includes(sectionAttempt.sectionName)) {
-                    compositeEligibleScores.push(scaledScore);
-                }
-            }
-        });
-
-        sectionScores.push(sectionScoreData);
-
-        if (isMockExam && compositeEligibleScores.length >= 4) {
-             const avg = compositeEligibleScores.reduce((sum, score) => sum + score, 0) / compositeEligibleScores.length;
-             compositeScores.push({
-                 name: attemptName,
-                 composite: Math.round(avg),
-             });
+        if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(attempt.sectionName)) {
+            (sectionScoreData as any)[attempt.sectionName] = scaledScore;
         }
+        sectionScores.push(sectionScoreData);
     });
+   
 
     const timePerQuestion: TimePerQuestionData[] = [];
     attempts.forEach(attempt => {
@@ -103,22 +69,24 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean) {
         return acc;
     }, {} as Record<string, TimePerQuestionData>));
 
-    return { sectionScores, compositeScores, timePerQuestion: latestTimePerQuestion };
+    return { sectionScores, timePerQuestion: latestTimePerQuestion };
 }
 
 function PerformanceCharts({
     attempts,
     isMockExam,
-    isOwnDashboard
+    isOwnDashboard,
+    compositeScores
 }: {
     attempts: TestSummaryData[];
     isMockExam: boolean;
     isOwnDashboard: boolean;
+    compositeScores: CompositeScoreData[];
 }) {
-    const { sectionScores, compositeScores, timePerQuestion } = useMemo(() => {
-        if (!attempts || attempts.length === 0) return { sectionScores: [], compositeScores: [], timePerQuestion: [] };
-        return generateChartData(attempts, isMockExam);
-      }, [attempts, isMockExam]);
+    const { sectionScores, timePerQuestion } = useMemo(() => {
+        if (!attempts || attempts.length === 0) return { sectionScores: [], timePerQuestion: [] };
+        return generateChartData(attempts);
+      }, [attempts]);
 
     const hasChartData = sectionScores.length > 0;
 
@@ -214,6 +182,41 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
     return { practiceAttempts: practice, mockExamAttempts: mock };
   }, [attempts]);
 
+  const compositeScores = useMemo(() => {
+    if (mockExamAttempts.length === 0) return [];
+    
+    const sortedAttempts = [...mockExamAttempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
+
+    const instancesMap = new Map<string, TestSummaryData[]>();
+    sortedAttempts.forEach(attempt => {
+        const key = attempt.sessionId || `session_${attempt.id}`;
+        if (!instancesMap.has(key)) {
+            instancesMap.set(key, []);
+        }
+        instancesMap.get(key)!.push(attempt);
+    });
+    
+    const examInstances = Array.from(instancesMap.values());
+    const compositeData: CompositeScoreData[] = [];
+
+    examInstances.forEach((instance, index) => {
+      const compositeEligibleScores: number[] = [];
+      instance.forEach(sectionAttempt => {
+        if (['English', 'Math', 'Reading', 'Science'].includes(sectionAttempt.sectionName)) {
+            compositeEligibleScores.push(sectionAttempt.scaledScore || 0);
+        }
+      });
+      if (compositeEligibleScores.length >= 4) {
+        const avg = compositeEligibleScores.reduce((sum, score) => sum + score, 0) / compositeEligibleScores.length;
+        compositeData.push({
+            name: `Attempt ${index + 1}`,
+            composite: Math.round(avg),
+        });
+      }
+    });
+    return compositeData;
+  }, [mockExamAttempts]);
+
 
   if (isLoading || (!isOwnDashboard && !user)) {
     return (
@@ -242,10 +245,10 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
                 <TabsTrigger value="practice">Practice Section Performance</TabsTrigger>
             </TabsList>
             <TabsContent value="mock_exams">
-                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} />
+                <PerformanceCharts attempts={mockExamAttempts} isMockExam={true} isOwnDashboard={isOwnDashboard} compositeScores={compositeScores} />
             </TabsContent>
             <TabsContent value="practice">
-                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} />
+                <PerformanceCharts attempts={practiceAttempts} isMockExam={false} isOwnDashboard={isOwnDashboard} compositeScores={[]} />
             </TabsContent>
         </Tabs>
       </div>
