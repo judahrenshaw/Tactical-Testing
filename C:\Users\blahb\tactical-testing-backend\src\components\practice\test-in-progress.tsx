@@ -115,14 +115,24 @@ export default function TestInProgress({
       : 1;
 
   const answerChoices = useMemo(() => {
-    const isEven = currentQuestion % 2 === 0;
-    const isMath = currentSection.name === 'Math';
-    
     // Always use dynamic choices for practice mode. For mock exam, prefer pre-defined if available.
-    if (!isInstaGrade && currentSection.answerChoices && currentSection.answerChoices.length > 0) {
+    if (isInstaGrade) {
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        if (isMath) {
+            return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
+        }
+        return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
+    }
+    
+    // For mock exams, use the choices from the data if they exist.
+    if (currentSection.answerChoices && currentSection.answerChoices.length > 0) {
         return currentSection.answerChoices;
     }
-
+    
+    // Fallback for mock exams if choices aren't in the data for some reason.
+    const isEven = currentQuestion % 2 === 0;
+    const isMath = currentSection.name === 'Math';
     if (isMath) {
       return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
     }
@@ -162,7 +172,7 @@ export default function TestInProgress({
         
         let correctChoice = section.answers[index]?.trim();
         
-        // This is complex, but it handles the A/F, B/G mapping
+        // This is complex, but it handles the A/F, B/G mapping for grading
         if (isInstaGrade) {
             const isEven = (ans.questionNumber % 2 === 0);
             const isMath = section.name === 'Math';
