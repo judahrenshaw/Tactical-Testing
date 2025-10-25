@@ -1,0 +1,89 @@
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'Inter', sans-serif;
+}
+
+@layer base {
+  :root {
+    --background: 206 44% 95%;
+    --foreground: 210 25% 20%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 25% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 25% 20%;
+    --primary: 208 39% 28%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 208 30% 90%;
+    --secondary-foreground: 208 39% 28%;
+    --muted: 208 30% 90%;
+    --muted-foreground: 210 25% 45%;
+    --accent: 14 69% 62%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 206 30% 88%;
+    --input: 206 30% 88%;
+    --ring: 14 69% 62%;
+    --chart-1: 220 70% 50%; /* Royal Blue */
+    --chart-2: 340 80% 60%; /* Bright Pink */
+    --chart-3: 160 60% 45%; /* Teal */
+    --chart-4: 40 90% 60%;  /* Orange */
+    --chart-5: 280 70% 55%; /* Purple */
+    --radius: 0.5rem;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 210 25% 20%;
+    --sidebar-primary: 208 39% 28%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 206 44% 95%;
+    --sidebar-accent-foreground: 210 25% 20%;
+    --sidebar-border: 206 30% 88%;
+    --sidebar-ring: 14 69% 62%;
+  }
+  .dark {
+    --background: 210 25% 10%;
+    --foreground: 206 44% 95%;
+    --card: 210 25% 12%;
+    --card-foreground: 206 44% 95%;
+    --popover: 210 25% 10%;
+    --popover-foreground: 206 44% 95%;
+    --primary: 206 44% 95%;
+    --primary-foreground: 208 39% 28%;
+    --secondary: 210 25% 20%;
+    --secondary-foreground: 206 44% 95%;
+    --muted: 210 25% 20%;
+    --muted-foreground: 206 44% 75%;
+    --accent: 14 69% 62%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 210 25% 20%;
+    --input: 210 25% 20%;
+    --ring: 14 69% 62%;
+    --chart-1: 220 70% 60%; /* Lighter Royal Blue */
+    --chart-2: 340 80% 70%; /* Lighter Bright Pink */
+    --chart-3: 160 60% 55%; /* Lighter Teal */
+    --chart-4: 40 90% 70%;  /* Lighter Orange */
+    --chart-5: 280 70% 65%; /* Lighter Purple */
+    --sidebar-background: 210 25% 12%;
+    --sidebar-foreground: 206 44% 95%;
+    --sidebar-primary: 206 44% 95%;
+    --sidebar-primary-foreground: 208 39% 28%;
+    --sidebar-accent: 210 25% 10%;
+    --sidebar-accent-foreground: 206 44% 95%;
+    --sidebar-border: 210 25% 20%;
+    --sidebar-ring: 14 69% 62%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
