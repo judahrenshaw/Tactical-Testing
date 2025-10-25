@@ -4,7 +4,6 @@ import { AppSidebar } from '@/components/app-sidebar';
 import {
   SidebarProvider,
   Sidebar,
-  SidebarInset,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
@@ -49,11 +48,11 @@ export default function DashboardLayout({
           <Sidebar>
             <AppSidebar />
           </Sidebar>
-          <SidebarInset>
-            <main className="flex-1">
+          <div className="flex-1 overflow-auto">
+            <main className="h-full">
               {children}
             </main>
-          </SidebarInset>
+          </div>
         </div>
       </SidebarProvider>
     </UsersProvider>
