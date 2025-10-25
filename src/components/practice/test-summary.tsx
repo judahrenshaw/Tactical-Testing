@@ -28,8 +28,13 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
   const router = useRouter();
 
   useEffect(() => {
-    addMultipleAttempts(data);
-  }, [data, addMultipleAttempts]);
+    let dataToSave = data;
+    if (isMockExam && data.length > 0) {
+        const sessionId = `session_${Date.now()}`;
+        dataToSave = data.map(attempt => ({ ...attempt, sessionId }));
+    }
+    addMultipleAttempts(dataToSave);
+  }, [data, addMultipleAttempts, isMockExam]);
 
   const compositeScore = useMemo(() => {
     if (!isMockExam || data.length < 4) return null; // Typically need 4 sections for a composite
@@ -114,5 +119,3 @@ export default function TestSummary({ data, onStartNewTest, isMockExam = false }
     </div>
   );
 }
-
-    

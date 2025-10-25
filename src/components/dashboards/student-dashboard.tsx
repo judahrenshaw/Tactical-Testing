@@ -39,11 +39,11 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, get
     if (isMockExam) {
         const instancesMap = new Map<string, TestSummaryData[]>();
         sortedAttempts.forEach(attempt => {
-            const dateKey = `${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
-            if (!instancesMap.has(dateKey)) {
-                instancesMap.set(dateKey, []);
+            const key = attempt.sessionId || attempt.id;
+            if (!instancesMap.has(key)) {
+                instancesMap.set(key, []);
             }
-            instancesMap.get(dateKey)!.push(attempt);
+            instancesMap.get(key)!.push(attempt);
         });
         examInstances = Array.from(instancesMap.values());
     } else {

@@ -113,11 +113,11 @@ function ResultsTable({
     if (!isMockExam) return [];
     const groups: Record<string, TestSummaryData[]> = {};
     attempts.forEach(attempt => {
-      const dateKey = `${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
-      if (!groups[dateKey]) {
-        groups[dateKey] = [];
+      if (!attempt.sessionId) return;
+      if (!groups[attempt.sessionId]) {
+        groups[attempt.sessionId] = [];
       }
-      groups[dateKey].push(attempt);
+      groups[attempt.sessionId].push(attempt);
     });
     return Object.values(groups);
   }, [attempts, isMockExam]);

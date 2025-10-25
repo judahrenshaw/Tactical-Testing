@@ -43,7 +43,7 @@ export const useAddMultipleAttempts = () => {
     const { user: authUser } = useUser();
     const firestore = useFirestore();
 
-    return useCallback((newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => {
+    return useCallback((newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]) => {
         if (!authUser || !firestore) return;
   
         newAttemptsData.forEach((data, i) => {
@@ -87,9 +87,7 @@ export const useDeleteAttempt = () => {
 // Convenience hook for adding a single attempt
 export const useAddAttempt = () => {
     const addMultipleAttempts = useAddMultipleAttempts();
-    return useCallback((newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
+    return useCallback((newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>) => {
         addMultipleAttempts([newAttemptData]);
     }, [addMultipleAttempts]);
 };
-
-    
