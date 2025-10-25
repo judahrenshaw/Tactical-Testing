@@ -376,7 +376,7 @@ export default function TestInProgress({
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
-  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered';
+  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered' || isRevealMode;
 
   if (areChartsLoading) {
     return (
@@ -478,34 +478,32 @@ export default function TestInProgress({
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <p className="font-semibold text-lg">Question {currentQuestion}</p>
-        
         <div className="flex items-center justify-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleMark('isDit')}
-            className={cn(
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMark('isDit')}
+                className={cn(
+                    'h-auto px-2 py-1 text-xs',
+                    currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+                )}
+            >
+                <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+            </Button>
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMark('isDash')}
+                className={cn(
                 'h-auto px-2 py-1 text-xs',
-                currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
-            )}
-          >
-            <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleMark('isDash')}
-            className={cn(
-              'h-auto px-2 py-1 text-xs',
-              currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
-            )}
-          >
-            <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
-          </Button>
+                currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+                )}
+            >
+                <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+            </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 justify-items-center gap-4 sm:grid-cols-2">
           {answerChoices.map((choice) => {
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
@@ -546,7 +544,7 @@ export default function TestInProgress({
             }
 
             return (
-              <div key={choice} className="flex items-center gap-3">
+              <div key={choice} className="flex w-full items-center gap-3">
                 <Button
                   variant={buttonVariant}
                   className={cn(
@@ -565,7 +563,7 @@ export default function TestInProgress({
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
                     className={cn(
-                        isInstaGrade && 'invisible'
+                        isMockExam && 'invisible'
                     )}
                   >
                     <X className="h-4 w-4" />
