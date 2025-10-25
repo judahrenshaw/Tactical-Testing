@@ -32,7 +32,6 @@ import {
   Minus,
   CheckCircle,
   Eye,
-  EyeOff,
   X,
   RefreshCw,
 } from 'lucide-react';
@@ -115,7 +114,7 @@ export default function TestInProgress({
       : 1;
 
   const answerChoices = useMemo(() => {
-    // Always use dynamic choices for practice mode. For mock exam, prefer pre-defined if available.
+    // Always use dynamic choices for practice mode.
     if (isInstaGrade) {
         const isEven = currentQuestion % 2 === 0;
         const isMath = currentSection.name === 'Math';
@@ -169,22 +168,8 @@ export default function TestInProgress({
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        
-        let correctChoice = section.answers[index]?.trim();
-        
-        if (isInstaGrade) {
-            const isEven = (ans.questionNumber % 2 === 0);
-            const isMath = section.name === 'Math';
-            const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
-            const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
-
-            const correctIndex = oddChoices.indexOf(correctChoice);
-            if(isEven && correctIndex !== -1) {
-                correctChoice = evenChoices[correctIndex];
-            }
-        }
-        
-        const isCorrect = answerToGrade === correctChoice;
+        const isCorrect =
+          answerToGrade === section.answers[index]?.trim();
         return isCorrect ? score + 1 : score;
       }, 0);
 
@@ -212,7 +197,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam, isInstaGrade]
+    [test, getChartForTest, isMockExam]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -375,7 +360,7 @@ export default function TestInProgress({
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
-  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered';
+  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered' || isRevealMode;
 
   if (areChartsLoading) {
     return (
@@ -573,8 +558,8 @@ export default function TestInProgress({
             );
           })}
         </div>
-
-        <Progress value={progress} className="mt-4" />
+        
+        <Progress value={progress} />
 
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
@@ -608,7 +593,7 @@ export default function TestInProgress({
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-4xl">
           {mainContent}
           <div className="mt-4">
             {renderFeedback()}
@@ -627,7 +612,11 @@ export default function TestInProgress({
                   section={currentSection}
                   answers={answers}
                   currentQuestion={currentQuestion}
-                  onQuestionSelect={setCurrentQuestion}
+                  onQuestionSelect={(q) => {
+                    setAnswerStatus('unanswered');
+                    setIsRevealMode(false);
+                    setCurrentQuestion(q);
+                  }}
                 />
               </CardContent>
             </Card>
