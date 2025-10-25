@@ -44,11 +44,11 @@ export default function DashboardLayout({
   return (
     <UsersProvider>
       <SidebarProvider>
-        <div className="flex min-h-screen">
+        <div className="flex min-h-screen w-full">
           <Sidebar>
             <AppSidebar />
           </Sidebar>
-          <div className="flex-1 w-0 overflow-auto bg-green-200">
+          <div className="flex-1 overflow-auto bg-green-200">
             <main className="h-full">
               {children}
             </main>
