@@ -1,3 +1,4 @@
+
 'use client';
 import { useMemo, useCallback } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
@@ -63,8 +64,16 @@ export function useScaleCharts() {
 
     const getChartForTest = useCallback((test: Test, sectionName: string): ScaleChart | undefined => {
         if (!test || scaleCharts.length === 0) return undefined;
-        const chartId = `${test.scaleChartType}_${sectionName}`;
-        return scaleCharts.find(c => c.id === chartId);
+        let chartId = `${test.scaleChartType}_${sectionName}`;
+        let chart = scaleCharts.find(c => c.id === chartId);
+
+        // Fallback for "Math" vs "Mathematics"
+        if (!chart && sectionName === 'Math') {
+            chartId = `${test.scaleChartType}_Mathematics`;
+            chart = scaleCharts.find(c => c.id === chartId);
+        }
+        
+        return chart;
     }, [scaleCharts]);
 
     return {
