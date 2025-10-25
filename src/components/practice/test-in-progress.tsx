@@ -338,7 +338,7 @@ export default function TestInProgress({
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = timeRemaining % 60;
   const showCalculator = currentSection.name === 'Math';
-  const canAdvance = !isInstaGrade || answerStatus === 'correct';
+  const canAdvance = !isInstaGrade || answerStatus !== 'unanswered';
 
   if (areChartsLoading) {
     return (
@@ -363,10 +363,10 @@ export default function TestInProgress({
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
-        <div className="w-full min-h-[108px] flex flex-col justify-center">
+        <div className="w-full min-h-[108px] flex flex-col justify-center relative">
             {/* Incorrect Feedback */}
             <div className={cn(
-                "rounded-md border bg-muted p-4 transition-opacity",
+                "rounded-md border bg-muted p-4 transition-opacity w-full",
                 showIncorrect ? "opacity-100" : "opacity-0"
             )}>
                 <div className="flex flex-col gap-4 items-center">
@@ -388,8 +388,8 @@ export default function TestInProgress({
 
             {/* Correct/Reveal Feedback */}
             <div className={cn(
-                "rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2 transition-opacity",
-                showCorrect ? "opacity-100" : "opacity-0"
+                "rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2 transition-opacity w-full absolute top-0 left-0",
+                showCorrect ? "opacity-100" : "opacity-0 pointer-events-none"
             )}>
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
