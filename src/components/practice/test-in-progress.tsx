@@ -343,11 +343,9 @@ export default function TestInProgress({
   }
 
   const renderFeedback = () => {
-    if (!isInstaGrade) return <div className="min-h-[108px] w-full"></div>;
-  
     if (answerStatus === 'incorrect' && !isRevealMode) {
       return (
-        <div className="rounded-md border bg-muted p-4 max-w-[calc(100%-50px)] mx-auto">
+        <div className="rounded-md border bg-muted p-4">
           <div className="flex flex-col gap-4 items-center">
             <p className="font-semibold text-muted-foreground text-center">Not quite. Try again or reveal the answer.</p>
             <div className="flex gap-2 justify-center">
@@ -369,7 +367,7 @@ export default function TestInProgress({
   
     if (isRevealMode || answerStatus === 'correct') {
       return (
-        <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2 max-w-[calc(100%-50px)] mx-auto">
+        <div className="rounded-md border bg-green-100/80 dark:bg-green-900/50 p-4 space-y-2">
             <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                 <CheckCircle className="h-5 w-5" />
                 <span className="font-semibold">
@@ -383,7 +381,7 @@ export default function TestInProgress({
       );
     }
     
-    return <div className="min-h-[108px]"></div>;
+    return null;
   };
 
   const mainContent = (
