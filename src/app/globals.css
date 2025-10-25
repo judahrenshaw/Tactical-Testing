@@ -17,17 +17,17 @@ body {
     --popover-foreground: 210 25% 20%;
     --primary: 208 39% 28%;
     --primary-foreground: 0 0% 98%;
-    --secondary: 208 30% 60%;
+    --secondary: 0 0% 100%;
     --secondary-foreground: 208 39% 28%;
     --muted: 208 30% 90%;
     --muted-foreground: 210 25% 45%;
-    --accent: 14 69% 62%;
-    --accent-foreground: 0 0% 98%;
+    --accent: 208 30% 90%;
+    --accent-foreground: 208 39% 28%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
     --border: 206 30% 88%;
     --input: 206 30% 88%;
-    --ring: 14 69% 62%;
+    --ring: 208 39% 28%;
     --chart-1: 220 70% 50%; /* Royal Blue */
     --chart-3: 160 60% 45%; /* Teal */
     --chart-4: 40 90% 60%;  /* Orange */
@@ -51,17 +51,17 @@ body {
     --popover-foreground: 206 44% 95%;
     --primary: 206 44% 95%;
     --primary-foreground: 208 39% 28%;
-    --secondary: 210 25% 20%;
+    --secondary: 210 25% 15%;
     --secondary-foreground: 206 44% 95%;
     --muted: 210 25% 20%;
     --muted-foreground: 206 44% 75%;
-    --accent: 14 69% 62%;
-    --accent-foreground: 0 0% 98%;
+    --accent: 210 25% 20%;
+    --accent-foreground: 206 44% 95%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
     --border: 210 25% 20%;
     --input: 210 25% 20%;
-    --ring: 14 69% 62%;
+    --ring: 206 44% 95%;
     --chart-1: 220 70% 60%; /* Lighter Royal Blue */
     --chart-3: 160 60% 55%; /* Lighter Teal */
     --chart-4: 40 90% 70%;  /* Lighter Orange */
