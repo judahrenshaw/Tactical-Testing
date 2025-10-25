@@ -67,7 +67,7 @@ function PracticePageContent() {
   }
 
   return (
-    <div>
+    <div className="container mx-auto py-8">
       <PageHeader
         title="Practice Test"
         description="Choose a test and section to begin."
