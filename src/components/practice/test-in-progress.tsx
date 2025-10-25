@@ -165,7 +165,22 @@ export default function TestInProgress({
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        const correctChoice = section.answers[index]?.trim();
+        
+        let correctChoice = section.answers[index]?.trim();
+        
+        // This is complex, but it handles the A/F, B/G mapping for grading
+        if (isInstaGrade) {
+            const isEven = (ans.questionNumber % 2 === 0);
+            const isMath = section.name === 'Math';
+            const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+            const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+
+            const correctIndex = oddChoices.indexOf(correctChoice);
+            if(isEven && correctIndex !== -1) {
+                correctChoice = evenChoices[correctIndex];
+            }
+        }
+        
         const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
@@ -194,7 +209,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam]
+    [test, getChartForTest, isMockExam, isInstaGrade]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -290,7 +305,18 @@ export default function TestInProgress({
     );
 
     if (isInstaGrade) {
-      if (value === correctAnswer) {
+        let correctChoice = correctAnswer;
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoice);
+
+        if(isEven && correctIndex !== -1) {
+            correctChoice = evenChoices[correctIndex];
+        }
+
+      if (value === correctChoice) {
         setAnswerStatus('correct');
       } else {
         setAnswerStatus('incorrect');
@@ -368,6 +394,18 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
+    
+    let correctChoiceForDisplay = correctAnswer;
+    if (isInstaGrade) {
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoiceForDisplay);
+        if (isEven && correctIndex !== -1) {
+            correctChoiceForDisplay = evenChoices[correctIndex];
+        }
+    }
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
@@ -402,7 +440,7 @@ export default function TestInProgress({
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
                     <span className="font-semibold">
-                        Correct Answer: {correctAnswer}
+                        Correct Answer: {correctChoiceForDisplay}
                     </span>
                 </div>
                 <p className="text-sm text-green-700/90 dark:text-green-400/90">
@@ -470,7 +508,20 @@ export default function TestInProgress({
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
             const isSelected = currentAnswer?.selectedAnswer === choice;
-            const isCorrect = choice === correctAnswer;
+            
+            let correctChoice = correctAnswer;
+            if (isInstaGrade) {
+                const isEven = currentQuestion % 2 === 0;
+                const isMath = currentSection.name === 'Math';
+                const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+                const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+                const correctIndex = oddChoices.indexOf(correctChoice);
+                if (isEven && correctIndex !== -1) {
+                    correctChoice = evenChoices[correctIndex];
+                }
+            }
+
+            const isCorrect = choice === correctChoice;
 
             let buttonVariant:
               | 'secondary'
@@ -553,33 +604,32 @@ export default function TestInProgress({
   return (
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
-      {isInstaGrade ? (
-        <div className="mx-auto max-w-3xl">
-          {mainContent}
-          <div className="mt-4">
-            {renderFeedback()}
-          </div>
+      
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">{mainContent}</div>
+        
+        <div className="order-first lg:order-last">
+            {isInstaGrade ? (
+                <div className="mt-4 lg:mt-0">
+                    {renderFeedback()}
+                </div>
+            ) : (
+                <Card>
+                <CardHeader>
+                    <CardTitle className="font-headline">Answer Sheet</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <AnswerGrid
+                    section={currentSection}
+                    answers={answers}
+                    currentQuestion={currentQuestion}
+                    onQuestionSelect={setCurrentQuestion}
+                    />
+                </CardContent>
+                </Card>
+            )}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">{mainContent}</div>
-          <div className="order-first lg:order-last">
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-headline">Answer Sheet</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <AnswerGrid
-                  section={currentSection}
-                  answers={answers}
-                  currentQuestion={currentQuestion}
-                  onQuestionSelect={setCurrentQuestion}
-                />
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      </div>
 
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>

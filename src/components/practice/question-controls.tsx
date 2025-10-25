@@ -40,7 +40,7 @@ export default function QuestionControls({
   canAdvance,
 }: QuestionControlsProps) {
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex w-full items-center justify-between gap-2">
       <div className="flex items-center gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -96,11 +96,11 @@ export default function QuestionControls({
       ) : (
         <Button
             onClick={onGrade}
-            variant={'destructive'}
-            className="min-w-[120px]"
+            variant={'default'}
+            className="min-w-[200px]"
         >
             <CheckCircle className="mr-2" />
-            End Section
+            End & Grade Section
         </Button>
       )}
     </div>
