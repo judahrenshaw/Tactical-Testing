@@ -102,7 +102,7 @@ export default function TestInProgress({
   const [isRevealMode, setIsRevealMode] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
-    Omit<TestSummaryData, 'id' | 'completedAt'>[]
+    Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]
   >([]);
 
   const [answerStatus, setAnswerStatus] = useState<
@@ -166,7 +166,7 @@ export default function TestInProgress({
     (
       section: TestSection,
       finalAnswers: AnswerAttempt[]
-    ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
+    ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
         
@@ -198,8 +198,8 @@ export default function TestInProgress({
         if (!mapping) {
             const possibleMappings = scaleChart.scale.filter(m => m.raw <= rawScore);
             if (possibleMappings.length > 0) {
-                // Get the closest one
-                mapping = possibleMappings.reduce((prev, curr) => (Math.abs(curr.raw - rawScore) < Math.abs(prev.raw - rawScore) ? curr : prev));
+                // Get the one with the highest raw score from the filtered list.
+                mapping = possibleMappings.reduce((prev, curr) => (curr.raw > prev.raw ? curr : prev));
             }
         }
         scaledScore = mapping ? mapping.scaled : 0;
@@ -210,8 +210,7 @@ export default function TestInProgress({
         0
       );
 
-      const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
-        studentId: user?.id || 'unknown',
+      const summary: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> = {
         test,
         sectionName: section.name,
         answers: finalAnswers,
@@ -223,7 +222,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam, isInstaGrade, user]
+    [test, getChartForTest, isMockExam, isInstaGrade]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -672,4 +671,3 @@ export default function TestInProgress({
     </>
   );
 }
-
