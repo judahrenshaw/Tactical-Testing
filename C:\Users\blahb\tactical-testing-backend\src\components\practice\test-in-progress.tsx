@@ -115,7 +115,7 @@ export default function TestInProgress({
       : 1;
 
   const answerChoices = useMemo(() => {
-    // Always use dynamic choices for practice mode. For mock exam, prefer pre-defined if available.
+    // Always use dynamic choices for practice mode.
     if (isInstaGrade) {
         const isEven = currentQuestion % 2 === 0;
         const isMath = currentSection.name === 'Math';
@@ -463,35 +463,9 @@ export default function TestInProgress({
             <CardTitle className="font-headline text-2xl">
               {test.title} - {currentSection.name}
             </CardTitle>
-            <div className="flex items-center gap-4 mt-1">
-              <p className="text-sm text-muted-foreground">
-                Question {currentQuestion} of {currentSection.questionCount}
-              </p>
-               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleMark('isDit')}
-                  className={cn(
-                      'h-auto px-2 py-1 text-xs',
-                      currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
-                  )}
-                >
-                  <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleMark('isDash')}
-                  className={cn(
-                    'h-auto px-2 py-1 text-xs',
-                    currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
-                  )}
-                >
-                  <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
-                </Button>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              Question {currentQuestion} of {currentSection.questionCount}
+            </p>
           </div>
           {isMockExam && (
             <div className="flex flex-col items-end">
@@ -502,10 +476,34 @@ export default function TestInProgress({
             </div>
           )}
         </div>
-        <Progress value={progress} className="mt-4" />
       </CardHeader>
       <CardContent className="space-y-6">
         <p className="font-semibold text-lg">Question {currentQuestion}</p>
+        
+        <div className="flex items-center justify-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleMark('isDit')}
+            className={cn(
+                'h-auto px-2 py-1 text-xs',
+                currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+            )}
+          >
+            <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleMark('isDash')}
+            className={cn(
+              'h-auto px-2 py-1 text-xs',
+              currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+            )}
+          >
+            <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+          </Button>
+        </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {answerChoices.map((choice) => {
@@ -552,8 +550,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'flex-1 justify-start p-3 h-auto',
-                    !isSelected && 'hover:bg-secondary/50',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -562,20 +559,23 @@ export default function TestInProgress({
                 >
                   {choice}
                 </Button>
-                {!isInstaGrade && (
-                  <Button
+                <Button
                     size="icon"
                     variant="ghost"
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
+                    className={cn(
+                        isInstaGrade && 'invisible'
+                    )}
                   >
                     <X className="h-4 w-4" />
-                  </Button>
-                )}
+                </Button>
               </div>
             );
           })}
         </div>
+        
+        <Progress value={progress} />
 
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
@@ -609,7 +609,7 @@ export default function TestInProgress({
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-4xl">
           {mainContent}
           <div className="mt-4">
             {renderFeedback()}
@@ -628,7 +628,11 @@ export default function TestInProgress({
                   section={currentSection}
                   answers={answers}
                   currentQuestion={currentQuestion}
-                  onQuestionSelect={setCurrentQuestion}
+                  onQuestionSelect={(q) => {
+                    setAnswerStatus('unanswered');
+                    setIsRevealMode(false);
+                    setCurrentQuestion(q);
+                  }}
                 />
               </CardContent>
             </Card>
