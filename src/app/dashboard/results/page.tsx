@@ -81,6 +81,95 @@ function DeleteAttemptDialog({
   );
 }
 
+function MockExamResultCard({
+    examGroup,
+    onDeleteClick,
+    canDelete,
+  }: {
+    examGroup: TestSummaryData[];
+    onDeleteClick: (attempt: TestSummaryData) => void;
+    canDelete: boolean;
+  }) {
+    const firstAttempt = examGroup[0];
+    if (!firstAttempt) return null;
+  
+    const compositeScore = useMemo(() => {
+      const relevantSections = examGroup.filter((d) =>
+        ['English', 'Math', 'Reading', 'Science'].includes(d.sectionName)
+      );
+      if (relevantSections.length < 4) return null;
+  
+      const avg =
+        relevantSections.reduce((sum, d) => sum + d.scaledScore, 0) /
+        relevantSections.length;
+      return Math.round(avg);
+    }, [examGroup]);
+  
+    return (
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between">
+          <div>
+            <CardTitle className="font-headline text-xl">
+              {firstAttempt.test.title} - Test {firstAttempt.test.testNumber}
+            </CardTitle>
+            <CardDescription>
+              Completed on {new Date(firstAttempt.completedAt).toLocaleDateString()}
+            </CardDescription>
+          </div>
+          {canDelete && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button aria-haspopup="true" size="icon" variant="ghost">
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="sr-only">Toggle menu</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem>View Details</DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                  onClick={() => onDeleteClick(firstAttempt)}
+                >
+                  Delete Entire Exam
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {compositeScore !== null && (
+            <div className="rounded-lg bg-muted text-center p-4">
+              <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
+                Composite Score
+              </h3>
+              <p className="text-4xl font-bold">{compositeScore}</p>
+            </div>
+          )}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Section</TableHead>
+                <TableHead className="text-right">Scaled Score</TableHead>
+                <TableHead className="text-right">Raw Score</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {examGroup.map((attempt) => (
+                <TableRow key={attempt.id}>
+                  <TableCell className="font-medium">{attempt.sectionName}</TableCell>
+                  <TableCell className="text-right">{attempt.scaledScore}</TableCell>
+                  <TableCell className="text-right">
+                    {attempt.rawScore} / {attempt.answers.length}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    );
+}
+
 function ResultsTable({
   attempts,
   onDeleteClick,
@@ -92,6 +181,19 @@ function ResultsTable({
   isMockExam: boolean;
   canDelete: boolean;
 }) {
+  const groupedMockExams = useMemo(() => {
+    if (!isMockExam) return [];
+    const groups: Record<string, TestSummaryData[]> = {};
+    attempts.forEach(attempt => {
+      const key = attempt.sessionId || `d_${new Date(attempt.completedAt).toISOString().split('T')[0]}_t_${attempt.test.id}`;
+      if (!groups[key]) {
+        groups[key] = [];
+      }
+      groups[key].push(attempt);
+    });
+    return Object.values(groups).sort((a,b) => new Date(b[0].completedAt).getTime() - new Date(a[0].completedAt).getTime());
+  }, [attempts, isMockExam]);
+
   if (attempts.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 py-16 text-center">
@@ -108,18 +210,20 @@ function ResultsTable({
     );
   }
 
-  const groupedMockExams = useMemo(() => {
-    if (!isMockExam) return [];
-    const groups: Record<string, TestSummaryData[]> = {};
-    attempts.forEach(attempt => {
-      const key = attempt.sessionId || attempt.id;
-      if (!groups[key]) {
-        groups[key] = [];
-      }
-      groups[key].push(attempt);
-    });
-    return Object.values(groups);
-  }, [attempts, isMockExam]);
+  if (isMockExam) {
+    return (
+      <div className="space-y-6">
+        {groupedMockExams.map((group, index) => (
+          <MockExamResultCard
+            key={group[0].sessionId || index}
+            examGroup={group}
+            onDeleteClick={onDeleteClick}
+            canDelete={canDelete}
+          />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <Table>
@@ -133,41 +237,7 @@ function ResultsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {isMockExam ? (
-            groupedMockExams.map((group) => (
-                group.map((attempt, attemptIndex) => (
-                    <TableRow key={attempt.id}>
-                        {attemptIndex === 0 && (
-                            <TableCell rowSpan={group.length} className="font-medium align-top pt-4">
-                                {attempt.test.title} - Test {attempt.test.testNumber}
-                            </TableCell>
-                        )}
-                        <TableCell>{attempt.sectionName}</TableCell>
-                        <TableCell>{new Date(attempt.completedAt).toLocaleDateString()}</TableCell>
-                        <TableCell>{attempt.scaledScore}</TableCell>
-                        {canDelete && attemptIndex === 0 && (
-                          <TableCell rowSpan={group.length} className="align-top pt-2.5">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button aria-haspopup="true" size="icon" variant="ghost">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                  <span className="sr-only">Toggle menu</span>
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem>View Details</DropdownMenuItem>
-                                <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10" onClick={() => onDeleteClick(attempt)}>
-                                  Delete Entire Exam
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        )}
-                  </TableRow>
-                ))
-            ))
-        ) : (
-            attempts.map((attempt) => (
+            {attempts.map((attempt) => (
               <TableRow key={attempt.id}>
                 <TableCell className="font-medium">
                   {attempt.test.title} - Test {attempt.test.testNumber}
@@ -196,8 +266,7 @@ function ResultsTable({
                   </TableCell>
                 )}
               </TableRow>
-            ))
-        )}
+            ))}
       </TableBody>
     </Table>
   );
@@ -261,7 +330,7 @@ function ResultsPageContent() {
         description="Review your performance from all completed tests."
       />
       <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-        <Tabs defaultValue="practice">
+        <Tabs defaultValue="mock_exams">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="practice">Practice Sections</TabsTrigger>
             <TabsTrigger value="mock_exams">Mock Exams</TabsTrigger>
@@ -318,5 +387,7 @@ function ResultsPageContent() {
 export default function ResultsPage() {
     return <ResultsPageContent />;
 }
+
+    
 
     
