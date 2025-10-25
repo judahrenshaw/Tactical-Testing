@@ -48,8 +48,8 @@ export default function DashboardLayout({
           <Sidebar>
             <AppSidebar />
           </Sidebar>
-          <div className="flex-1 overflow-auto bg-green-200">
-            <main className="h-full flex flex-col items-center p-4 sm:p-6 lg:p-8">
+          <div className="flex-1 overflow-auto">
+            <main className="h-full">
               {children}
             </main>
           </div>
