@@ -4,7 +4,6 @@ import { AuthProvider } from '@/contexts/auth-context';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { FirebaseClientProvider } from '@/firebase';
-import Script from 'next/script';
 
 export const metadata: Metadata = {
   title: 'Tactical Testing',
@@ -35,7 +34,6 @@ export default function RootLayout({
           'min-h-screen bg-background font-body antialiased'
         )}
       >
-        <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="afterInteractive" />
         <FirebaseClientProvider>
           <AuthProvider>
             {children}

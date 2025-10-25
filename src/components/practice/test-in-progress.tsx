@@ -44,6 +44,7 @@ import { useScaleCharts } from '@/hooks/use-scale-charts';
 import { Skeleton } from '../ui/skeleton';
 import DesmosCalculator from './desmos-calculator';
 import { cn } from '@/lib/utils';
+import Script from 'next/script';
 
 const DEFAULT_ANSWER_CHOICES = ['A', 'B', 'C', 'D'];
 
@@ -496,6 +497,7 @@ export default function TestInProgress({
 
   return (
     <div className="container mx-auto max-w-7xl py-4 sm:py-8">
+      <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
         <div className="mx-auto max-w-3xl">{mainContent}</div>
       ) : (
