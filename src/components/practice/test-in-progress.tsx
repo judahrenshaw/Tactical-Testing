@@ -101,8 +101,8 @@ export default function TestInProgress({
   const [isGrading, setIsGrading] = useState(false);
   const [isPristine, setIsPristine] = useState(true);
   const [isConfirming, setIsConfirming] = useState(false);
-  const [showMarkedReviewPrompt, setShowMarkedReviewPrompt] = useState(false);
-  const [isReviewingMarked, setIsReviewingMarked] = useState(false);
+  const [reviewStage, setReviewStage] = useState<'dits' | 'dashes' | null>(null);
+  const [showReviewPrompt, setShowReviewPrompt] = useState(false);
   const [isRevealMode, setIsRevealMode] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
@@ -118,11 +118,23 @@ export default function TestInProgress({
       ? (user as Student).accommodations?.timeMultiplier || 1
       : 1;
 
-  const markedQuestionNumbers = useMemo(() => {
+  const ditQuestionNumbers = useMemo(() => {
     return answers
-        .filter(a => a.isDit || a.isDash)
-        .map(a => a.questionNumber);
+      .filter(a => a.isDit)
+      .map(a => a.questionNumber);
   }, [answers]);
+
+  const dashQuestionNumbers = useMemo(() => {
+    return answers
+      .filter(a => a.isDash)
+      .map(a => a.questionNumber);
+  }, [answers]);
+
+  const currentMarkedReviewSet = useMemo(() => {
+    if (reviewStage === 'dits') return ditQuestionNumbers;
+    if (reviewStage === 'dashes') return dashQuestionNumbers;
+    return [];
+  }, [reviewStage, ditQuestionNumbers, dashQuestionNumbers]);
 
   const answerChoices = useMemo(() => {
     // Always use dynamic choices for practice mode.
@@ -152,15 +164,15 @@ export default function TestInProgress({
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
 
   const handleGoToNextQuestion = useCallback(() => {
+    if (reviewStage) return; // Navigation handled by review buttons
     if (currentQuestion < currentSection.questionCount) {
       setCurrentQuestion(currentQuestion + 1);
       setAnswerStatus('unanswered');
       setIsRevealMode(false);
-      setIsReviewingMarked(false);
     } else {
-        setIsConfirming(true);
+        handleFinishAttempt();
     }
-  }, [currentQuestion, currentSection.questionCount]);
+  }, [currentQuestion, currentSection.questionCount, reviewStage]);
 
   useEffect(() => {
     if (isInstaGrade && answerStatus === 'correct') {
@@ -257,7 +269,7 @@ export default function TestInProgress({
             if (prevTime > 1) {
               return prevTime - 1;
             } else {
-              handleFinishAttempt();
+              handleGradeOrFinish();
               return 0;
             }
           });
@@ -289,7 +301,7 @@ export default function TestInProgress({
     setIsCalculatorOpen(false);
     setIsRevealMode(false);
     setAnswerStatus('unanswered');
-    setIsReviewingMarked(false);
+    setReviewStage(null);
   }, [currentSection, timeMultiplier, isMockExam]);
 
   const handleAnswerSelect = (value: string) => {
@@ -368,39 +380,63 @@ export default function TestInProgress({
   };
 
   const handleFinishAttempt = () => {
-    if (markedQuestionNumbers.length > 0 && !isReviewingMarked) {
-        setShowMarkedReviewPrompt(true);
+    if (ditQuestionNumbers.length > 0) {
+      setReviewStage('dits');
+      setShowReviewPrompt(true);
+    } else if (dashQuestionNumbers.length > 0) {
+      setReviewStage('dashes');
+      setShowReviewPrompt(true);
     } else {
-        setIsConfirming(true);
+      setIsConfirming(true);
     }
   };
 
   const startReviewingMarked = () => {
-      setShowMarkedReviewPrompt(false);
-      setIsReviewingMarked(true);
-      if (markedQuestionNumbers.length > 0) {
-        setCurrentQuestion(markedQuestionNumbers[0]);
+      setShowReviewPrompt(false);
+      if (reviewStage === 'dits' && ditQuestionNumbers.length > 0) {
+        setCurrentQuestion(ditQuestionNumbers[0]);
+      } else if (reviewStage === 'dashes' && dashQuestionNumbers.length > 0) {
+        setCurrentQuestion(dashQuestionNumbers[0]);
       }
   }
 
   const navigateMarked = (direction: 'next' | 'prev') => {
-    const currentIndex = markedQuestionNumbers.indexOf(currentQuestion);
+    const set = currentMarkedReviewSet;
+    const currentIndex = set.indexOf(currentQuestion);
+    
     if (currentIndex === -1) {
-        // If current question is not marked, go to first one
-        if (markedQuestionNumbers.length > 0) {
-            setCurrentQuestion(markedQuestionNumbers[0]);
-        }
+        if (set.length > 0) setCurrentQuestion(set[0]);
         return;
     }
+    
     const nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
 
-    if (nextIndex >= 0 && nextIndex < markedQuestionNumbers.length) {
-        setCurrentQuestion(markedQuestionNumbers[nextIndex]);
+    if (nextIndex >= 0 && nextIndex < set.length) {
+        setCurrentQuestion(set[nextIndex]);
     } else if (direction === 'next') {
-        // If at the end of marked questions, prompt to finish
-        handleFinishAttempt();
+        // At the end of the current review set
+        if (reviewStage === 'dits' && dashQuestionNumbers.length > 0) {
+            setReviewStage('dashes');
+            setShowReviewPrompt(true);
+        } else {
+            setReviewStage(null);
+            setIsConfirming(true);
+        }
+    } else if (direction === 'prev' && nextIndex < 0) {
+        // At the beginning, do nothing
     }
-  }
+  };
+
+  const skipReview = () => {
+    setShowReviewPrompt(false);
+    if (reviewStage === 'dits' && dashQuestionNumbers.length > 0) {
+      setReviewStage('dashes');
+      setShowReviewPrompt(true);
+    } else {
+      setReviewStage(null);
+      setIsConfirming(true);
+    }
+  };
 
   const confirmGrade = () => {
     setIsConfirming(false);
@@ -509,9 +545,9 @@ export default function TestInProgress({
             </div>
           )}
         </div>
-        {isReviewingMarked && (
+        {reviewStage && (
             <div className="p-2 bg-accent/50 border border-accent rounded-md text-sm text-accent-foreground">
-                You are reviewing marked questions.
+                You are reviewing questions marked with a '{reviewStage === 'dits' ? 'dit' : 'dash'}'.
             </div>
         )}
       </CardHeader>
@@ -616,9 +652,9 @@ export default function TestInProgress({
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
-        {isReviewingMarked && (
+        {reviewStage && (
              <div className="flex w-full items-center justify-center gap-2">
-                <Button variant="outline" onClick={() => navigateMarked('prev')}>
+                <Button variant="outline" onClick={() => navigateMarked('prev')} disabled={currentMarkedReviewSet.indexOf(currentQuestion) === 0}>
                     <StepBack className="mr-2 h-4 w-4" />
                     Previous Marked
                 </Button>
@@ -636,7 +672,7 @@ export default function TestInProgress({
               if (newQ !== q) {
                 setAnswerStatus('unanswered');
                 setIsRevealMode(false);
-                setIsReviewingMarked(false);
+                setReviewStage(null);
               }
               return newQ;
             })
@@ -644,8 +680,8 @@ export default function TestInProgress({
           onGrade={handleFinishAttempt}
           onToggleCalculator={() => setIsCalculatorOpen((o) => !o)}
           isCalculatorOpen={isCalculatorOpen}
-          isFirstQuestion={currentQuestion === 1 && !isReviewingMarked}
-          isLastQuestion={currentQuestion === currentSection.questionCount && !isReviewingMarked}
+          isFirstQuestion={currentQuestion === 1 && !reviewStage}
+          isLastQuestion={currentQuestion === currentSection.questionCount && !reviewStage}
           isInstaGrade={isInstaGrade}
           showCalculator={showCalculator}
           canAdvance={canAdvance}
@@ -682,7 +718,7 @@ export default function TestInProgress({
                   onQuestionSelect={(q) => {
                     setAnswerStatus('unanswered');
                     setIsRevealMode(false);
-                    setIsReviewingMarked(false);
+                    setReviewStage(null);
                     setCurrentQuestion(q);
                   }}
                 />
@@ -715,17 +751,17 @@ export default function TestInProgress({
         </AlertDialogContent>
       </AlertDialog>
 
-       <AlertDialog open={showMarkedReviewPrompt} onOpenChange={setShowMarkedReviewPrompt}>
+       <AlertDialog open={showReviewPrompt} onOpenChange={setShowReviewPrompt}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Review Marked Questions?</AlertDialogTitle>
             <AlertDialogDescription>
-              You have {markedQuestionNumbers.length} question(s) marked with a 'dit' or 'dash'. Would you like to review them before finishing?
+              You have {reviewStage === 'dits' ? ditQuestionNumbers.length : dashQuestionNumbers.length} question(s) marked with a '{reviewStage === 'dits' ? 'dit' : 'dash'}'. Would you like to review them now?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setIsConfirming(true)}>
-              Finish & Grade Anyway
+            <AlertDialogCancel onClick={skipReview}>
+              Skip & Continue
             </AlertDialogCancel>
             <AlertDialogAction onClick={startReviewingMarked}>
               Review Marked Questions
@@ -736,5 +772,3 @@ export default function TestInProgress({
     </>
   );
 }
-
-    
