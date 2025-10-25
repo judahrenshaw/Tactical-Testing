@@ -177,6 +177,10 @@ export default function TestInProgress({
       section: TestSection,
       finalAnswers: AnswerAttempt[]
     ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
+      if (!user) {
+        throw new Error("User is not authenticated, cannot calculate score.");
+      }
+        
       const rawScore = finalAnswers.reduce((score, ans) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
         const correctChoice = section.answers[ans.questionNumber - 1]?.trim();
@@ -209,7 +213,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam]
+    [test, getChartForTest, isMockExam, user]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -306,7 +310,18 @@ export default function TestInProgress({
     );
 
     if (isInstaGrade) {
-      if (value === correctAnswer) {
+        let correctChoice = correctAnswer;
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoice);
+
+        if(isEven && correctIndex !== -1) {
+            correctChoice = evenChoices[correctIndex];
+        }
+
+      if (value === correctChoice) {
         setAnswerStatus('correct');
       } else {
         setAnswerStatus('incorrect');
@@ -419,6 +434,18 @@ export default function TestInProgress({
 
   const renderFeedback = () => {
     const showIncorrect = answerStatus === 'incorrect' && !isRevealMode;
+    
+    let correctChoiceForDisplay = correctAnswer;
+    if (isInstaGrade) {
+        const isEven = currentQuestion % 2 === 0;
+        const isMath = currentSection.name === 'Math';
+        const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+        const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+        const correctIndex = oddChoices.indexOf(correctChoiceForDisplay);
+        if (isEven && correctIndex !== -1) {
+            correctChoiceForDisplay = evenChoices[correctIndex];
+        }
+    }
     const showCorrect = isRevealMode || answerStatus === 'correct';
 
     return (
@@ -453,7 +480,7 @@ export default function TestInProgress({
                 <div className="flex items-center gap-2 text-green-800 dark:text-green-300">
                     <CheckCircle className="h-5 w-5" />
                     <span className="font-semibold">
-                        Correct Answer: {correctAnswer}
+                        Correct Answer: {correctChoiceForDisplay}
                     </span>
                 </div>
             </div>
@@ -519,7 +546,20 @@ export default function TestInProgress({
             const isCrossedOut =
               currentAnswer?.crossedOutAnswers.includes(choice);
             const isSelected = currentAnswer?.selectedAnswer === choice;
-            const isCorrect = choice === correctAnswer;
+            
+            let correctChoice = correctAnswer;
+            if (isInstaGrade) {
+                const isEven = currentQuestion % 2 === 0;
+                const isMath = currentSection.name === 'Math';
+                const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+                const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+                const correctIndex = oddChoices.indexOf(correctChoice);
+                if (isEven && correctIndex !== -1) {
+                    correctChoice = evenChoices[correctIndex];
+                }
+            }
+
+            const isCorrect = choice === correctChoice;
 
             let buttonVariant:
               | 'secondary'
@@ -546,7 +586,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'w-full justify-start p-3 h-auto hover:bg-secondary',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -696,3 +736,5 @@ export default function TestInProgress({
     </>
   );
 }
+
+    

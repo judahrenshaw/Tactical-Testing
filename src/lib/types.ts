@@ -127,6 +127,7 @@ export interface TestSummaryData {
     rawScore: number;
     scaledScore: number;
     isMockExam?: boolean;
+    sessionId?: string;
 }
 
     

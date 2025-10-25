@@ -65,6 +65,10 @@ function generateChartData(attempts: TestSummaryData[], isMockExam: boolean, get
             if (scaleChart) {
                 const mapping = scaleChart.scale.find((m: any) => m.raw === sectionAttempt.rawScore);
                 scaledScore = mapping ? mapping.scaled : 0;
+            } else {
+                // If no scale chart, use raw score for display if needed, or keep 0
+                // For this dashboard, we need scaled scores, so 0 is a reasonable default.
+                scaledScore = sectionAttempt.scaledScore || 0;
             }
 
             if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(sectionAttempt.sectionName)) {
@@ -265,3 +269,5 @@ export default function StudentDashboard({ studentId }: { studentId?: string }) 
         <StudentDashboardContent studentId={studentId} />
     )
 }
+
+    

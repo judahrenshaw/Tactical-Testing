@@ -41,7 +41,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import Link from 'next/link';
-import { useScaleCharts } from '@/hooks/use-scale-charts';
 
 function DeleteAttemptDialog({
   attempt,
@@ -113,11 +112,11 @@ function ResultsTable({
     if (!isMockExam) return [];
     const groups: Record<string, TestSummaryData[]> = {};
     attempts.forEach(attempt => {
-      if (!attempt.sessionId) return;
-      if (!groups[attempt.sessionId]) {
-        groups[attempt.sessionId] = [];
+      const key = attempt.sessionId || attempt.id;
+      if (!groups[key]) {
+        groups[key] = [];
       }
-      groups[attempt.sessionId].push(attempt);
+      groups[key].push(attempt);
     });
     return Object.values(groups);
   }, [attempts, isMockExam]);
@@ -146,8 +145,8 @@ function ResultsTable({
                         <TableCell>{attempt.sectionName}</TableCell>
                         <TableCell>{new Date(attempt.completedAt).toLocaleDateString()}</TableCell>
                         <TableCell>{attempt.scaledScore}</TableCell>
-                        {canDelete && (
-                          <TableCell>
+                        {canDelete && attemptIndex === 0 && (
+                          <TableCell rowSpan={group.length} className="align-top pt-2.5">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button aria-haspopup="true" size="icon" variant="ghost">
@@ -158,7 +157,7 @@ function ResultsTable({
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem>View Details</DropdownMenuItem>
                                 <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10" onClick={() => onDeleteClick(attempt)}>
-                                  Delete
+                                  Delete Entire Exam
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -209,39 +208,27 @@ function ResultsPageContent() {
   const studentId = authUser?.role === 'Student' ? authUser.id : undefined;
 
   const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
-  const { getChartForTest, isLoading: isChartsLoading } = useScaleCharts();
   const deleteAttempt = useDeleteAttempt();
   const [attemptToDelete, setAttemptToDelete] = useState<TestSummaryData | null>(null);
 
-  const isLoading = isUserLoading || isAttemptsLoading || isChartsLoading;
+  const isLoading = isUserLoading || isAttemptsLoading;
   
   const canDelete = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
   
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
     const practice: TestSummaryData[] = [];
     const mock: TestSummaryData[] = [];
-    
     attempts.forEach(attempt => {
-      const scaleChart = getChartForTest(attempt.test, attempt.sectionName);
-      let scaledScore = 0;
-      if (scaleChart) {
-          const mapping = scaleChart.scale.find(m => m.raw === attempt.rawScore);
-          scaledScore = mapping ? mapping.scaled : 0;
-      }
-      
-      const updatedAttempt = { ...attempt, scaledScore };
-
-      if (updatedAttempt.isMockExam) {
-        mock.push(updatedAttempt);
+      if (attempt.isMockExam) {
+        mock.push(attempt);
       } else {
-        practice.push(updatedAttempt);
+        practice.push(attempt);
       }
     });
-
     practice.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
     mock.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
     return { practiceAttempts: practice, mockExamAttempts: mock };
-  }, [attempts, getChartForTest]);
+  }, [attempts]);
 
   const handleDeleteClick = (attempt: TestSummaryData) => {
     if (!canDelete) return;
@@ -331,3 +318,5 @@ function ResultsPageContent() {
 export default function ResultsPage() {
     return <ResultsPageContent />;
 }
+
+    
