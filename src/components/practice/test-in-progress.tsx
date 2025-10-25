@@ -431,7 +431,7 @@ export default function TestInProgress({
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
-                  onClick={() => handleAnswerSelect(choice)}
+  onClick={() => handleAnswerSelect(choice)}
                   disabled={isCrossedOut || (isInstaGrade && answerStatus === 'correct')}
                 >
                   {choice}
@@ -451,35 +451,37 @@ export default function TestInProgress({
           })}
         </div>
 
-        {isInstaGrade && answerStatus === 'incorrect' && !isRevealMode && (
-          <div className="flex gap-4 items-center justify-center rounded-md border bg-muted p-4">
-            <p className="font-semibold text-muted-foreground">Not quite. Try again or reveal the answer.</p>
-            <Button variant="secondary" onClick={handleTryAgain}>
-              <RefreshCw className="mr-2 h-4 w-4" /> Try Again
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setIsRevealMode(true)}
-            >
-               <Eye className="mr-2 h-4 w-4" />
-              Reveal
-            </Button>
-          </div>
-        )}
-        
-        {isInstaGrade && (isRevealMode || answerStatus === 'correct') && (
-             <div className="space-y-4">
-                <div className="flex items-center gap-2 rounded-md bg-green-100 p-3 text-green-800 dark:bg-green-900/50 dark:text-green-300">
-                <CheckCircle className="h-5 w-5" />
-                <span className="font-semibold">
-                    Correct Answer: {correctAnswer}
-                </span>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                Explanation would appear here.
-                </p>
+        <div className="min-h-[108px]">
+          {isInstaGrade && answerStatus === 'incorrect' && !isRevealMode && (
+            <div className="flex gap-4 items-center justify-center rounded-md border bg-muted p-4">
+              <p className="font-semibold text-muted-foreground">Not quite. Try again or reveal the answer.</p>
+              <Button variant="secondary" onClick={handleTryAgain}>
+                <RefreshCw className="mr-2 h-4 w-4" /> Try Again
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setIsRevealMode(true)}
+              >
+                <Eye className="mr-2 h-4 w-4" />
+                Reveal
+              </Button>
             </div>
-        )}
+          )}
+          
+          {isInstaGrade && (isRevealMode || answerStatus === 'correct') && (
+              <div className="space-y-4">
+                  <div className="flex items-center gap-2 rounded-md bg-green-100 p-3 text-green-800 dark:bg-green-900/50 dark:text-green-300">
+                  <CheckCircle className="h-5 w-5" />
+                  <span className="font-semibold">
+                      Correct Answer: {correctAnswer}
+                  </span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                  Explanation would appear here.
+                  </p>
+              </div>
+          )}
+        </div>
 
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
