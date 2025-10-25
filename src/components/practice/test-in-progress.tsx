@@ -32,6 +32,7 @@ import {
   Minus,
   CheckCircle,
   Eye,
+  EyeOff,
   X,
   RefreshCw,
 } from 'lucide-react';
@@ -168,8 +169,23 @@ export default function TestInProgress({
     ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
       const rawScore = finalAnswers.reduce((score, ans, index) => {
         const answerToGrade = ans.firstAnswer !== undefined ? ans.firstAnswer : ans.selectedAnswer;
-        const isCorrect =
-          answerToGrade === section.answers[index]?.trim();
+        
+        let correctChoice = section.answers[index]?.trim();
+        
+        // This is complex, but it handles the A/F, B/G mapping for grading
+        if (isInstaGrade) {
+            const isEven = (ans.questionNumber % 2 === 0);
+            const isMath = section.name === 'Math';
+            const oddChoices = isMath ? ODD_CHOICES_5 : ODD_CHOICES_4;
+            const evenChoices = isMath ? EVEN_CHOICES_5 : EVEN_CHOICES_4;
+
+            const correctIndex = oddChoices.indexOf(correctChoice);
+            if(isEven && correctIndex !== -1) {
+                correctChoice = evenChoices[correctIndex];
+            }
+        }
+        
+        const isCorrect = answerToGrade === correctChoice;
         return isCorrect ? score + 1 : score;
       }, 0);
 
@@ -197,7 +213,7 @@ export default function TestInProgress({
 
       return summary;
     },
-    [test, getChartForTest, isMockExam]
+    [test, getChartForTest, isMockExam, isInstaGrade]
   );
   
   const handleGradeOrFinish = useCallback(() => {
@@ -462,8 +478,6 @@ export default function TestInProgress({
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <p className="font-semibold text-lg">Question {currentQuestion}</p>
-        
         <div className="flex items-center justify-center gap-2">
             <Button
                 variant="outline"
