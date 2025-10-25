@@ -72,6 +72,7 @@ interface TestInProgressProps {
   isInstaGrade: boolean;
   isMockExam?: boolean;
   examSections?: TestSection[];
+  initialState?: any | null;
 }
 
 export default function TestInProgress({
@@ -81,25 +82,26 @@ export default function TestInProgress({
   isInstaGrade,
   isMockExam = false,
   examSections = [],
+  initialState = null
 }: TestInProgressProps) {
   const { user } = useAuth();
   const { getChartForTest, isLoading: areChartsLoading } = useScaleCharts();
 
-  const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
+  const [currentSectionIndex, setCurrentSectionIndex] = useState(initialState?.currentSectionIndex || 0);
   const currentSection = isMockExam
     ? examSections[currentSectionIndex]
     : initialSection;
 
-  const [answers, setAnswers] = useState<AnswerAttempt[]>(() =>
-    getInitialAnswers(currentSection)
+  const [answers, setAnswers] = useState<AnswerAttempt[]>(
+    initialState?.answers || (() => getInitialAnswers(currentSection))
   );
-  const [currentQuestion, setCurrentQuestion] = useState(1);
+  const [currentQuestion, setCurrentQuestion] = useState(initialState?.currentQuestion || 1);
   const [timeRemaining, setTimeRemaining] = useState(
-    currentSection.timeInMinutes * 60
+    initialState?.timeRemaining || currentSection.timeInMinutes * 60
   );
   const [isTestFinished, setIsTestFinished] = useState(false);
   const [isGrading, setIsGrading] = useState(false);
-  const [isPristine, setIsPristine] = useState(true);
+  const [isPristine, setIsPristine] = useState(!initialState);
   const [isConfirming, setIsConfirming] = useState(false);
   const [reviewStage, setReviewStage] = useState<'dits' | 'dashes' | null>(null);
   const [showReviewPrompt, setShowReviewPrompt] = useState(false);
@@ -107,7 +109,7 @@ export default function TestInProgress({
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [testSummaryData, setTestSummaryData] = useState<
     Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]
-  >([]);
+  >(initialState?.testSummaryData || []);
 
   const [answerStatus, setAnswerStatus] = useState<
     'unanswered' | 'correct' | 'incorrect'
@@ -162,6 +164,32 @@ export default function TestInProgress({
   }, [currentSection, currentQuestion, isInstaGrade]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
+
+  // Save state to localStorage
+  useEffect(() => {
+    if (isPristine || isTestFinished) return;
+
+    const stateToSave = {
+        testId: test.id,
+        answers,
+        currentQuestion,
+        ...(isMockExam && {
+            examSections,
+            currentSectionIndex,
+            timeRemaining,
+            testSummaryData,
+        }),
+        ...(!isMockExam && { sectionId: currentSection.id })
+    };
+
+    try {
+        const key = isMockExam ? 'inProgressMockExam' : 'inProgressPracticeTest';
+        localStorage.setItem(key, JSON.stringify(stateToSave));
+    } catch (error) {
+        console.error("Could not save test state:", error);
+    }
+  }, [answers, currentQuestion, timeRemaining, currentSectionIndex, isPristine, isTestFinished, test.id, currentSection.id, isMockExam, examSections, testSummaryData]);
+
 
   const handleGoToNextQuestion = useCallback(() => {
     if (reviewStage) return; // Navigation handled by review buttons
@@ -292,6 +320,9 @@ export default function TestInProgress({
 
   
   useEffect(() => {
+    // Only reset if we're not resuming
+    if (initialState) return;
+
     setAnswers(getInitialAnswers(currentSection));
     if (isMockExam) {
       setTimeRemaining(currentSection.timeInMinutes * 60 * timeMultiplier);
@@ -302,7 +333,7 @@ export default function TestInProgress({
     setIsRevealMode(false);
     setAnswerStatus('unanswered');
     setReviewStage(null);
-  }, [currentSection, timeMultiplier, isMockExam]);
+  }, [currentSection, timeMultiplier, isMockExam, initialState]);
 
   const handleAnswerSelect = (value: string) => {
     if (answerStatus === 'correct' && isInstaGrade) return;
