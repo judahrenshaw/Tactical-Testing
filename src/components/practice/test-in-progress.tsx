@@ -563,7 +563,7 @@ export default function TestInProgress({
                     onClick={() => handleCrossOut(choice)}
                     aria-label={`Cross out answer ${choice}`}
                     className={cn(
-                        isInstaGrade && 'invisible'
+                        isMockExam && 'invisible'
                     )}
                   >
                     <X className="h-4 w-4" />
@@ -604,7 +604,7 @@ export default function TestInProgress({
   );
 
   return (
-    <div className="container mx-auto max-w-7xl py-4 sm:py-8">
+    <>
       <Script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=6a795c0a77cf41d7ae06d3184b721ab5" strategy="lazyOnload" />
       {isInstaGrade ? (
         <div className="mx-auto max-w-4xl">
@@ -660,6 +660,6 @@ export default function TestInProgress({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

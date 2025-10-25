@@ -72,8 +72,7 @@ function PracticePageContent() {
         title="Practice Test"
         description="Choose a test and section to begin."
       />
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
-        <Card className="w-full max-w-2xl mx-auto">
+        <Card className="w-full max-w-2xl">
           <CardHeader>
             <CardTitle className="font-headline">
               Start a New Practice Session
@@ -146,7 +145,6 @@ function PracticePageContent() {
             </Button>
           </CardContent>
         </Card>
-      </div>
     </>
   );
 }
