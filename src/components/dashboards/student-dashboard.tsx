@@ -224,12 +224,12 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
 
   if (isLoading || (!isOwnDashboard && !user)) {
     return (
-        <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+        <div>
             <PageHeader
                 title={isOwnDashboard ? "Your Dashboard" : "Student Dashboard"}
                 description="Loading results and progress..."
             />
-             <div className="grid gap-6">
+             <div className="grid gap-6 p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
                 <Card><CardHeader><Skeleton className="h-6 w-1/2"/><Skeleton className="h-4 w-1/3"/></CardHeader><CardContent><Skeleton className="h-56 w-full"/></CardContent></Card>
              </div>
         </div>
