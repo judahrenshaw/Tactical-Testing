@@ -172,7 +172,6 @@ export default function TestInProgress({
         
         let correctChoice = section.answers[index]?.trim();
         
-        // This is complex, but it handles the A/F, B/G mapping for grading
         if (isInstaGrade) {
             const isEven = (ans.questionNumber % 2 === 0);
             const isMath = section.name === 'Math';
@@ -463,35 +462,9 @@ export default function TestInProgress({
             <CardTitle className="font-headline text-2xl">
               {test.title} - {currentSection.name}
             </CardTitle>
-            <div className="flex items-center gap-4 mt-1">
-              <p className="text-sm text-muted-foreground">
-                Question {currentQuestion} of {currentSection.questionCount}
-              </p>
-               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleMark('isDit')}
-                  className={cn(
-                      'h-auto px-2 py-1 text-xs',
-                      currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
-                  )}
-                >
-                  <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleMark('isDash')}
-                  className={cn(
-                    'h-auto px-2 py-1 text-xs',
-                    currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
-                  )}
-                >
-                  <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
-                </Button>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              Question {currentQuestion} of {currentSection.questionCount}
+            </p>
           </div>
           {isMockExam && (
             <div className="flex flex-col items-end">
@@ -502,10 +475,34 @@ export default function TestInProgress({
             </div>
           )}
         </div>
-        <Progress value={progress} className="mt-4" />
       </CardHeader>
       <CardContent className="space-y-6">
         <p className="font-semibold text-lg">Question {currentQuestion}</p>
+        
+        <div className="flex items-center justify-center gap-2">
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMark('isDit')}
+                className={cn(
+                    'h-auto px-2 py-1 text-xs',
+                    currentAnswer?.isDit ? 'bg-primary text-primary-foreground' : ''
+                )}
+            >
+                <Circle className="mr-1.5 h-2.5 w-2.5" /> Dit
+            </Button>
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMark('isDash')}
+                className={cn(
+                'h-auto px-2 py-1 text-xs',
+                currentAnswer?.isDash ? 'bg-primary text-primary-foreground' : ''
+                )}
+            >
+                <Minus className="mr-1.5 h-2.5 w-2.5" /> Dash
+            </Button>
+        </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {answerChoices.map((choice) => {
@@ -552,8 +549,7 @@ export default function TestInProgress({
                 <Button
                   variant={buttonVariant}
                   className={cn(
-                    'flex-1 justify-start p-3 h-auto w-[calc(100%*1.4)]',
-                    !isSelected && 'hover:bg-secondary/50',
+                    'w-full justify-start p-3 h-auto',
                     isCrossedOut &&
                       'cursor-not-allowed text-muted-foreground line-through'
                   )}
@@ -577,6 +573,8 @@ export default function TestInProgress({
             );
           })}
         </div>
+
+        <Progress value={progress} className="mt-4" />
 
         {isCalculatorOpen && showCalculator && <DesmosCalculator />}
       </CardContent>
