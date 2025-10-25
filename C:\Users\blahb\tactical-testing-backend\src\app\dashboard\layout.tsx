@@ -50,12 +50,12 @@ export default function DashboardLayout({
           <Sidebar>
             <AppSidebar />
           </Sidebar>
-          <div className="flex w-full flex-1 flex-col">
+          <div className="flex w-full flex-1 flex-col bg-background">
             <header className="flex h-14 items-center gap-4 border-b bg-background px-4 md:hidden">
                 <SidebarTrigger />
                 <Logo />
             </header>
-            <main className="flex-1 overflow-auto">
+            <main className="flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
               {children}
             </main>
           </div>
