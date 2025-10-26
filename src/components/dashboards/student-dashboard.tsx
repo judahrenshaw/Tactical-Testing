@@ -37,13 +37,22 @@ function generateChartData(attempts: TestSummaryData[]) {
     
     sortedAttempts.forEach((attempt, index) => {
         const attemptName = `Attempt ${index + 1}`;
-        const sectionScoreData: SectionScoresData = { name: attemptName };
+        
+        const existingAttemptIndex = sectionScores.findIndex(item => item.name === attemptName);
+
+        const sectionScoreData: Partial<SectionScoresData> & { name: string } = existingAttemptIndex !== -1 
+            ? sectionScores[existingAttemptIndex]
+            : { name: attemptName };
+            
         const scaledScore = attempt.scaledScore || 0;
 
         if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(attempt.sectionName)) {
             (sectionScoreData as any)[attempt.sectionName] = scaledScore;
         }
-        sectionScores.push(sectionScoreData);
+
+        if (existingAttemptIndex === -1) {
+            sectionScores.push(sectionScoreData as SectionScoresData);
+        }
     });
    
 
@@ -88,9 +97,10 @@ function PerformanceCharts({
         return generateChartData(attempts);
       }, [attempts]);
 
-    const hasChartData = sectionScores.length > 0;
+    const hasPracticeChartData = sectionScores.length > 0;
+    const hasMockExamChartData = compositeScores.length > 0 || sectionScores.length > 0;
 
-    if (!hasChartData) {
+    if ((isMockExam && !hasMockExamChartData) || (!isMockExam && !hasPracticeChartData)) {
         return (
             <Card className="shadow-sm flex flex-col items-center justify-center text-center p-8">
                 <CardTitle className="font-headline">No {isMockExam ? "Mock Exam" : "Practice"} Data Yet</CardTitle>
@@ -122,17 +132,19 @@ function PerformanceCharts({
                 </Card>
             )}
             <div className="grid gap-6 xl:grid-cols-2">
-                <Card className="shadow-sm">
-                    <CardHeader>
-                        <CardTitle className="font-headline">Section Score Progress</CardTitle>
-                        <CardDescription>
-                        Scaled scores (1-36) for each section.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <ScoreProgressChart data={sectionScores} />
-                    </CardContent>
-                </Card>
+                {sectionScores.length > 0 && (
+                    <Card className="shadow-sm">
+                        <CardHeader>
+                            <CardTitle className="font-headline">Section Score Progress</CardTitle>
+                            <CardDescription>
+                            Scaled scores (1-36) for each section.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <ScoreProgressChart data={sectionScores} />
+                        </CardContent>
+                    </Card>
+                )}
                 {timePerQuestion.length > 0 && (
                     <Card className="shadow-sm">
                         <CardHeader>
@@ -185,24 +197,24 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const compositeScores = useMemo(() => {
     if (mockExamAttempts.length === 0) return [];
     
-    const sortedAttempts = [...mockExamAttempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
-
     const instancesMap = new Map<string, TestSummaryData[]>();
-    sortedAttempts.forEach(attempt => {
-        const key = attempt.sessionId || `session_${attempt.id}`;
+    mockExamAttempts.forEach(attempt => {
+        const key = attempt.sessionId || `session_${attempt.completedAt}`;
         if (!instancesMap.has(key)) {
             instancesMap.set(key, []);
         }
         instancesMap.get(key)!.push(attempt);
     });
     
-    const examInstances = Array.from(instancesMap.values());
+    const examInstances = Array.from(instancesMap.values()).sort((a, b) => new Date(a[0].completedAt).getTime() - new Date(b[0].completedAt).getTime());
     const compositeData: CompositeScoreData[] = [];
 
     examInstances.forEach((instance, index) => {
       const compositeEligibleScores: number[] = [];
+      const coreSections = new Set(['English', 'Math', 'Reading', 'Science']);
+      
       instance.forEach(sectionAttempt => {
-        if (['English', 'Math', 'Reading', 'Science'].includes(sectionAttempt.sectionName)) {
+        if (coreSections.has(sectionAttempt.sectionName)) {
             compositeEligibleScores.push(sectionAttempt.scaledScore || 0);
         }
       });
