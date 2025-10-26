@@ -1,3 +1,4 @@
+
 'use client';
 
 import { PageHeader } from '@/components/page-header';
@@ -33,6 +34,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/auth-context';
 import ClientOnly from '@/components/client-only';
@@ -497,6 +499,7 @@ function UserTable({
   onEdit,
   onDelete,
   onAdd,
+  onResendInvitation
 }: {
   users: User[];
   userType: string;
@@ -505,6 +508,7 @@ function UserTable({
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
   onAdd: () => void;
+  onResendInvitation: (user: User) => void;
 }) {
 
     if (isLoading) {
@@ -542,6 +546,7 @@ function UserTable({
             <TableHead>Name</TableHead>
             <TableHead>Role</TableHead>
             <TableHead>Contact</TableHead>
+            <TableHead>Status</TableHead>
             <TableHead>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -571,16 +576,19 @@ function UserTable({
                     </div>
                 </TableCell>
                 <TableCell>
-                    {isPending ? (
-                        <Badge variant="outline">Pending</Badge>
-                    ) : (
-                        <Badge variant={user.role === 'Super Admin' ? 'default' : 'secondary'}>
-                            {user.role}
-                        </Badge>
-                    )}
+                    <Badge variant={user.role === 'Super Admin' ? 'default' : 'secondary'}>
+                        {user.role}
+                    </Badge>
                 </TableCell>
                 <TableCell>
                     {user.email}
+                </TableCell>
+                <TableCell>
+                    {isPending ? (
+                        <Badge variant="outline">Pending</Badge>
+                    ) : (
+                        <Badge variant="success" className="bg-green-100 text-green-800">Active</Badge>
+                    )}
                 </TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
@@ -591,8 +599,14 @@ function UserTable({
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => onEdit(user)}>Edit</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => onViewDetails(user)}>View Details</DropdownMenuItem>
+                        {!isPending && <DropdownMenuItem onClick={() => onEdit(user)}>Edit</DropdownMenuItem>}
+                        <DropdownMenuSeparator />
+                        {isPending && (
+                            <DropdownMenuItem onClick={() => onResendInvitation(user)}>
+                                Resend Invitation
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={() => onDelete(user)} className="text-destructive focus:text-destructive focus:bg-destructive/10">Delete</DropdownMenuItem>
                     </DropdownMenuContent>
                     </DropdownMenu>
@@ -606,39 +620,10 @@ function UserTable({
   );
 }
 
-function ResendInvitationDialog({ 
-    invitation,
-    onConfirm,
-    onCancel
- }: { 
-    invitation: Invitation | null;
-    onConfirm: () => void;
-    onCancel: () => void;
-}) {
-    if (!invitation) return null;
-
-    return (
-        <AlertDialog open={!!invitation} onOpenChange={(open) => !open && onCancel()}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>User Exists</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        An account for <span className="font-semibold">{invitation.email}</span> already exists. Would you like to resend the invitation email?
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel onClick={onCancel}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={onConfirm}>Resend</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-    );
-}
-
 
 function UsersPageContent() {
   const { user: authUser } = useAuth();
-  const { users, isLoading, addUser, updateUser, deleteUser, invitationToResend, confirmResend, cancelResend } = useUsers();
+  const { users, isLoading, addUser, updateUser, deleteUser, resendInvitation } = useUsers();
 
 
   const TABS_CONFIG = useMemo(() => [
@@ -679,6 +664,17 @@ function UsersPageContent() {
     if(!authUser) return;
     addUser(invitation);
   }
+  
+  const handleResendInvitation = (user: User) => {
+      const invitation: Invitation = {
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        ...('accommodations' in user && { accommodations: user.accommodations }),
+        ...('assignedStudentIds' in user && { assignedStudentIds: user.assignedStudentIds }),
+      };
+      resendInvitation(invitation);
+  };
 
   const handleUpdateUser = (updatedUser: User) => {
     if(!authUser) return;
@@ -700,12 +696,12 @@ function UsersPageContent() {
   }
   
   return (
-    <div>
+    <div className="p-4 sm:p-6 lg:p-8">
       <PageHeader
-        title="Users"
+        title="User Management"
         description="Manage all user accounts and their roles."
       />
-      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
+      <div className="mt-4">
         <Card>
           <CardContent className="p-6">
             <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -724,6 +720,7 @@ function UsersPageContent() {
                         onEdit={handleEdit}
                         onDelete={handleDelete}
                         onAdd={handleAdd}
+                        onResendInvitation={handleResendInvitation}
                     />
                  </TabsContent>
               ))}
@@ -736,7 +733,6 @@ function UsersPageContent() {
       <EditUserDialog user={selectedUser} allUsers={users} authUser={authUser} open={isEditOpen} onOpenChange={setIsEditOpen} onUpdateUser={handleUpdateUser} />
       <DeleteUserDialog user={selectedUser} open={isDeleteOpen} onOpenChange={setIsDeleteOpen} onDeleteUser={handleDeleteUser} />
       <AddUserDialog open={isAddOpen} onOpenChange={setIsAddOpen} userType={userTypeForAddDialog()} onAddUser={handleAddUser} />
-      <ResendInvitationDialog invitation={invitationToResend} onConfirm={confirmResend} onCancel={cancelResend} />
     </div>
   );
 }
@@ -748,3 +744,5 @@ export default function UsersPage() {
         </ClientOnly>
     )
 }
+
+    

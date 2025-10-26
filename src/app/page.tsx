@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from '@/components/ui/button';
@@ -67,16 +68,21 @@ function LoginForm({ isDemo = false }: { isDemo?: boolean }) {
 
 function SignUpForm() {
   const { signUpWithEmail } = useAuth();
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const handleSignUp = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    signUpWithEmail(email, password);
+    signUpWithEmail(email, password, name);
   };
   
   return (
      <form onSubmit={handleSignUp} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="name">Name</Label>
+        <Input id="name" type="text" placeholder="John Doe" required value={name} onChange={e => setName(e.target.value)} />
+      </div>
       <div className="space-y-2">
         <Label htmlFor="signup-email">Email</Label>
         <Input id="signup-email" type="email" placeholder="m@example.com" required value={email} onChange={e => setEmail(e.target.value)} />
@@ -85,7 +91,7 @@ function SignUpForm() {
         <Label htmlFor="signup-password">Password</Label>
         <Input id="signup-password" type="password" required value={password} onChange={e => setPassword(e.target.value)} />
       </div>
-      <Button type="submit" className="w-full">Create Account</Button>
+      <Button type="submit" className="w-full">Sign Up</Button>
     </form>
   )
 }
@@ -184,3 +190,5 @@ export default function LoginPage() {
     </div>
   );
 }
+
+    
