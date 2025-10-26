@@ -1,7 +1,7 @@
 
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback, useState, useEffect } from 'react';
-import type { User, Invitation, UserRole } from '@/app/lib/types';
+import type { User, Invitation, UserRole, Student } from '@/app/lib/types';
 import { useFirestore, useCollection, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, doc, setDoc, deleteDoc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -43,7 +43,7 @@ interface UsersContextType {
     error: Error | null;
     addUser: (invitation: Invitation) => void;
     updateUser: (user: User) => void;
-    deleteUser: (userId: string) => void;
+    deleteUser: (user: User) => void;
     resendInvitation: (invitation: Invitation) => void;
 }
 
@@ -70,6 +70,15 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     }, [firestore, isPrivilegedUser]);
     const { data: allInvitations, isLoading: isInvitesLoading, error: invitesError } = useCollection<Invitation>(invitationsCollectionRef);
 
+    useEffect(() => {
+      if (allUsersError) {
+        console.error("Error fetching users collection:", allUsersError);
+      }
+      if (invitesError) {
+        console.error("Error fetching invitations collection:", invitesError);
+      }
+    }, [allUsersError, invitesError]);
+
 
     // State and hooks for educator's specific students
     const [educatorStudents, setEducatorStudents] = useState<User[]>([]);
@@ -85,7 +94,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         if (firestore && educatorData && 'assignedStudentIds' in educatorData && educatorData.assignedStudentIds.length > 0) {
             setIsLoadingEducatorStudents(true);
             const studentIds = educatorData.assignedStudentIds;
-            const studentsQuery = query(collection(firestore, 'users'), where('id', 'in', studentIds));
+            const studentsQuery = query(collection(firestore, 'users'), where('__name__', 'in', studentIds));
             getDocs(studentsQuery).then(snapshot => {
                 const students = snapshot.docs.map(doc => doc.data() as User);
                 setEducatorStudents(students);
@@ -105,36 +114,40 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
         // For privileged users, merge active users and pending invitations
         if (isPrivilegedUser) {
-            // Add pending users from invitations first
-            (allInvitations || []).forEach(invite => {
-                const pendingUser: User = {
-                    id: invite.email, // Use email as temporary ID
-                    email: invite.email,
-                    name: invite.name,
-                    role: invite.role,
-                    status: 'pre-registered',
-                    avatar: '',
-                    ...((invite.role === 'Student' && invite.accommodations) && { accommodations: invite.accommodations }),
-                    ...((invite.role === 'Educator' && invite.assignedStudentIds) && { assignedStudentIds: invite.assignedStudentIds }),
-                } as User;
-                 combinedUsers.set(pendingUser.email.toLowerCase(), pendingUser);
+             // Add active users from the 'users' collection first
+            (allUsers || []).forEach(user => {
+                combinedUsers.set(user.id, user);
             });
 
-            // Overwrite with active users from the main users collection
-            (allUsers || []).forEach(user => {
-                combinedUsers.set(user.email.toLowerCase(), user);
+            // Add pending users from 'invitations' only if they haven't been processed
+            (allInvitations || []).forEach(invite => {
+                const isAlreadyActive = (allUsers || []).some(u => u.email.toLowerCase() === invite.email.toLowerCase());
+                if (!isAlreadyActive) {
+                    const pendingUser: User = {
+                        id: invite.email, // Use email as temporary ID
+                        email: invite.email,
+                        name: invite.name,
+                        role: invite.role,
+                        status: 'pre-registered',
+                        avatar: '',
+                        ...((invite.role === 'Student' && invite.accommodations) && { accommodations: invite.accommodations }),
+                        ...((invite.role === 'Educator' && invite.assignedStudentIds) && { assignedStudentIds: invite.assignedStudentIds }),
+                    } as User;
+                    combinedUsers.set(pendingUser.id, pendingUser);
+                }
             });
+
         }
         // For educators, add their specific students and themselves
         else if (authUser?.role === 'Educator') {
-            if (authUser) combinedUsers.set(authUser.id, authUser);
+            if (authUser) combinedUsers.set(authUser.id, authUser as User);
             educatorStudents.forEach(student => {
                 combinedUsers.set(student.id, student);
             });
         } 
         // For students, ensure their own data is present
         else if (authUser?.role === 'Student') {
-            if (authUser) combinedUsers.set(authUser.id, authUser);
+            if (authUser) combinedUsers.set(authUser.id, authUser as User);
         }
 
         return Array.from(combinedUsers.values());
@@ -192,33 +205,39 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         });
       }, [firestore]);
     
-      const deleteUser = useCallback(async (userId: string) => {
+      const deleteUser = useCallback(async (userToDelete: User) => {
         if (!firestore) {
           console.error("Firestore not available");
           return;
         }
-        const userRef = doc(firestore, 'users', userId);
-        const userToDelete = users.find(u => u.id === userId);
-
+        
         const batch = writeBatch(firestore);
-        batch.delete(userRef);
-
-        // If the user is pending, also delete their invitation doc
-        if (userToDelete && userToDelete.status === 'pre-registered') {
-            const invitationRef = doc(firestore, 'invitations', userToDelete.email);
-            batch.delete(invitationRef);
+        
+        // If the user has a proper UID (not an email), they are an active user
+        if (userToDelete.status === 'active') {
+            const userRef = doc(firestore, 'users', userToDelete.id);
+            batch.delete(userRef);
         }
+        
+        // Also delete their invitation doc, which is keyed by email
+        const invitationRef = doc(firestore, 'invitations', userToDelete.email);
+        batch.delete(invitationRef);
 
         try {
             await batch.commit();
+            toast({
+                title: 'User Deleted',
+                description: `${userToDelete.name} has been removed from the system.`,
+            });
         } catch (e) {
+            console.error("Failed to delete user:", e)
             const contextualError = new FirestorePermissionError({
-                path: userRef.path,
+                path: `/users/${userToDelete.id} and /invitations/${userToDelete.email}`,
                 operation: 'delete'
             });
             errorEmitter.emit('permission-error', contextualError);
         }
-      }, [firestore, users]);
+      }, [firestore, toast]);
 
     const contextValue = useMemo(() => ({
         users,
