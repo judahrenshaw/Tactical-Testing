@@ -14,7 +14,11 @@ import { useTestAttempts } from '@/hooks/use-test-attempts';
 function StudentDetailPageContent({ params }: { params: { studentId: string } }) {
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
-  const { attempts, isLoading: isAttemptsLoading, compositeScores, sectionScores, timePerQuestion } = useTestAttempts(params.studentId);
+  const { 
+    isLoading: isAttemptsLoading,
+    mockExamData,
+    practiceData,
+  } = useTestAttempts(params.studentId);
 
   const student = useMemo(() => {
     return users.find(u => u.id === params.studentId) as Student | undefined;
@@ -68,11 +72,9 @@ function StudentDetailPageContent({ params }: { params: { studentId: string } })
 
   return <StudentDashboard 
             studentId={student.id} 
-            attempts={attempts} 
             isLoading={isLoading}
-            compositeScores={compositeScores}
-            sectionScores={sectionScores}
-            timePerQuestion={timePerQuestion}
+            mockExamData={mockExamData}
+            practiceData={practiceData}
         />;
 }
 
@@ -81,5 +83,3 @@ export default function StudentDetailPage({ params }: { params: { studentId: str
       <StudentDetailPageContent params={params} />
     )
 }
-
-    

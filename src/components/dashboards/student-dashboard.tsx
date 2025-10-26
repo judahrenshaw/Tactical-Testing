@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import type { TestSummaryData, Student, TimePerQuestionData } from '@/app/lib/types';
+import type { Student, TimePerQuestionData } from '@/app/lib/types';
 import { useAuth } from '@/contexts/auth-context';
 import { useMemo } from 'react';
 import { Skeleton } from '../ui/skeleton';
@@ -20,24 +20,25 @@ import { CompositeScoreChart, type CompositeScoreData } from '../charts/composit
 import { TimePerQuestionChart } from '../charts/time-per-question-chart';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+interface ChartData {
+    compositeScores?: CompositeScoreData[];
+    sectionScores: SectionScoresData[];
+    timePerQuestion: TimePerQuestionData[];
+}
 
 function PerformanceCharts({
     isMockExam,
     isOwnDashboard,
-    compositeScores,
-    sectionScores,
-    timePerQuestion
+    chartData,
 }: {
     isMockExam: boolean;
     isOwnDashboard: boolean;
-    compositeScores: CompositeScoreData[];
-    sectionScores: SectionScoresData[];
-    timePerQuestion: TimePerQuestionData[];
+    chartData: ChartData;
 }) {
 
-    const hasPracticeChartData = sectionScores.length > 0;
-    const hasMockExamChartData = compositeScores.length > 0 || sectionScores.length > 0;
-    const hasData = isMockExam ? hasMockExamChartData : hasPracticeChartData;
+    const { compositeScores, sectionScores, timePerQuestion } = chartData;
+
+    const hasData = sectionScores.length > 0 || (isMockExam && compositeScores && compositeScores.length > 0);
 
     if (!hasData) {
         return (
@@ -57,7 +58,7 @@ function PerformanceCharts({
 
     return (
         <div className="space-y-6">
-            {isMockExam && compositeScores.length > 0 && (
+            {isMockExam && compositeScores && compositeScores.length > 0 && (
                 <Card className="shadow-sm">
                     <CardHeader>
                         <CardTitle className="font-headline">Composite Score Trend</CardTitle>
@@ -107,18 +108,14 @@ function PerformanceCharts({
 
 function StudentDashboardContent({ 
     studentId, 
-    attempts, 
     isLoading,
-    compositeScores,
-    sectionScores,
-    timePerQuestion
+    mockExamData,
+    practiceData
 }: { 
     studentId?: string, 
-    attempts: TestSummaryData[], 
     isLoading: boolean,
-    compositeScores: CompositeScoreData[],
-    sectionScores: SectionScoresData[],
-    timePerQuestion: TimePerQuestionData[]
+    mockExamData: ChartData,
+    practiceData: ChartData
 }) {
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
@@ -147,20 +144,6 @@ function StudentDashboardContent({
     )
   }
 
-  const { practiceAttempts, mockExamAttempts } = useMemo(() => {
-    const practice: TestSummaryData[] = [];
-    const mock: TestSummaryData[] = [];
-    attempts.forEach(attempt => {
-      if (attempt.isMockExam) {
-        mock.push(attempt);
-      } else {
-        practice.push(attempt);
-      }
-    });
-    return { practiceAttempts: practice, mockExamAttempts: mock };
-  }, [attempts]);
-
-
   return (
     <>
       <PageHeader
@@ -175,22 +158,16 @@ function StudentDashboardContent({
             </TabsList>
             <TabsContent value="mock_exams">
                 <PerformanceCharts 
-                    attempts={mockExamAttempts} 
                     isMockExam={true} 
                     isOwnDashboard={isOwnDashboard} 
-                    compositeScores={compositeScores}
-                    sectionScores={sectionScores}
-                    timePerQuestion={timePerQuestion}
+                    chartData={mockExamData}
                 />
             </TabsContent>
             <TabsContent value="practice">
-                 <PerformanceCharts 
-                    attempts={practiceAttempts} 
+                 <PerformanceCharts
                     isMockExam={false} 
                     isOwnDashboard={isOwnDashboard} 
-                    compositeScores={[]}
-                    sectionScores={sectionScores}
-                    timePerQuestion={timePerQuestion}
+                    chartData={practiceData}
                 />
             </TabsContent>
         </Tabs>
@@ -199,24 +176,23 @@ function StudentDashboardContent({
   );
 }
 
-export default function StudentDashboard({ studentId, attempts, isLoading, compositeScores, sectionScores, timePerQuestion }: { 
+export default function StudentDashboard({ 
+    studentId, 
+    isLoading,
+    mockExamData,
+    practiceData,
+}: { 
     studentId?: string; 
-    attempts: TestSummaryData[]; 
     isLoading: boolean;
-    compositeScores: CompositeScoreData[];
-    sectionScores: SectionScoresData[];
-    timePerQuestion: TimePerQuestionData[];
+    mockExamData: ChartData;
+    practiceData: ChartData;
 }) {
     return (
         <StudentDashboardContent 
             studentId={studentId} 
-            attempts={attempts} 
             isLoading={isLoading}
-            compositeScores={compositeScores}
-            sectionScores={sectionScores}
-            timePerQuestion={timePerQuestion}
+            mockExamData={mockExamData}
+            practiceData={practiceData}
         />
     )
 }
-
-    

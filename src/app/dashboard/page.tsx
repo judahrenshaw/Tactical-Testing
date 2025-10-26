@@ -10,7 +10,11 @@ import { useTestAttempts } from '@/hooks/use-test-attempts';
 
 export default function DashboardPage() {
   const { user, isAuthLoading } = useAuth();
-  const { attempts, isLoading: isAttemptsLoading, compositeScores, sectionScores, timePerQuestion } = useTestAttempts(user?.id);
+  const { 
+    isLoading: isAttemptsLoading,
+    mockExamData,
+    practiceData,
+  } = useTestAttempts(user?.id);
 
   const isLoading = isAuthLoading || !user || isAttemptsLoading;
 
@@ -27,11 +31,9 @@ export default function DashboardPage() {
     case 'Student':
       return <StudentDashboard 
                 studentId={user.id} 
-                attempts={attempts} 
                 isLoading={isLoading} 
-                compositeScores={compositeScores}
-                sectionScores={sectionScores}
-                timePerQuestion={timePerQuestion}
+                mockExamData={mockExamData}
+                practiceData={practiceData}
             />;
     case 'Educator':
       return <EducatorDashboard />;
@@ -48,5 +50,3 @@ export default function DashboardPage() {
       );
   }
 }
-
-    

@@ -7,7 +7,7 @@ import {
 } from 'react';
 import type { TestSummaryData, TimePerQuestionData } from '@/app/lib/types';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { addDoc, collection, doc, deleteDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import type { CompositeScoreData } from '@/components/charts/composite-score-chart';
@@ -42,26 +42,24 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
 
     const attempts = useMemo(() => firestoreAttempts || [], [firestoreAttempts]);
 
-    const { practiceAttempts, mockExamAttempts, compositeScores, sectionScores, timePerQuestion } = useMemo(() => {
-        const practice: TestSummaryData[] = [];
-        const mock: TestSummaryData[] = [];
-        const sectionScoresData: SectionScoresData[] = [];
-        const compositeScoresData: CompositeScoreData[] = [];
-
+    const processedData = useMemo(() => {
+        const practiceAttempts: TestSummaryData[] = [];
+        const mockExamAttempts: TestSummaryData[] = [];
+        
         attempts.forEach(attempt => {
             if (attempt.isMockExam) {
-                mock.push(attempt);
+                mockExamAttempts.push(attempt);
             } else {
-                practice.push(attempt);
+                practiceAttempts.push(attempt);
             }
         });
         
-        practice.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
-        mock.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+        practiceAttempts.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+        mockExamAttempts.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
 
-        // Group mock exams for chart calculations
+        // --- MOCK EXAM CALCULATIONS ---
         const examSessions: Record<string, TestSummaryData[]> = {};
-        mock.forEach(attempt => {
+        mockExamAttempts.forEach(attempt => {
             const key = attempt.sessionId || `session_${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
             if (!examSessions[key]) {
                 examSessions[key] = [];
@@ -70,7 +68,10 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
         });
 
         const sortedSessions = Object.values(examSessions).sort((a,b) => new Date(a[0].completedAt).getTime() - new Date(b[0].completedAt).getTime());
-
+        
+        const mockExamSectionScores: SectionScoresData[] = [];
+        const compositeScores: CompositeScoreData[] = [];
+        
         sortedSessions.forEach((session, index) => {
             const attemptName = `Attempt ${index + 1}`;
             const sessionData: Partial<SectionScoresData> & { name: string } = { name: attemptName };
@@ -84,54 +85,106 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
                     compositeEligibleScores.push(attempt.scaledScore || 0);
                 }
             });
-            sectionScoresData.push(sessionData as SectionScoresData);
+            mockExamSectionScores.push(sessionData as SectionScoresData);
 
             if (compositeEligibleScores.length >= 3) {
                 const avg = compositeEligibleScores.reduce((sum, score) => sum + score, 0) / compositeEligibleScores.length;
-                compositeScoresData.push({
+                compositeScores.push({
                     name: attemptName,
                     composite: Math.round(avg),
                 });
             }
         });
-        
-        // Calculate Time Per Question
-        const timeData: TimePerQuestionData[] = [];
-        attempts.forEach(attempt => {
-            const totalQuestionsAnswered = attempt.answers.filter(a => a.selectedAnswer).length;
-            if(totalQuestionsAnswered > 0 && MOCK_IDEAL_TIMES[attempt.sectionName]) {
-                 const avgTime = attempt.answers.reduce((sum, a) => sum + a.timeSpent, 0) / totalQuestionsAnswered;
-                timeData.push({
-                    section: attempt.sectionName,
-                    attemptId: attempt.id,
-                    idealSec: MOCK_IDEAL_TIMES[attempt.sectionName],
-                    avgSec: parseFloat(avgTime.toFixed(1)),
-                });
+
+        const latestMockTimePerQuestion = Object.values(
+            mockExamAttempts
+                .map(attempt => {
+                    const totalQuestionsAnswered = attempt.answers.filter(a => a.selectedAnswer).length;
+                    if(totalQuestionsAnswered > 0 && MOCK_IDEAL_TIMES[attempt.sectionName]) {
+                        const avgTime = attempt.answers.reduce((sum, a) => sum + a.timeSpent, 0) / totalQuestionsAnswered;
+                        return {
+                            section: attempt.sectionName,
+                            attemptId: attempt.id,
+                            idealSec: MOCK_IDEAL_TIMES[attempt.sectionName],
+                            avgSec: parseFloat(avgTime.toFixed(1)),
+                        };
+                    }
+                    return null;
+                })
+                .filter((item): item is TimePerQuestionData => !!item)
+                .reduce((acc, cur) => {
+                    acc[cur.section] = cur; // Keep only the latest one per section
+                    return acc;
+                }, {} as Record<string, TimePerQuestionData>)
+        );
+
+
+        // --- PRACTICE SECTION CALCULATIONS ---
+        const practiceSectionScores: SectionScoresData[] = [];
+        // Group by section, then create a series for each
+        const practiceBySection: Record<string, TestSummaryData[]> = {};
+        practiceAttempts.forEach(attempt => {
+            if (!practiceBySection[attempt.sectionName]) {
+                practiceBySection[attempt.sectionName] = [];
             }
+            practiceBySection[attempt.sectionName].push(attempt);
         });
-    
-        const latestTimePerQuestion = Object.values(timeData.reduce((acc, cur) => {
-            acc[cur.section] = cur;
-            return acc;
-        }, {} as Record<string, TimePerQuestionData>));
+
+        const maxAttempts = Object.values(practiceBySection).reduce((max, arr) => Math.max(max, arr.length), 0);
+        
+        for (let i = 0; i < maxAttempts; i++) {
+            const attemptName = `Attempt ${i + 1}`;
+            const attemptData: Partial<SectionScoresData> & { name: string } = { name: attemptName };
+            Object.keys(practiceBySection).forEach(sectionName => {
+                const sectionAttempts = practiceBySection[sectionName];
+                if (sectionAttempts && sectionAttempts[i]) {
+                    (attemptData as any)[sectionName] = sectionAttempts[i].scaledScore;
+                }
+            });
+            practiceSectionScores.push(attemptData as SectionScoresData);
+        }
+        
+        const latestPracticeTimePerQuestion = Object.values(
+            practiceAttempts
+                .map(attempt => {
+                    const totalQuestionsAnswered = attempt.answers.filter(a => a.selectedAnswer).length;
+                    if(totalQuestionsAnswered > 0 && MOCK_IDEAL_TIMES[attempt.sectionName]) {
+                        const avgTime = attempt.answers.reduce((sum, a) => sum + a.timeSpent, 0) / totalQuestionsAnswered;
+                        return {
+                            section: attempt.sectionName,
+                            attemptId: attempt.id,
+                            idealSec: MOCK_IDEAL_TIMES[attempt.sectionName],
+                            avgSec: parseFloat(avgTime.toFixed(1)),
+                        };
+                    }
+                    return null;
+                })
+                .filter((item): item is TimePerQuestionData => !!item)
+                .reduce((acc, cur) => {
+                    acc[cur.section] = cur; // Keep only the latest one per section
+                    return acc;
+                }, {} as Record<string, TimePerQuestionData>)
+        );
 
         return { 
-            practiceAttempts: practice, 
-            mockExamAttempts: mock,
-            compositeScores: compositeScoresData,
-            sectionScores: sectionScoresData,
-            timePerQuestion: latestTimePerQuestion,
+            practiceAttempts, 
+            mockExamAttempts,
+            mockExamData: {
+                compositeScores,
+                sectionScores: mockExamSectionScores,
+                timePerQuestion: latestMockTimePerQuestion,
+            },
+            practiceData: {
+                sectionScores: practiceSectionScores.reverse(), // Show oldest to newest
+                timePerQuestion: latestPracticeTimePerQuestion,
+            }
         };
 
     }, [attempts]);
 
     return {
         attempts,
-        practiceAttempts,
-        mockExamAttempts,
-        compositeScores,
-        sectionScores,
-        timePerQuestion,
+        ...processedData,
         isLoading: (isUserLoading || isFirestoreLoading) && enabled
     }
 };
@@ -140,7 +193,7 @@ export const useAddMultipleAttempts = () => {
     const { user: authUser } = useUser();
     const firestore = useFirestore();
 
-    return useCallback((newAttemptsData: (Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> & { sessionId?: string })[]) => {
+    return useCallback((newAttemptsData: (Omit<TestSummaryData, 'id' | 'completedAt'> & { sessionId?: string })[]) => {
         if (!authUser || !firestore) return;
   
         const batch = writeBatch(firestore);
@@ -189,10 +242,7 @@ export const useDeleteAttempt = () => {
 // Convenience hook for adding a single attempt
 export const useAddAttempt = () => {
     const addMultipleAttempts = useAddMultipleAttempts();
-    return useCallback((newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>) => {
+    return useCallback((newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
         addMultipleAttempts([newAttemptData]);
     }, [addMultipleAttempts]);
 };
-
-
-    
