@@ -190,13 +190,27 @@ export default function TestInProgress({
   // Enter key listener
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+        // Ignore key presses if an input, textarea, etc. is focused
+        if (event.target instanceof HTMLInputElement || 
+            event.target instanceof HTMLTextAreaElement || 
+            (event.target as HTMLElement).isContentEditable) {
+            return;
+        }
+
+        const key = event.key.toUpperCase();
+
+        // Handle answer selection
+        if (answerChoices.includes(key)) {
+            event.preventDefault();
+            handleAnswerSelect(key);
+            return;
+        }
+
         if (event.key === 'Enter') {
             event.preventDefault();
             // In mock exams, 'Enter' always advances.
             // In practice, it only advances if the question is answered/revealed.
-            if (isMockExam && !reviewStage) {
-                handleGoToNextQuestion();
-            } else if (isInstaGrade && canAdvance && !reviewStage) {
+            if (!reviewStage && (isMockExam || (isInstaGrade && canAdvance))) {
                 handleGoToNextQuestion();
             }
         }
@@ -207,7 +221,7 @@ export default function TestInProgress({
     return () => {
         window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isMockExam, isInstaGrade, canAdvance, handleGoToNextQuestion, reviewStage]);
+  }, [isMockExam, isInstaGrade, canAdvance, handleGoToNextQuestion, reviewStage, answerChoices]);
 
   useEffect(() => {
     if (isInstaGrade && answerStatus === 'correct') {
@@ -256,7 +270,7 @@ export default function TestInProgress({
         scaledScore,
         totalTime,
         isMockExam,
-        studentId: user.id
+        studentId: user.id,
       };
 
       return summary;
