@@ -41,6 +41,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 
 function DeleteAttemptDialog({
   attempt,
@@ -110,6 +111,10 @@ function MockExamResultCard({
         const avg = relevantSections.reduce((sum, d) => sum + d.scaledScore, 0) / relevantSections.length;
         return Math.round(avg);
     }, [examGroup]);
+
+    const hasScienceAttempt = useMemo(() => {
+        return examGroup.some(attempt => attempt.sectionName === 'Science');
+    }, [examGroup]);
   
     return (
       <Card>
@@ -144,7 +149,7 @@ function MockExamResultCard({
         </CardHeader>
         <CardContent className="space-y-4">
           {(compositeScore !== null || stemScore !== null) && (
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+             <div className={cn("grid grid-cols-1 gap-4", hasScienceAttempt && "sm:grid-cols-2")}>
                 {compositeScore !== null && (
                     <div className="rounded-lg bg-muted text-center p-4">
                     <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
@@ -407,5 +412,3 @@ function ResultsPageContent() {
 export default function ResultsPage() {
     return <ResultsPageContent />;
 }
-
-    
