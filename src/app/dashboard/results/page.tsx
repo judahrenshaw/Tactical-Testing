@@ -94,15 +94,21 @@ function MockExamResultCard({
     if (!firstAttempt) return null;
   
     const compositeScore = useMemo(() => {
-      const relevantSections = examGroup.filter((d) =>
-        ['English', 'Math', 'Reading', 'Science'].includes(d.sectionName)
-      );
-      if (relevantSections.length < 4) return null;
-  
-      const avg =
-        relevantSections.reduce((sum, d) => sum + d.scaledScore, 0) /
-        relevantSections.length;
-      return Math.round(avg);
+        const sections = ['English', 'Math', 'Reading'];
+        const relevantSections = examGroup.filter((d) => sections.includes(d.sectionName));
+        if (relevantSections.length < sections.length) return null;
+    
+        const avg = relevantSections.reduce((sum, d) => sum + d.scaledScore, 0) / relevantSections.length;
+        return Math.round(avg);
+    }, [examGroup]);
+
+    const stemScore = useMemo(() => {
+        const sections = ['Math', 'Science'];
+        const relevantSections = examGroup.filter((d) => sections.includes(d.sectionName));
+        if (relevantSections.length < sections.length) return null;
+
+        const avg = relevantSections.reduce((sum, d) => sum + d.scaledScore, 0) / relevantSections.length;
+        return Math.round(avg);
     }, [examGroup]);
   
     return (
@@ -137,13 +143,25 @@ function MockExamResultCard({
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          {compositeScore !== null && (
-            <div className="rounded-lg bg-muted text-center p-4">
-              <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
-                Composite Score
-              </h3>
-              <p className="text-4xl font-bold">{compositeScore}</p>
-            </div>
+          {(compositeScore !== null || stemScore !== null) && (
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {compositeScore !== null && (
+                    <div className="rounded-lg bg-muted text-center p-4">
+                    <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
+                        Composite Score
+                    </h3>
+                    <p className="text-4xl font-bold">{compositeScore}</p>
+                    </div>
+                )}
+                {stemScore !== null && (
+                    <div className="rounded-lg bg-muted text-center p-4">
+                    <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
+                        STEM Score
+                    </h3>
+                    <p className="text-4xl font-bold">{stemScore}</p>
+                    </div>
+                )}
+             </div>
           )}
           <Table>
             <TableHeader>
