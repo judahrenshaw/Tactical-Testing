@@ -492,6 +492,12 @@
         "$ref": "#/entities/Mail"
       },
       "description": "Stores email requests to be sent by the Trigger Email extension. Any authenticated user can create these to send an invitation."
+    },
+    "/scaleCharts/{scaleChartId}": {
+        "schema": {
+            "$ref": "#/entities/ScaleChart"
+        },
+        "description": "Stores scoring scales for tests. All authenticated users can read."
     }
   }
 }
