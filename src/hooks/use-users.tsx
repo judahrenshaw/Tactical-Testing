@@ -1,4 +1,3 @@
-
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback, useState, useEffect } from 'react';
 import type { User, Invitation, UserRole, Student } from '@/app/lib/types';
@@ -69,6 +68,15 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         return collection(firestore, 'invitations');
     }, [firestore, isPrivilegedUser]);
     const { data: allInvitations, isLoading: isInvitesLoading, error: invitesError } = useCollection<Invitation>(invitationsCollectionRef);
+
+    useEffect(() => {
+      if (allUsersError) {
+        console.error("Error fetching users collection:", allUsersError);
+      }
+      if (invitesError) {
+        console.error("Error fetching invitations collection:", invitesError);
+      }
+    }, [allUsersError, invitesError]);
 
 
     // State and hooks for educator's specific students
