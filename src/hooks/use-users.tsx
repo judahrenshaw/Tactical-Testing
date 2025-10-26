@@ -7,6 +7,7 @@ import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { useToast } from '@/hooks/use-toast';
+import { MOCK_USERS } from '@/app/lib/mock-data';
 
 
 // This function now calls our internal API route
@@ -61,39 +62,52 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
 
     const usersCollectionRef = useMemoFirebase(() => {
-        if (!firestore || !shouldFetchAll) return null;
+        if (!firestore) return null;
         return collection(firestore, 'users');
-    }, [firestore, shouldFetchAll]);
+    }, [firestore]);
 
     const { data: allUsers, isLoading: isUsersLoading, error } = useCollection<User>(usersCollectionRef);
 
     const users = useMemo(() => {
-        if (shouldFetchAll) return allUsers || [];
-        if (authUser) return [authUser];
+        const firestoreUsers = allUsers || [];
+        const combinedUsers = [...firestoreUsers];
+        const firestoreUserEmails = new Set(firestoreUsers.map(u => u.email));
+
+        // Add mock users only if they don't already exist in Firestore
+        MOCK_USERS.forEach(mockUser => {
+            if (!firestoreUserEmails.has(mockUser.email)) {
+                combinedUsers.push(mockUser);
+            }
+        });
+
+        if (shouldFetchAll) return combinedUsers;
+        if (authUser) return [authUser]; // Should be found in combined
         return [];
     }, [shouldFetchAll, allUsers, authUser]);
 
-    const isLoading = isAuthLoading || (shouldFetchAll && isUsersLoading);
+    const isLoading = isAuthLoading || isUsersLoading;
 
     const addUser = useCallback(async (invitation: Invitation) => {
-        const userExists = users.some(user => user.email.toLowerCase() === invitation.email.toLowerCase());
+        const existingUser = users.find(user => user.email.toLowerCase() === invitation.email.toLowerCase());
         
-        if (userExists) {
+        // If user is a mock user, we're "activating" them. If they are a real user, we might resend invitation.
+        if (existingUser && existingUser.status === 'active') {
             setInvitationToResend(invitation);
-        } else {
-            try {
-                await sendInvitationEmail(invitation);
-                toast({
-                    title: 'Invitation Sent',
-                    description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
-                });
-            } catch (error) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Failed to Send Invitation',
-                    description: (error as Error).message || 'An unknown error occurred.',
-                });
-            }
+            return;
+        }
+
+        try {
+            await sendInvitationEmail(invitation);
+            toast({
+                title: 'Invitation Sent',
+                description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
+            });
+        } catch (error) {
+            toast({
+                variant: 'destructive',
+                title: 'Failed to Send Invitation',
+                description: (error as Error).message || 'An unknown error occurred.',
+            });
         }
 
     }, [users, toast]);
