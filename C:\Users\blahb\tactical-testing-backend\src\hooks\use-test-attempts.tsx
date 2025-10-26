@@ -1,3 +1,4 @@
+
 'use client';
 import {
   useEffect,
@@ -42,7 +43,7 @@ export const useAddMultipleAttempts = () => {
     const { user: authUser } = useUser();
     const firestore = useFirestore();
 
-    return useCallback((newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt'>[]) => {
+    return useCallback((newAttemptsData: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>[]) => {
         if (!authUser || !firestore) return;
   
         newAttemptsData.forEach((data, i) => {
@@ -50,6 +51,7 @@ export const useAddMultipleAttempts = () => {
               ...data,
               id: `attempt_${Date.now() + i}_${Math.random()}`,
               completedAt: new Date().toISOString(),
+              studentId: authUser.uid,
           }
           const attemptsCollection = collection(firestore, 'users', authUser.uid, 'attempts');
           addDoc(attemptsCollection, attemptWithMetadata).catch(serverError => {
@@ -64,14 +66,12 @@ export const useAddMultipleAttempts = () => {
       }, [firestore, authUser]);
 };
 
-export const useDeleteAttempt = (studentId?: string) => {
-    const { user: authUser } = useUser();
+export const useDeleteAttempt = () => {
     const firestore = useFirestore();
-    const targetUserId = studentId || authUser?.uid;
 
-    return useCallback((attemptId: string) => {
-        if (!targetUserId || !firestore) return;
-        const attemptRef = doc(firestore, 'users', targetUserId, 'attempts', attemptId);
+    return useCallback((studentId: string, attemptId: string) => {
+        if (!studentId || !firestore) return;
+        const attemptRef = doc(firestore, 'users', studentId, 'attempts', attemptId);
         
         deleteDoc(attemptRef).catch(serverError => {
             const permissionError = new FirestorePermissionError({
@@ -81,13 +81,14 @@ export const useDeleteAttempt = (studentId?: string) => {
             errorEmitter.emit('permission-error', permissionError);
         });
     
-      }, [firestore, targetUserId]);
+      }, [firestore]);
 };
 
 // Convenience hook for adding a single attempt
 export const useAddAttempt = () => {
     const addMultipleAttempts = useAddMultipleAttempts();
-    return useCallback((newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt'>) => {
+    return useCallback((newAttemptData: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'>) => {
         addMultipleAttempts([newAttemptData]);
     }, [addMultipleAttempts]);
 };
+
