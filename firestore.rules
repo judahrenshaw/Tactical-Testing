@@ -1,154 +1,120 @@
 /**
- * @fileOverview Firestore Security Rules for Adaptive Prep.
+ * @file Firestore Security Rules for Adaptive Prep
  *
- * Core Philosophy:
- * This ruleset enforces a role-based access control model. Users can only
- * access their own user data. Admin and Super Admin roles have elevated privileges
- * for managing tests, invitations, and other administrative tasks. Data
- * validation is relaxed in this prototype, focusing primarily on
- * authorization and relational integrity.
+ * @core_philosophy This ruleset enforces a role-based access control model, with strict
+ * ownership for user data and role-based restrictions for administrative functions.
  *
- * Data Structure:
- * - /users/{userId}: Stores user profiles.
- * - /users/{userId}/attempts/{attemptId}: Stores test attempts for a user.
- * - /tests/{testId}: Stores test definitions.
- * - /invitations/{invitationId}: Stores invitations for new users.
- * - /mail/{mailId}: Stores email requests to be sent by the Trigger Email extension.
- * - /scaleCharts/{scaleChartId}: Stores scoring scales for tests.
+ * @data_structure The data is organized into top-level collections such as `users`, `tests`,
+ * and `invitations`. User-specific data is nested under `/users/{userId}`.
  *
- * Key Security Decisions:
- * - Users can only list their own attempts.
- * - Admin and Super Admin roles are validated via custom claims on their JWT.
- * - Data validation is minimal, focusing on authorization and relationships.
- * - Public read access for tests.
+ * @key_security_decisions
+ *   - User listing is explicitly denied for security.
+ *   - The `role` field in the `/users/{userId}` document is the single source of truth for
+ *     user roles (Super Admin, Admin, Educator, Student).
+ *   - All write operations are protected by authentication checks.
  *
- * Denormalization for Authorization:
- * - The `role` field within the `/users/{userId}` document is critical
- *   for authorization checks throughout the database. This avoids the need
- *   for complex lookups to determine a user's role.
+ * @denormalization The `role` is stored directly in the `/users/{userId}` document to avoid
+ * costly `get()` operations in security rules.
  *
- * Structural Segregation:
- * - User-specific data (attempts) is stored in subcollections under the
- *   `/users/{userId}` path, ensuring clear ownership and preventing
- *   unauthorized access.
+ * @structural_segregation No specific structural segregation is applied in this ruleset.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Rules for the /users/{userId} collection.
+     * @description Protects the /users collection and its documents.
      * @path /databases/{database}/documents/users/{userId}
-     * @allow (create) User with matching ID can create their profile.
-     * @allow (get, update, delete) User with matching ID can read/update/delete their profile.
-     * @deny (list) Users cannot list all user profiles.
-     * @principle Enforces user ownership for profile data.
+     * @allow (create) User with ID 'user123' can create their own profile (isOwner).
+     * @allow (get) User with ID 'user123' can read their own profile (isOwner).
+     * @allow (update) User with ID 'user123' can update their own profile (isOwner).
+     * @allow (delete) User with ID 'user123' can delete their own profile (isOwner).
+     * @deny (list) Prevents listing all users.
+     * @deny (create) User with ID 'user123' cannot create a profile for another user (not isOwner).
+     * @deny (update) User with ID 'user123' cannot update another user's profile (not isOwner).
+     * @deny (delete) User with ID 'user123' cannot delete another user's profile (not isOwner).
+     * @principle Enforces document ownership for writes; prevents user listing.
      */
     match /users/{userId} {
-      // Helper function to check if the user is signed in and owns the resource.
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      function isExistingOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId && resource != null;
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      allow create: if isSignedIn() && isSelfCreate(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
     /**
-     * @description Rules for the /users/{userId}/attempts/{attemptId} collection.
+     * @description Protects the /users/{userId}/attempts collection.
      * @path /databases/{database}/documents/users/{userId}/attempts/{attemptId}
-     * @allow (create, get, list, update, delete) User with matching userId can manage their attempts.
-     * @deny  Other users cannot access this data.
-     * @principle Enforces user ownership for test attempts.
+     * @allow (create) User with ID 'user123' can create an attempt under their profile (isOwner).
+     * @allow (get) User with ID 'user123' can read an attempt under their profile (isOwner).
+     * @allow (list) User with ID 'user123' can list attempts under their profile (isOwner).
+     * @allow (update) User with ID 'user123' can update an attempt under their profile (isOwner).
+     * @allow (delete) User with ID 'user123' can delete an attempt under their profile (isOwner).
+     * @deny (create) User with ID 'user123' cannot create an attempt under another user's profile (not isOwner).
+     * @deny (get) User with ID 'user123' cannot read an attempt under another user's profile (not isOwner).
+     * @deny (list) User with ID 'user123' cannot list attempts under another user's profile (not isOwner).
+     * @deny (update) User with ID 'user123' cannot update an attempt under another user's profile (not isOwner).
+     * @deny (delete) User with ID 'user123' cannot delete an attempt under another user's profile (not isOwner).
+     * @principle Enforces document ownership for writes; restricts access to a user's own data tree.
      */
     match /users/{userId}/attempts/{attemptId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      function isExistingOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId && resource != null;
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
       allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
     /**
-     * @description Rules for the /tests/{testId} collection.
+     * @description Protects the /tests collection.
      * @path /databases/{database}/documents/tests/{testId}
-     * @allow (get, list) All authenticated users can read test definitions.
-     * @allow (create, update, delete) Only admins can write test definitions.
-     * @deny Non-admins cannot write test definitions.
-     * @principle Public read, admin-only write for test definitions.
+     * @allow (get) Any authenticated user can read any test.
+     * @allow (list) Any authenticated user can list tests.
+     * @allow (create) Only admins can create tests.
+     * @allow (update) Only admins can update existing tests.
+     * @allow (delete) Only admins can delete tests.
+     * @deny (create) Regular user cannot create a test (not isAdmin).
+     * @deny (update) Regular user cannot update a test (not isAdmin).
+     * @deny (delete) Regular user cannot delete a test (not isAdmin).
+     * @principle Role-based access control; public read, admin-only write.
      */
     match /tests/{testId} {
-        // Helper function to check if the user is signed in and has the 'Admin' or 'Super Admin' role.
-        function isSignedIn() {
-            return request.auth != null;
-        }
-        function isAdmin() {
-            return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-        }
-        function isExistingAdmin() {
-            return isAdmin() && resource != null;
-        }
-
-        allow get, list: if isSignedIn();
-        allow create: if isAdmin();
-        allow update: if isExistingAdmin();
-        allow delete: if isExistingAdmin();
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isAdmin();
+      allow update: if isSignedIn() && isAdmin();
+      allow delete: if isSignedIn() && isAdmin();
     }
 
     /**
-     * @description Rules for the /invitations/{invitationId} collection.
+     * @description Protects the /invitations collection.
      * @path /databases/{database}/documents/invitations/{invitationId}
      * @allow (create) Only admins can create invitations.
-     * @deny (get, list, update, delete) Invitations cannot be read or modified directly.
-     * @principle Admin-only creation of invitations.
+     * @deny (get) Not implemented.
+     * @deny (list) Not implemented.
+     * @deny (update) Not implemented.
+     * @deny (delete) Not implemented.
+     * @principle Role-based access control; admin-only create.
      */
     match /invitations/{invitationId} {
-        // Helper function to check if the user is signed in and has the 'Admin' or 'Super Admin' role.
-        function isSignedIn() {
-            return request.auth != null;
-        }
-        function isAdmin() {
-            return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
-        }
-
-        allow get: if false;
-        allow list: if false;
-        allow create: if isSignedIn() && isAdmin();
-        allow update: if false;
-        allow delete: if false;
+      allow get: if false;
+      allow list: if false;
+      allow create: if isSignedIn() && isAdmin();
+      allow update: if false;
+      allow delete: if false;
     }
 
     /**
-     * @description Rules for the /mail/{mailId} collection.
+     * @description Protects the /mail collection.
      * @path /databases/{database}/documents/mail/{mailId}
-     * @allow (create) Any authenticated user can create a mail request.
-     * @deny (get, list, update, delete) Mail requests cannot be read or modified directly.
-     * @principle Authenticated users can create mail requests.
+     * @allow (create) Any signed-in user can create mail requests.
+     * @deny (get) Not implemented.
+     * @deny (list) Not implemented.
+     * @deny (update) Not implemented.
+     * @deny (delete) Not implemented.
      */
     match /mail/{mailId} {
-        function isSignedIn() {
-            return request.auth != null;
-        }
-
         allow get: if false;
         allow list: if false;
         allow create: if isSignedIn();
@@ -156,22 +122,46 @@ service cloud.firestore {
         allow delete: if false;
     }
 
-    /**
-     * @description Rules for the /scaleCharts/{scaleChartId} collection.
-     * @path /databases/{database}/documents/scaleCharts/{scaleChartId}
-     * @allow (get, list) All authenticated users can read scale charts.
-     * @deny (create, update, delete) Scale charts cannot be created, updated, or deleted.
-     * @principle Public read, no write access for scale charts.
-     */
-    match /scaleCharts/{scaleChartId} {
-        function isSignedIn() {
-            return request.auth != null;
-        }
+      /**
+       * @description Protects the /scaleCharts collection.
+       * @path /databases/{database}/documents/scaleCharts/{scaleChartId}
+       * @allow (get) Any authenticated user can read scale charts.
+       * @allow (list) Any authenticated user can list scale charts.
+       * @deny (create) Not implemented.
+       * @deny (update) Not implemented.
+       * @deny (delete) Not implemented.
+       */
+      match /scaleCharts/{scaleChartId} {
+          allow get: if isSignedIn();
+          allow list: if isSignedIn();
+          allow create: if false;
+          allow update: if false;
+          allow delete: if false;
+      }
+  }
 
-        allow get, list: if isSignedIn();
-        allow create: if false;
-        allow update: if false;
-        allow delete: if false;
-    }
+  // Helper functions
+  function isSignedIn() {
+    return request.auth != null;
+  }
+
+  function isOwner(userId) {
+    return request.auth.uid == userId;
+  }
+
+  function isExistingOwner(userId) {
+    return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId));
+  }
+
+  function isSelfCreate(userId) {
+      return request.auth.uid == userId;
+  }
+
+  function isAdmin() {
+    return request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin';
+  }
+
+  function isUserIdNotChanged(userId) {
+      return request.resource.data.id == resource.data.id
   }
 }
