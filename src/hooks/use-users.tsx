@@ -55,51 +55,96 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const { toast } = useToast();
     const { user: authUser, isAuthLoading } = useAuth();
     
-    // Hooks for fetching all users and invitations (for admins/super-admins)
+    const isPrivilegedUser = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
+    
+    // Hooks for fetching all users and invitations (for admins)
     const usersCollectionRef = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !isPrivilegedUser) return null;
         return collection(firestore, 'users');
-    }, [firestore]);
+    }, [firestore, isPrivilegedUser]);
     const { data: allUsers, isLoading: isUsersLoading, error: allUsersError } = useCollection<User>(usersCollectionRef);
 
     const invitationsCollectionRef = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !isPrivilegedUser) return null;
         return collection(firestore, 'invitations');
-    }, [firestore]);
+    }, [firestore, isPrivilegedUser]);
     const { data: allInvitations, isLoading: isInvitesLoading, error: invitesError } = useCollection<Invitation>(invitationsCollectionRef);
 
+
+    // State and hooks for educator's specific students
+    const [educatorStudents, setEducatorStudents] = useState<User[]>([]);
+    const [isLoadingEducatorStudents, setIsLoadingEducatorStudents] = useState(false);
+
+    const educatorDocRef = useMemoFirebase(() => {
+        if (!firestore || authUser?.role !== 'Educator' || !authUser.id) return null;
+        return doc(firestore, 'users', authUser.id);
+    }, [firestore, authUser]);
+    const { data: educatorData, isLoading: isEducatorLoading } = useDoc<User>(educatorDocRef);
+
+    useEffect(() => {
+        if (firestore && educatorData && 'assignedStudentIds' in educatorData && educatorData.assignedStudentIds.length > 0) {
+            setIsLoadingEducatorStudents(true);
+            const studentIds = educatorData.assignedStudentIds;
+            const studentsQuery = query(collection(firestore, 'users'), where('__name__', 'in', studentIds));
+            getDocs(studentsQuery).then(snapshot => {
+                const students = snapshot.docs.map(doc => doc.data() as User);
+                setEducatorStudents(students);
+                setIsLoadingEducatorStudents(false);
+            }).catch(e => {
+                console.error("Failed to fetch assigned students:", e);
+                setIsLoadingEducatorStudents(false);
+            });
+        } else {
+            setEducatorStudents([]);
+        }
+    }, [educatorData, firestore]);
+    
     
     const users = useMemo(() => {
         const combinedUsers = new Map<string, User>();
-        const processedEmails = new Set<string>();
 
-        // Add active users from the 'users' collection first
-        (allUsers || []).forEach(user => {
-            combinedUsers.set(user.id, user);
-            processedEmails.add(user.email.toLowerCase());
-        });
+        // For privileged users, merge active users and pending invitations
+        if (isPrivilegedUser) {
+             // Add active users from the 'users' collection first
+            (allUsers || []).forEach(user => {
+                combinedUsers.set(user.id, user);
+            });
 
-        // Add pending users from 'invitations' only if they haven't been processed
-        (allInvitations || []).forEach(invite => {
-            if (!processedEmails.has(invite.email.toLowerCase())) {
-                const pendingUser: User = {
-                    id: invite.email, // Use email as temporary ID
-                    email: invite.email,
-                    name: invite.name,
-                    role: invite.role,
-                    status: 'pre-registered',
-                    avatar: '',
-                    ...((invite.role === 'Student' && invite.accommodations) && { accommodations: invite.accommodations }),
-                    ...((invite.role === 'Educator' && invite.assignedStudentIds) && { assignedStudentIds: invite.assignedStudentIds }),
-                } as User;
-                 combinedUsers.set(pendingUser.id, pendingUser);
-            }
-        });
+            // Add pending users from 'invitations' only if they haven't been processed
+            (allInvitations || []).forEach(invite => {
+                const isAlreadyActive = (allUsers || []).some(u => u.email.toLowerCase() === invite.email.toLowerCase());
+                if (!isAlreadyActive) {
+                    const pendingUser: User = {
+                        id: invite.email, // Use email as temporary ID
+                        email: invite.email,
+                        name: invite.name,
+                        role: invite.role,
+                        status: 'pre-registered',
+                        avatar: '',
+                        ...((invite.role === 'Student' && invite.accommodations) && { accommodations: invite.accommodations }),
+                        ...((invite.role === 'Educator' && invite.assignedStudentIds) && { assignedStudentIds: invite.assignedStudentIds }),
+                    } as User;
+                    combinedUsers.set(pendingUser.id, pendingUser);
+                }
+            });
+
+        }
+        // For educators, add their specific students and themselves
+        else if (authUser?.role === 'Educator') {
+            if (authUser) combinedUsers.set(authUser.id, authUser as User);
+            educatorStudents.forEach(student => {
+                combinedUsers.set(student.id, student);
+            });
+        } 
+        // For students, ensure their own data is present
+        else if (authUser?.role === 'Student') {
+            if (authUser) combinedUsers.set(authUser.id, authUser as User);
+        }
 
         return Array.from(combinedUsers.values());
-    }, [allUsers, allInvitations]);
+    }, [allUsers, allInvitations, authUser, educatorStudents, isPrivilegedUser]);
 
-    const isLoading = isAuthLoading || isUsersLoading || isInvitesLoading;
+    const isLoading = isAuthLoading || (isPrivilegedUser && (isUsersLoading || isInvitesLoading)) || isEducatorLoading || isLoadingEducatorStudents;
     const error = allUsersError || invitesError;
 
     const addUser = useCallback(async (invitation: Invitation) => {

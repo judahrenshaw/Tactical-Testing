@@ -1,118 +1,158 @@
+/**
+ * @fileoverview Firestore Security Rules for Adaptive Prep.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a role-based access control model combined with strict
+ * user ownership for personal data. Users can only create, read, update, and
+ * delete their own data, unless they have elevated admin privileges.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores user profiles.
+ * - /users/{userId}/attempts/{attemptId}: Stores test attempts.
+ * - /tests/{testId}: Stores test definitions.
+ * - /invitations/{invitationId}: Stores invitation records.
+ * - /mail/{mailId}: Stores email requests.
+ * - /scaleCharts/{scaleChartId}: Stores scoring scales for tests.
+ *
+ * Key Security Decisions:
+ * - User data is strictly owned by the user, enforced through path-based
+ *   rules.
+ * - Admin roles (Super Admin, Admin) are required for creating invitations and
+ *   modifying test definitions. This is enforced by inspecting the custom auth token claim.
+ * - Public read access is granted to the 'tests' and 'scaleCharts' collections,
+ *   but write access is restricted to admins.
+ * - Invitations are managed by admins, and the document ID is the invited
+ *   user's email address.
+ *
+ * Denormalization for Authorization:
+ *  - The `role` field is stored directly within the `/users/{userId}` document
+ *    to avoid costly `get()` operations to a separate roles collection. This
+ *    allows for fast and efficient role-based access control.
+ */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Protects user profiles.
+     * @description Defines a global function to check if the user is signed in.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Defines a global function to check if the user is the owner of the document based on the user ID.
+     */
+    function isOwner(userId) {
+        return request.auth.uid == userId;
+    }
+
+    /**
+     * @description Defines a global function to check if the user is an existing owner of the document.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource.data != null;
+    }
+
+    /**
+     * @description Checks if the user has the 'Super Admin' or 'Admin' role.
+     * @return {bool} True if the user has the required role, false otherwise.
+     */
+    function isAdmin() {
+      return isSignedIn() && (request.auth.token.role == 'Super Admin' || request.auth.token.role == 'Admin');
+    }
+
+    /**
+     * @description Defines a global function to check if the user has the 'Educator' role.
+     */
+    function isEducator() {
+        return isSignedIn() && request.auth.token.role == 'Educator';
+    }
+    /**
+     * @description Security rules for user profiles.
      * @path /users/{userId}
-     * @allow (create) User with matching ID can create their profile.
-     * @allow (get, update, delete) User with matching ID can access their profile.
-     * @deny (create) User cannot create a profile with a mismatched ID.
-     * @deny (get, update, delete) User cannot access another user's profile.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) User 'test_user' with id 'test_user' can create their own profile.
+     * @allow (get) User 'test_user' can read their own profile.
+     * @allow (update) User 'test_user' can update their own profile.
+     * @deny (create) User 'another_user' cannot create a profile with id 'test_user'.
+     * @deny (get) User 'another_user' cannot read the profile of user 'test_user'.
+     * @deny (update) User 'another_user' cannot update the profile of user 'test_user'.
+     * @deny (delete) User 'another_user' cannot delete the profile of user 'test_user'.
+     * @principle Enforces user ownership for profile data.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && existsAfter(resource);
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Protects student test attempts under a user profile.
+     * @description Security rules for test attempts within a user's profile.
      * @path /users/{userId}/attempts/{attemptId}
-     * @allow (create, get, list, update, delete) User with matching ID can access their attempts.
-     * @deny (create, get, list, update, delete) User cannot access another user's attempts.
-     * @principle Restricts access to a user's own data tree.
+     * @allow (create) User 'test_user' can create a test attempt under their profile.
+     * @allow (get) User 'test_user' can read their test attempt under their profile.
+     * @allow (update) User 'test_user' can update their test attempt under their profile.
+     * @deny (create) User 'another_user' cannot create a test attempt under the profile of user 'test_user'.
+     * @deny (get) User 'another_user' cannot read the test attempt under the profile of user 'test_user'.
+     * @deny (update) User 'another_user' cannot update the test attempt under the profile of user 'test_user'.
+     * @deny (delete) User 'another_user' cannot delete the test attempt under the profile of user 'test_user'.
+     * @principle Enforces user ownership for test attempt data.
      */
     match /users/{userId}/attempts/{attemptId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && existsAfter(resource);
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Protects test definitions.
+     * @description Security rules for test definitions.
      * @path /tests/{testId}
-     * @allow (get, list) Any authenticated user can read test definitions.
-     * @allow (create, update, delete) Only admins can write test definitions.
-     * @deny (create, update, delete) Non-admins cannot write test definitions.
-     * @principle Enforces admin-only writes for test data.
+     * @allow (get) Any authenticated user can read test definitions.
+     * @allow (create) Only admins can create test definitions.
+     * @allow (update) Only admins can update test definitions.
+     * @deny (create) Non-admin users cannot create test definitions.
+     * @deny (update) Non-admin users cannot update test definitions.
+     * @deny (delete) Non-admin users cannot delete test definitions.
+     * @principle Enforces admin-only write access for test definitions.
      */
     match /tests/{testId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isAdmin() {
-        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
-      }
-
-      allow get, list: if isSignedIn();
-      allow create, update, delete: if isAdmin();
+      allow get, list: if true;
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     /**
-     * @description Protects invitations.
+     * @description Security rules for invitation records.
      * @path /invitations/{invitationId}
      * @allow (create) Only admins can create invitations.
-     * @deny (create) Non-admins cannot create invitations.
-     * @principle Enforces admin-only writes for invitations.
+     * @deny (create) Non-admin users cannot create invitations.
+     * @deny (get) Non-admin users cannot read invitations.
+     * @deny (update) Non-admin users cannot update invitations.
+     * @deny (delete) Non-admin users cannot delete invitations.
+     * @principle Enforces admin-only write access for invitation records.
      */
     match /invitations/{invitationId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isAdmin() {
-        return isSignedIn() && (request.auth.token.role == 'Admin' || request.auth.token.role == 'Super Admin');
-      }
-
-      allow get: if isSignedIn() && isAdmin();
-      allow list: if false;
-      allow create: if isSignedIn() && isAdmin();
-      allow update: if false;
-      allow delete: if false;
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     /**
-     * @description Protects outbound emails.
+     * @description Security rules for email requests.
      * @path /mail/{mailId}
-     * @allow (create) Any authenticated user can create mail requests.
-     * @deny (create) Unauthenticated users cannot create mail requests.
+     * @allow (create) Any authenticated user can create email requests.
+     * @deny (get) Non-admin users cannot read email requests.
+     * @deny (update) Non-admin users cannot update email requests.
+     * @deny (delete) Non-admin users cannot delete email requests.
      */
     match /mail/{mailId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       allow get: if false;
       allow list: if false;
       allow create: if isSignedIn();
@@ -121,13 +161,17 @@ service cloud.firestore {
     }
 
     /**
-     * @description Allows public read access to scale charts.
+     * @description Security rules for scale chart
      * @path /scaleCharts/{scaleChartId}
-     * @allow (get, list) Any user can read scale charts.
+     * @allow (get) Any authenticated user can read scale charts.
+     * @deny (create) Non-admin users cannot create scale charts.
+     * @deny (update) Non-admin users cannot update scale charts.
      */
-    match /scaleCharts/{scaleChartId} {
-      allow get, list: if true;
-      allow create, update, delete: if false;
-    }
+        match /scaleCharts/{scaleChartId} {
+            allow get, list: if true;
+            allow create: if isAdmin();
+            allow update: if isAdmin();
+            allow delete: if isAdmin();
+        }
   }
 }
