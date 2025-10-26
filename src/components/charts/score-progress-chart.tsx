@@ -77,6 +77,7 @@ export function ScoreProgressChart({ data }: { data: SectionScoresData[] }) {
                 axisLine={false}
                 tickMargin={8}
                 tickFormatter={(value) => value.replace("Attempt ","")}
+                interval={0}
             />
             <YAxis
                 domain={[1, 36]}
