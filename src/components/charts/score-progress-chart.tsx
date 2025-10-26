@@ -64,6 +64,8 @@ export function ScoreProgressChart({ data }: { data: SectionScoresData[] }) {
     );
   };
 
+  const yAxisTicks = [1, 5, 10, 15, 20, 25, 30, 36];
+
   return (
     <div className="space-y-4">
         <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
@@ -79,6 +81,7 @@ export function ScoreProgressChart({ data }: { data: SectionScoresData[] }) {
             <YAxis
                 domain={[1, 36]}
                 allowDecimals={false}
+                ticks={yAxisTicks}
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}

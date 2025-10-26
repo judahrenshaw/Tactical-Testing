@@ -29,6 +29,8 @@ export interface CompositeScoreData {
 export function CompositeScoreChart({ data }: { data: CompositeScoreData[] }) {
   if (!data || data.length === 0) return null;
 
+  const yAxisTicks = [1, 5, 10, 15, 20, 25, 30, 36];
+
   return (
     <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
       <LineChart
@@ -46,6 +48,7 @@ export function CompositeScoreChart({ data }: { data: CompositeScoreData[] }) {
         <YAxis
           domain={[1, 36]}
           allowDecimals={false}
+          ticks={yAxisTicks}
           tickLine={false}
           axisLine={false}
           tickMargin={8}
