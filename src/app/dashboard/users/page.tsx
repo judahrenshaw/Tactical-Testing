@@ -253,7 +253,7 @@ function UserDetailsDialog({
               <p className="text-sm font-medium">Status</p>
               <p className="capitalize">{user.status}</p>
             </div>
-            {'accommodations' in user && user.accommodations && (
+            {user.role === 'Student' && 'accommodations' in user && user.accommodations && (
               <>
                 <div>
                   <p className="text-sm font-medium">Time Multiplier</p>
@@ -269,10 +269,10 @@ function UserDetailsDialog({
                 </div>
               </>
             )}
-            {'assignedStudentIds' in user && (
+            {user.role === 'Educator' && 'assignedStudentIds' in user && (
               <div>
                 <p className="text-sm font-medium">Assigned Students</p>
-                <p>{(user as Educator).assignedStudentIds.length}</p>
+                <p>{(user as Educator).assignedStudentIds?.length || 0}</p>
               </div>
             )}
           </div>
@@ -392,7 +392,7 @@ function EditUserDialog({
                     <Label htmlFor="assigned-students">Assigned Students</Label>
                     <MultiSelect 
                         options={studentOptions}
-                        selected={(editedUser as Educator).assignedStudentIds}
+                        selected={(editedUser as Educator).assignedStudentIds || []}
                         onChange={handleAssignedStudentsChange as any}
                         placeholder="Select students..."
                     />
@@ -454,13 +454,13 @@ function DeleteUserDialog({
   user: User | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDeleteUser: (userId: string) => void;
+  onDeleteUser: (user: User) => void;
 }) {
     const { toast } = useToast();
 
     const handleDelete = () => {
         if (!user) return;
-        onDeleteUser(user.id);
+        onDeleteUser(user);
         toast({
             variant: "destructive",
             title: 'User Deleted',
@@ -671,7 +671,7 @@ function UsersPageContent() {
         email: user.email,
         role: user.role,
         ...('accommodations' in user && { accommodations: user.accommodations }),
-        ...('assignedStudentIds' in user && { assignedStudentIds: user.assignedStudentIds }),
+        ...('assignedStudentIds' in user && { assignedStudentIds: (user as Educator).assignedStudentIds || [] }),
       };
       resendInvitation(invitation);
   };
@@ -681,9 +681,9 @@ function UsersPageContent() {
     updateUser(updatedUser);
   }
 
-  const handleDeleteUser = (userId: string) => {
+  const handleDeleteUser = (user: User) => {
     if(!authUser) return;
-    deleteUser(userId);
+    deleteUser(user);
   }
 
   const userTypeForAddDialog = (): UserRole => {
@@ -696,12 +696,12 @@ function UsersPageContent() {
   }
   
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div>
       <PageHeader
-        title="User Management"
+        title="Users"
         description="Manage all user accounts and their roles."
       />
-      <div className="mt-4">
+      <div className="p-4 pt-0 sm:p-6 sm:pt-0 lg:p-8 lg:pt-0">
         <Card>
           <CardContent className="p-6">
             <Tabs value={activeTab} onValueChange={setActiveTab}>
