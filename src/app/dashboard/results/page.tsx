@@ -185,11 +185,11 @@ function ResultsTable({
     if (!isMockExam) return [];
     const groups: Record<string, TestSummaryData[]> = {};
     attempts.forEach(attempt => {
-      const key = attempt.sessionId || `d_${new Date(attempt.completedAt).toISOString().split('T')[0]}_t_${attempt.test.id}`;
-      if (!groups[key]) {
-        groups[key] = [];
+      if (!attempt.sessionId) return;
+      if (!groups[attempt.sessionId]) {
+        groups[attempt.sessionId] = [];
       }
-      groups[key].push(attempt);
+      groups[attempt.sessionId].push(attempt);
     });
     return Object.values(groups).sort((a,b) => new Date(b[0].completedAt).getTime() - new Date(a[0].completedAt).getTime());
   }, [attempts, isMockExam]);
@@ -389,7 +389,5 @@ function ResultsPageContent() {
 export default function ResultsPage() {
     return <ResultsPageContent />;
 }
-
-    
 
     
