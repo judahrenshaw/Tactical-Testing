@@ -139,29 +139,13 @@ export default function TestInProgress({
   }, [reviewStage, ditQuestionNumbers, dashQuestionNumbers]);
 
   const answerChoices = useMemo(() => {
-    // Always use dynamic choices for practice mode.
-    if (isInstaGrade) {
-        const isEven = currentQuestion % 2 === 0;
-        const isMath = currentSection.name === 'Math';
-        if (isMath) {
-            return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
-        }
-        return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
-    }
-    
-    // For mock exams, use the choices from the data if they exist.
-    if (currentSection.answerChoices && currentSection.answerChoices.length > 0) {
-        return currentSection.answerChoices;
-    }
-    
-    // Fallback for mock exams if choices aren't in the data for some reason.
     const isEven = currentQuestion % 2 === 0;
     const isMath = currentSection.name === 'Math';
     if (isMath) {
-      return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
+        return isEven ? EVEN_CHOICES_5 : ODD_CHOICES_5;
     }
     return isEven ? EVEN_CHOICES_4 : ODD_CHOICES_4;
-  }, [currentSection, currentQuestion, isInstaGrade]);
+  }, [currentSection.name, currentQuestion]);
 
   const correctAnswer = currentSection.answers[currentQuestion - 1]?.trim();
   const canAdvance = !isInstaGrade || answerStatus !== 'unanswered' || isRevealMode;
@@ -239,7 +223,7 @@ export default function TestInProgress({
     (
       section: TestSection,
       finalAnswers: AnswerAttempt[]
-    ): Omit<TestSummaryData, 'id' | 'completedAt'> => {
+    ): Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> => {
       if (!user) {
         throw new Error("User is not authenticated, cannot calculate score.");
       }
@@ -264,7 +248,7 @@ export default function TestInProgress({
         0
       );
 
-      const summary: Omit<TestSummaryData, 'id' | 'completedAt'> = {
+      const summary: Omit<TestSummaryData, 'id' | 'completedAt' | 'studentId'> = {
         test,
         sectionName: section.name,
         answers: finalAnswers,
@@ -826,5 +810,3 @@ export default function TestInProgress({
     </>
   );
 }
-
-    
