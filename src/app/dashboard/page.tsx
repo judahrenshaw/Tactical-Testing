@@ -5,11 +5,15 @@ import StudentDashboard from '@/components/dashboards/student-dashboard';
 import SuperAdminDashboard from '@/components/dashboards/super-admin-dashboard';
 import { useAuth } from '@/contexts/auth-context';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTestAttempts } from '@/hooks/use-test-attempts';
 
 export default function DashboardPage() {
   const { user, isAuthLoading } = useAuth();
+  const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(user?.id);
 
-  if (isAuthLoading || !user) {
+  const isLoading = isAuthLoading || !user || isAttemptsLoading;
+
+  if (isLoading) {
     return (
       <div className="p-4 sm:p-6 lg:p-8">
         <Skeleton className="h-10 w-1/2 mb-4" />
@@ -20,7 +24,7 @@ export default function DashboardPage() {
 
   switch (user.role) {
     case 'Student':
-      return <StudentDashboard />;
+      return <StudentDashboard studentId={user.id} attempts={attempts} isLoading={isLoading} />;
     case 'Educator':
       return <EducatorDashboard />;
     case 'Admin':

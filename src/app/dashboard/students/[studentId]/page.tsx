@@ -62,8 +62,6 @@ function StudentDetailPageContent({ params }: { params: { studentId: string } })
     )
   }
 
-  // We are overriding the auth context to show the dashboard for the specific student
-  // This is a simplified approach for this demo.
   return <StudentDashboard studentId={student.id} />;
 }
 

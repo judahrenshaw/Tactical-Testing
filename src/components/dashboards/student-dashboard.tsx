@@ -31,28 +31,30 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
 
 function generateChartData(attempts: TestSummaryData[]) {
     
-    const sortedAttempts = [...attempts].sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
-
     const sectionScores: SectionScoresData[] = [];
     
-    sortedAttempts.forEach((attempt, index) => {
+    // Use session ID to group attempts, falling back to a combination of date and test ID
+    const examSessions: Record<string, TestSummaryData[]> = {};
+    attempts.filter(a => a.isMockExam).forEach(attempt => {
+        const key = attempt.sessionId || `session_${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
+        if (!examSessions[key]) {
+            examSessions[key] = [];
+        }
+        examSessions[key].push(attempt);
+    });
+
+    const sortedSessions = Object.values(examSessions).sort((a,b) => new Date(a[0].completedAt).getTime() - new Date(b[0].completedAt).getTime());
+
+    sortedSessions.forEach((session, index) => {
         const attemptName = `Attempt ${index + 1}`;
-        
-        const existingAttemptIndex = sectionScores.findIndex(item => item.name === attemptName);
+        const sessionData: Partial<SectionScoresData> & { name: string } = { name: attemptName };
 
-        const sectionScoreData: Partial<SectionScoresData> & { name: string } = existingAttemptIndex !== -1 
-            ? sectionScores[existingAttemptIndex]
-            : { name: attemptName };
-            
-        const scaledScore = attempt.scaledScore || 0;
-
-        if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(attempt.sectionName)) {
-            (sectionScoreData as any)[attempt.sectionName] = scaledScore;
-        }
-
-        if (existingAttemptIndex === -1) {
-            sectionScores.push(sectionScoreData as SectionScoresData);
-        }
+        session.forEach(attempt => {
+            if (['English', 'Math', 'Reading', 'Science', 'Writing'].includes(attempt.sectionName)) {
+                (sessionData as any)[attempt.sectionName] = attempt.scaledScore || 0;
+            }
+        });
+        sectionScores.push(sessionData as SectionScoresData);
     });
    
 
@@ -166,10 +168,12 @@ function PerformanceCharts({
 }
 
 
-function StudentDashboardContent({ studentId }: { studentId?: string }) {
-  const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
+function StudentDashboardContent({ studentId, attempts: initialAttempts, isLoading: initialIsLoading }: { studentId?: string, attempts: TestSummaryData[], isLoading: boolean }) {
+  const { attempts: fetchedAttempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId, !initialAttempts);
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
+
+  const attempts = initialAttempts || fetchedAttempts;
   
   const user = useMemo(() => {
     if (studentId) {
@@ -179,7 +183,7 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   }, [studentId, authUser, users]);
   
   const isOwnDashboard = !studentId || authUser?.id === studentId;
-  const isLoading = isAttemptsLoading || isUsersLoading;
+  const isLoading = initialIsLoading || isAttemptsLoading || isUsersLoading;
 
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
     const practice: TestSummaryData[] = [];
@@ -197,16 +201,16 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   const compositeScores = useMemo(() => {
     if (mockExamAttempts.length === 0) return [];
     
-    const instancesMap = new Map<string, TestSummaryData[]>();
+    const instancesMap: Record<string, TestSummaryData[]> = {};
     mockExamAttempts.forEach(attempt => {
-        const key = attempt.sessionId || `session_${attempt.completedAt}`;
-        if (!instancesMap.has(key)) {
-            instancesMap.set(key, []);
+        const key = attempt.sessionId || `session_${new Date(attempt.completedAt).toISOString().split('T')[0]}_${attempt.test.id}`;
+        if (!instancesMap[key]) {
+            instancesMap[key] = [];
         }
-        instancesMap.get(key)!.push(attempt);
+        instancesMap[key].push(attempt);
     });
     
-    const examInstances = Array.from(instancesMap.values()).sort((a, b) => new Date(a[0].completedAt).getTime() - new Date(b[0].completedAt).getTime());
+    const examInstances = Object.values(instancesMap).sort((a, b) => new Date(a[0].completedAt).getTime() - new Date(b[0].completedAt).getTime());
     const compositeData: CompositeScoreData[] = [];
 
     examInstances.forEach((instance, index) => {
@@ -268,8 +272,8 @@ function StudentDashboardContent({ studentId }: { studentId?: string }) {
   );
 }
 
-export default function StudentDashboard({ studentId }: { studentId?: string }) {
+export default function StudentDashboard({ studentId, attempts, isLoading }: { studentId?: string, attempts?: TestSummaryData[], isLoading?: boolean }) {
     return (
-        <StudentDashboardContent studentId={studentId} />
+        <StudentDashboardContent studentId={studentId} attempts={attempts!} isLoading={isLoading!} />
     )
 }

@@ -1,4 +1,3 @@
-
 'use client';
 import {
   useEffect,
@@ -13,15 +12,15 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 
 // Custom hook for components to get attempt data for a specific student (or the logged-in user)
-export const useTestAttempts = (studentId?: string) => {
+export const useTestAttempts = (studentId?: string, enabled = true) => {
     const { user: authUser, isUserLoading } = useUser();
     const firestore = useFirestore();
     const targetUserId = studentId || authUser?.uid;
 
     const attemptsCollection = useMemoFirebase(() => {
-      if (!firestore || !targetUserId) return null;
+      if (!firestore || !targetUserId || !enabled) return null;
       return collection(firestore, 'users', targetUserId, 'attempts');
-    }, [firestore, targetUserId]);
+    }, [firestore, targetUserId, enabled]);
   
     const { data: firestoreAttempts, isLoading: isFirestoreLoading, error } = useCollection<TestSummaryData>(attemptsCollection);
 
@@ -35,7 +34,7 @@ export const useTestAttempts = (studentId?: string) => {
 
     return {
         attempts,
-        isLoading: isUserLoading || isFirestoreLoading
+        isLoading: (isUserLoading || isFirestoreLoading) && enabled
     }
 };
 
@@ -91,5 +90,3 @@ export const useAddAttempt = () => {
         addMultipleAttempts([newAttemptData]);
     }, [addMultipleAttempts]);
 };
-
-    
