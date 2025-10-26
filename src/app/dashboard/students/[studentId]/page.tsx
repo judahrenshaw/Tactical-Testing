@@ -1,3 +1,4 @@
+
 'use client';
 
 import StudentDashboard from '@/components/dashboards/student-dashboard';
@@ -8,10 +9,12 @@ import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { notFound } from 'next/navigation';
 import { useUsers } from '@/hooks/use-users';
+import { useTestAttempts } from '@/hooks/use-test-attempts';
 
 function StudentDetailPageContent({ params }: { params: { studentId: string } }) {
   const { user: authUser } = useAuth();
-  const { users, isLoading } = useUsers();
+  const { users, isLoading: isUsersLoading } = useUsers();
+  const { attempts, isLoading: isAttemptsLoading, compositeScores, sectionScores, timePerQuestion } = useTestAttempts(params.studentId);
 
   const student = useMemo(() => {
     return users.find(u => u.id === params.studentId) as Student | undefined;
@@ -27,6 +30,7 @@ function StudentDetailPageContent({ params }: { params: { studentId: string } })
     return false;
   }, [authUser, student]);
 
+  const isLoading = isUsersLoading || isAttemptsLoading;
 
   if (isLoading) {
     return (
@@ -62,7 +66,14 @@ function StudentDetailPageContent({ params }: { params: { studentId: string } })
     )
   }
 
-  return <StudentDashboard studentId={student.id} />;
+  return <StudentDashboard 
+            studentId={student.id} 
+            attempts={attempts} 
+            isLoading={isLoading}
+            compositeScores={compositeScores}
+            sectionScores={sectionScores}
+            timePerQuestion={timePerQuestion}
+        />;
 }
 
 export default function StudentDetailPage({ params }: { params: { studentId: string } }) {
@@ -70,3 +81,5 @@ export default function StudentDetailPage({ params }: { params: { studentId: str
       <StudentDetailPageContent params={params} />
     )
 }
+
+    

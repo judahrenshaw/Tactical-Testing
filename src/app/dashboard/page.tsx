@@ -1,3 +1,4 @@
+
 'use client';
 import AdminDashboard from '@/components/dashboards/admin-dashboard';
 import EducatorDashboard from '@/components/dashboards/educator-dashboard';
@@ -9,7 +10,7 @@ import { useTestAttempts } from '@/hooks/use-test-attempts';
 
 export default function DashboardPage() {
   const { user, isAuthLoading } = useAuth();
-  const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(user?.id);
+  const { attempts, isLoading: isAttemptsLoading, compositeScores, sectionScores, timePerQuestion } = useTestAttempts(user?.id);
 
   const isLoading = isAuthLoading || !user || isAttemptsLoading;
 
@@ -24,7 +25,14 @@ export default function DashboardPage() {
 
   switch (user.role) {
     case 'Student':
-      return <StudentDashboard studentId={user.id} attempts={attempts} isLoading={isLoading} />;
+      return <StudentDashboard 
+                studentId={user.id} 
+                attempts={attempts} 
+                isLoading={isLoading} 
+                compositeScores={compositeScores}
+                sectionScores={sectionScores}
+                timePerQuestion={timePerQuestion}
+            />;
     case 'Educator':
       return <EducatorDashboard />;
     case 'Admin':
@@ -40,3 +48,5 @@ export default function DashboardPage() {
       );
   }
 }
+
+    
