@@ -54,15 +54,22 @@ export async function sendInvitation(invitation: Invitation, requestUrl: string)
         await db.collection('invitations').doc(email).set(invitationData, { merge: true });
         console.log(`[sendInvitation] Successfully created/updated pre-registration document in /invitations for ${email}`);
         
+        // Construct the origin URL from the request URL
+        const origin = new URL(requestUrl).origin;
+
         const mailDoc = {
           to: [email],
-          template: {
-            name: 'invitation',
-            data: {
-              name,
-              role,
-              signInLink: '/',
-            },
+          message: {
+            subject: 'You have been invited to Tactical Testing!',
+            html: `
+              <p>Hello ${name},</p>
+              <p>You have been invited to join Tactical Testing as a <strong>${role}</strong>.</p>
+              <p>Please click the link below to sign up and get started:</p>
+              <a href="${origin}" target="_blank" rel="noopener noreferrer">Sign Up for Tactical Testing</a>
+              <p>If you have any questions, please contact your administrator.</p>
+              <p>Thanks,</p>
+              <p>The Tactical Testing Team</p>
+            `,
           },
         };
 
