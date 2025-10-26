@@ -54,8 +54,8 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
             }
         });
         
-        practiceAttempts.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
-        mockExamAttempts.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+        practiceAttempts.sort((a,b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
+        mockExamAttempts.sort((a,b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
         // --- MOCK EXAM CALCULATIONS ---
         const examSessions: Record<string, TestSummaryData[]> = {};
@@ -175,7 +175,7 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
                 timePerQuestion: latestMockTimePerQuestion,
             },
             practiceData: {
-                sectionScores: practiceSectionScores.reverse(), // Show oldest to newest
+                sectionScores: practiceSectionScores,
                 timePerQuestion: latestPracticeTimePerQuestion,
             }
         };
