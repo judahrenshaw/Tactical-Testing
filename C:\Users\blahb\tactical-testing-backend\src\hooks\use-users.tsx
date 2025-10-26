@@ -85,13 +85,13 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const [isLoadingEducatorStudents, setIsLoadingEducatorStudents] = useState(false);
 
     const educatorDocRef = useMemoFirebase(() => {
-        if (!firestore || authUser?.role !== 'Educator' || !authUser.id) return null;
-        return doc(firestore, 'users', authUser.id);
+        if (!firestore || authUser?.role !== 'Educator' || !authUser.uid) return null;
+        return doc(firestore, 'users', authUser.uid);
     }, [firestore, authUser]);
     const { data: educatorData, isLoading: isEducatorLoading } = useDoc<User>(educatorDocRef);
 
     useEffect(() => {
-        if (firestore && educatorData && 'assignedStudentIds' in educatorData && educatorData.assignedStudentIds.length > 0) {
+        if (firestore && educatorData && 'assignedStudentIds' in educatorData && educatorData.assignedStudentIds && educatorData.assignedStudentIds.length > 0) {
             setIsLoadingEducatorStudents(true);
             const studentIds = educatorData.assignedStudentIds;
             const studentsQuery = query(collection(firestore, 'users'), where('__name__', 'in', studentIds));
@@ -110,47 +110,46 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     
     
     const users = useMemo(() => {
-        const combinedUsers = new Map<string, User>();
-
-        // For privileged users, merge active users and pending invitations
         if (isPrivilegedUser) {
-             // Add active users from the 'users' collection first
+            const userMap = new Map<string, User>();
+            // Process active users first, mapping by email
             (allUsers || []).forEach(user => {
-                combinedUsers.set(user.id, user);
+                userMap.set(user.email.toLowerCase(), user);
             });
-
-            // Add pending users from 'invitations' only if they haven't been processed
+    
+            // Process invitations, adding them only if the user isn't already active
             (allInvitations || []).forEach(invite => {
-                const isAlreadyActive = (allUsers || []).some(u => u.email.toLowerCase() === invite.email.toLowerCase());
-                if (!isAlreadyActive) {
+                if (!userMap.has(invite.email.toLowerCase())) {
                     const pendingUser: User = {
-                        id: invite.email, // Use email as temporary ID
+                        id: `pending_${invite.email}`,
                         email: invite.email,
                         name: invite.name,
                         role: invite.role,
                         status: 'pre-registered',
-                        avatar: '',
+                        avatar: '', // Default avatar
                         ...((invite.role === 'Student' && invite.accommodations) && { accommodations: invite.accommodations }),
                         ...((invite.role === 'Educator' && invite.assignedStudentIds) && { assignedStudentIds: invite.assignedStudentIds }),
                     } as User;
-                    combinedUsers.set(pendingUser.id, pendingUser);
+                    userMap.set(pendingUser.email.toLowerCase(), pendingUser);
                 }
             });
-
-        }
-        // For educators, add their specific students and themselves
-        else if (authUser?.role === 'Educator') {
-            if (authUser) combinedUsers.set(authUser.id, authUser as User);
-            educatorStudents.forEach(student => {
-                combinedUsers.set(student.id, student);
-            });
+            return Array.from(userMap.values());
         } 
-        // For students, ensure their own data is present
-        else if (authUser?.role === 'Student') {
-            if (authUser) combinedUsers.set(authUser.id, authUser as User);
+        
+        if (authUser?.role === 'Educator') {
+            const combined = [...educatorStudents];
+            if (authUser) {
+                combined.push(authUser as User);
+            }
+            return combined;
+        }
+        
+        // For students or any other role, just show themselves
+        if (authUser) {
+            return [authUser as User];
         }
 
-        return Array.from(combinedUsers.values());
+        return [];
     }, [allUsers, allInvitations, authUser, educatorStudents, isPrivilegedUser]);
 
     const isLoading = isAuthLoading || (isPrivilegedUser && (isUsersLoading || isInvitesLoading)) || isEducatorLoading || isLoadingEducatorStudents;
@@ -263,3 +262,5 @@ export function useUsers() {
     }
     return context;
 }
+
+    
