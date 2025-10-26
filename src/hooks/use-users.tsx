@@ -1,9 +1,9 @@
 
 'use client';
-import { createContext, useContext, useMemo, ReactNode, useCallback, useState } from 'react';
+import { createContext, useContext, useMemo, ReactNode, useCallback, useState, useEffect } from 'react';
 import type { User, Invitation, UserRole } from '@/app/lib/types';
-import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
-import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { useFirestore, useCollection, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { collection, doc, setDoc, deleteDoc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { useToast } from '@/hooks/use-toast';
@@ -58,39 +58,81 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const { toast } = useToast();
     const { user: authUser, isAuthLoading } = useAuth();
     const [invitationToResend, setInvitationToResend] = useState<Invitation | null>(null);
+    const [educatorStudents, setEducatorStudents] = useState<User[]>([]);
+    const [isLoadingEducatorStudents, setIsLoadingEducatorStudents] = useState(false);
+
+    const isPrivilegedUser = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
     
-    const shouldFetchAll = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
-
+    // Primary hook for fetching all users (for admins)
     const usersCollectionRef = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !isPrivilegedUser) return null;
         return collection(firestore, 'users');
-    }, [firestore]);
+    }, [firestore, isPrivilegedUser]);
+    const { data: allUsers, isLoading: isUsersLoading, error: allUsersError } = useCollection<User>(usersCollectionRef);
 
-    const { data: allUsers, isLoading: isUsersLoading, error } = useCollection<User>(usersCollectionRef);
+    // Fetch the logged-in educator's data specifically to get their student list
+    const educatorDocRef = useMemoFirebase(() => {
+        if (!firestore || authUser?.role !== 'Educator') return null;
+        return doc(firestore, 'users', authUser.id);
+    }, [firestore, authUser]);
+    const { data: educatorData, isLoading: isEducatorLoading } = useDoc<User>(educatorDocRef);
 
+    // Fetch the students assigned to the educator
+    useEffect(() => {
+        if (educatorData && 'assignedStudentIds' in educatorData && educatorData.assignedStudentIds.length > 0) {
+            setIsLoadingEducatorStudents(true);
+            const studentIds = educatorData.assignedStudentIds;
+            const studentsQuery = query(collection(firestore!, 'users'), where('id', 'in', studentIds));
+            getDocs(studentsQuery).then(snapshot => {
+                const students = snapshot.docs.map(doc => doc.data() as User);
+                setEducatorStudents(students);
+                setIsLoadingEducatorStudents(false);
+            }).catch(e => {
+                console.error("Failed to fetch assigned students:", e);
+                setIsLoadingEducatorStudents(false);
+            });
+        } else {
+            setEducatorStudents([]);
+        }
+    }, [educatorData, firestore]);
+    
+    
     const users = useMemo(() => {
         const firestoreUsers = allUsers || [];
-        const combinedUsers = [...firestoreUsers];
-        const firestoreUserEmails = new Set(firestoreUsers.map(u => u.email));
+        const combinedUsers = new Map<string, User>();
 
-        // Add mock users only if they don't already exist in Firestore
+        // Add mock users first
         MOCK_USERS.forEach(mockUser => {
-            if (!firestoreUserEmails.has(mockUser.email)) {
-                combinedUsers.push(mockUser);
-            }
+            combinedUsers.set(mockUser.id, mockUser);
         });
 
-        if (shouldFetchAll) return combinedUsers;
-        if (authUser) return [authUser]; // Should be found in combined
-        return [];
-    }, [shouldFetchAll, allUsers, authUser]);
+        // Then overwrite with real users from firestore
+        firestoreUsers.forEach(user => {
+            combinedUsers.set(user.id, user);
+        });
 
-    const isLoading = isAuthLoading || isUsersLoading;
+        // For educators, add their specific students
+        if (authUser?.role === 'Educator') {
+            if (authUser) combinedUsers.set(authUser.id, authUser);
+            educatorStudents.forEach(student => {
+                combinedUsers.set(student.id, student);
+            });
+        }
+        
+        // For students, ensure their own data is present
+        if (authUser?.role === 'Student') {
+            if (authUser) combinedUsers.set(authUser.id, authUser);
+        }
+
+        return Array.from(combinedUsers.values());
+    }, [allUsers, authUser, educatorStudents]);
+
+    const isLoading = isAuthLoading || isUsersLoading || isEducatorLoading || isLoadingEducatorStudents;
+    const error = allUsersError;
 
     const addUser = useCallback(async (invitation: Invitation) => {
         const existingUser = users.find(user => user.email.toLowerCase() === invitation.email.toLowerCase());
         
-        // If user is a mock user, we're "activating" them. If they are a real user, we might resend invitation.
         if (existingUser && existingUser.status === 'active') {
             setInvitationToResend(invitation);
             return;
