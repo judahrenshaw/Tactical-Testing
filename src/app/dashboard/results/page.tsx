@@ -274,14 +274,16 @@ function ResultsTable({
 
 function ResultsPageContent() {
   const { user: authUser, isAuthLoading: isUserLoading } = useAuth();
-  const studentId = authUser?.role === 'Student' ? authUser.id : undefined;
-
-  const { attempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId);
+  // The studentId prop on useTestAttempts is optional. If not provided, it will use the authUser's uid.
+  // For the main results page, we want to show the logged-in user's results, so we don't pass a studentId.
+  const { attempts, isLoading: isAttemptsLoading } = useTestAttempts();
   const deleteAttempt = useDeleteAttempt();
   const [attemptToDelete, setAttemptToDelete] = useState<TestSummaryData | null>(null);
 
   const isLoading = isUserLoading || isAttemptsLoading;
   
+  // A student cannot delete their own attempts. Only admins can.
+  // For other users viewing this page (e.g. an educator viewing a student's page), this should be handled by routing/permissions.
   const canDelete = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
   
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
