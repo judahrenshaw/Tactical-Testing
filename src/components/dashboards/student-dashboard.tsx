@@ -168,13 +168,10 @@ function PerformanceCharts({
 }
 
 
-function StudentDashboardContent({ studentId, attempts: initialAttempts, isLoading: initialIsLoading }: { studentId?: string, attempts: TestSummaryData[], isLoading: boolean }) {
-  const { attempts: fetchedAttempts, isLoading: isAttemptsLoading } = useTestAttempts(studentId, !initialAttempts);
+function StudentDashboardContent({ studentId, attempts, isLoading: initialIsLoading }: { studentId?: string, attempts: TestSummaryData[], isLoading: boolean }) {
   const { user: authUser } = useAuth();
   const { users, isLoading: isUsersLoading } = useUsers();
 
-  const attempts = initialAttempts || fetchedAttempts;
-  
   const user = useMemo(() => {
     if (studentId) {
         return users.find(u => u.id === studentId) as Student | undefined;
@@ -183,7 +180,7 @@ function StudentDashboardContent({ studentId, attempts: initialAttempts, isLoadi
   }, [studentId, authUser, users]);
   
   const isOwnDashboard = !studentId || authUser?.id === studentId;
-  const isLoading = initialIsLoading || isAttemptsLoading || isUsersLoading;
+  const isLoading = initialIsLoading || isUsersLoading;
 
   const { practiceAttempts, mockExamAttempts } = useMemo(() => {
     const practice: TestSummaryData[] = [];
@@ -277,3 +274,5 @@ export default function StudentDashboard({ studentId, attempts, isLoading }: { s
         <StudentDashboardContent studentId={studentId} attempts={attempts!} isLoading={isLoading!} />
     )
 }
+
+    
