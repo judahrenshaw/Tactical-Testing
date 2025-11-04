@@ -1,8 +1,30 @@
+
+import { initializeApp, getApp, getApps, FirebaseApp } from 'firebase/app';
+import { getAuth, Auth } from 'firebase/auth';
+import { getFirestore, Firestore } from 'firebase/firestore';
+
+// Your web app's Firebase configuration
 export const firebaseConfig = {
-  "projectId": "studio-6885898985-3c4c8",
-  "appId": "1:569877879381:web:a459a5ab5ae1fc501052dc",
-  "apiKey": "AIzaSyCWkQum3Hgil1i1MguKq-GbLiJr-tQ9Zak",
-  "authDomain": "studio-6885898985-3c4c8.firebaseapp.com",
-  "measurementId": "",
-  "messagingSenderId": "569877879381"
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
+
+// This function ensures that we initialize the app only once.
+const getFirebaseApp = (): FirebaseApp => {
+  if (getApps().length === 0) {
+    return initializeApp(firebaseConfig);
+  }
+  return getApp();
+};
+
+const app: FirebaseApp = getFirebaseApp();
+const auth: Auth = getAuth(app);
+const firestore: Firestore = getFirestore(app);
+
+// Export the initialized services
+export { app, auth, firestore };

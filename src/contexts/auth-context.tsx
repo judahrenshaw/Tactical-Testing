@@ -1,186 +1,24 @@
 'use client';
-import type { ReactNode } from 'react';
-import { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
-import type { User as AppUser, UserRole, Invitation } from '@/app/lib/types';
-import { useUser as useFirebaseUser, useFirestore, useAuth as useFirebaseAuth } from '@/firebase';
+
 import {
+  ReactNode,
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+} from 'react';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
   signInWithPopup,
   GoogleAuthProvider,
-  User as FirebaseUser,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  deleteUser as deleteFirebaseUser,
 } from 'firebase/auth';
-import { setDoc, doc, getDoc, Firestore, deleteDoc, writeBatch } from 'firebase/firestore';
-import { useToast } from '@/hooks/use-toast';
+import { AuthContextType, UserRole, User } from '@/lib/types';
+import { useUI } from '@/contexts/ui-context';
+import { auth } from '@/firebase/config';
 
-export type { UserRole };
-
-export interface AuthContextType {
-  isAuthenticated: boolean;
-  user: AppUser | null;
-  isAuthLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | null>(null);
-
-/**
- * Fetches a user profile from Firestore or creates a new one from an invitation (if applicable)
- * This is triggered AFTER successful Firebase Authentication.
- */
-const getOrCreateUserFromFirestore = async (firestore: Firestore, firebaseUser: FirebaseUser): Promise<AppUser | null> => {
-    const userDocRef = doc(firestore, 'users', firebaseUser.uid);
-    let userDoc = await getDoc(userDocRef);
-
-    if (userDoc.exists()) {
-        return userDoc.data() as AppUser;
-    }
-
-    // If user doc doesn't exist, this is their first sign-in.
-    // The user record should have been created by the email-trigger extension.
-    // We'll poll for a few seconds to wait for it.
-    for (let i = 0; i < 5; i++) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        userDoc = await getDoc(userDocRef);
-        if (userDoc.exists()) {
-            return userDoc.data() as AppUser;
-        }
-    }
-    
-    // If it still doesn't exist, something went wrong with the invitation process.
-    return null; 
-};
-
-
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const { user: firebaseUser, isUserLoading: isFirebaseUserLoading } = useFirebaseUser();
-  const auth = useFirebaseAuth();
-  const firestore = useFirestore();
-  const { toast } = useToast();
-  const [appUser, setAppUser] = useState<AppUser | null>(null);
-  const [isProcessingLogin, setIsProcessingLogin] = useState(false);
-
-  useEffect(() => {
-    const syncUser = async () => {
-      if (isFirebaseUserLoading || !firestore || !auth || isProcessingLogin) {
-        return;
-      }
-      
-      if (firebaseUser) {
-        if(appUser && appUser.id === firebaseUser.uid) return;
-        
-        try {
-            const userProfile = await getOrCreateUserFromFirestore(firestore, firebaseUser);
-            if (userProfile) {
-                setAppUser(userProfile);
-            } else {
-                // This case handles a user who authenticated but wasn't invited,
-                // or where the trigger failed.
-                toast({
-                    variant: 'destructive',
-                    title: "Access Denied",
-                    description: "An invitation is required to sign up, or there was a delay creating your account. Please contact an administrator.",
-                    duration: 9000,
-                });
-                await auth.signOut();
-                setAppUser(null);
-            }
-        } catch (error) {
-            console.error("Error syncing user profile:", error);
-            const errorMessage = (error as Error).message || "Could not load your user profile. Please try again.";
-            toast({ variant: "destructive", title: "Profile Sync Failed", description: errorMessage });
-            await auth.signOut();
-            setAppUser(null);
-        }
-      } else {
-        setAppUser(null);
-      }
-    };
-
-    syncUser();
-  }, [firebaseUser, isFirebaseUserLoading, firestore, auth, toast, appUser, isProcessingLogin]);
-  
-  const handleAuthAction = async (authPromise: Promise<any>) => {
-    if (!auth || !firestore) {
-        toast({ variant: 'destructive', title: 'Service not ready' });
-        return;
-    }
-    setIsProcessingLogin(true);
-    try {
-        await authPromise;
-        // The useEffect will handle the rest of the logic on successful login
-    } catch (error: any) {
-        let description = 'An unexpected error occurred. Please try again.';
-        if (error.code) {
-          switch (error.code) {
-            case 'auth/user-not-found':
-            case 'auth/wrong-password':
-            case 'auth/invalid-credential':
-              description = 'Invalid email or password.';
-              break;
-            case 'auth/email-already-in-use':
-              description = 'An account with this email already exists. Please sign in.';
-              break;
-            case 'auth/weak-password':
-              description = 'The password is too weak. It must be at least 6 characters long.';
-              break;
-             case 'auth/popup-blocked-by-browser':
-             case 'auth/cancelled-popup-request':
-                description = "Your browser blocked the login pop-up. Please allow pop-ups for this site and try again.";
-                break;
-            default:
-              description = `Error: ${error.code}`;
-          }
-        }
-        toast({ variant: 'destructive', title: 'Authentication Failed', description, duration: 6000 });
-        console.error("Auth Action Error:", error);
-    } finally {
-        setIsProcessingLogin(false);
-    }
-  }
-
-  const login = async (email: string, password: string) => {
-    await handleAuthAction(signInWithEmailAndPassword(auth!, email, password));
-  };
-
-  const signUpWithEmail = async (email: string, password: string) => {
-    await handleAuthAction(createUserWithEmailAndPassword(auth!, email, password));
-  }
-  
-  const signInWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    await handleAuthAction(signInWithPopup(auth!, provider));
-  };
-  
-  const logout = () => {
-    if (auth) {
-        auth.signOut();
-    }
-    setAppUser(null);
-  };
-
-  const isAuthLoading = isFirebaseUserLoading || isProcessingLogin;
-
-  const contextValue = useMemo(() => ({
-    isAuthenticated: !!appUser,
-    user: appUser,
-    isAuthLoading,
-    login,
-    signUpWithEmail,
-    signInWithGoogle,
-    logout,
-  }), [appUser, isAuthLoading]);
-
-  return (
-    <AuthContext.Provider value={contextValue}>
-      {children}
-    </AuthContext.Provider>
-  );
-}
+export const AuthContext = createContext<AuthContextType | null>(null);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -188,4 +26,90 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+};
+
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [role, setRole] = useState<UserRole | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isReady, setIsReady] = useState(false);
+  const { toast } = useUI();
+
+  const handleAuthAction = useCallback(
+    async (authAction: () => Promise<any>, errorTitle: string) => {
+      console.log('AuthContext: handleAuthAction started');
+      try {
+        const result = await authAction();
+        console.log('AuthContext: handleAuthAction success', result);
+        return result;
+      } catch (error: any) {
+        const errorCode = error.code || 'unknown';
+        console.error('AuthContext: handleAuthAction error', { error, errorCode, errorTitle });
+        toast({
+          variant: 'destructive',
+          title: errorTitle,
+          description: `Error: ${errorCode}`,
+        });
+        return null;
+      }
+    },
+    [toast]
+  );
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      return await handleAuthAction(
+        () => signInWithEmailAndPassword(auth, email, password),
+        'Sign-In Failed'
+      );
+    },
+    [handleAuthAction]
+  );
+
+  const signInWithGoogle = useCallback(async () => {
+    console.log('AuthContext: signInWithGoogle called');
+    const provider = new GoogleAuthProvider();
+    return await handleAuthAction(
+      () => signInWithPopup(auth, provider),
+      'Google Sign-In Failed'
+    );
+  }, [handleAuthAction]);
+
+  const signUp = useCallback(
+    async (email: string, password: string) => {
+      await handleAuthAction(async () => {
+        await createUserWithEmailAndPassword(auth, email, password);
+        toast({
+          title: 'Success',
+          description: 'Your account has been successfully created.',
+        });
+      }, 'Registration Failed');
+    },
+    [handleAuthAction, toast]
+  );
+
+  const signOut = useCallback(async () => {
+    await handleAuthAction(() => firebaseSignOut(auth), 'Sign-Out Failed');
+    toast({
+      title: 'Success',
+      description: 'You have been successfully signed out.',
+    });
+  }, [handleAuthAction, toast]);
+
+  const value = {
+    user,
+    role,
+    loading,
+    isReady,
+    setUser,
+    setRole,
+    setLoading,
+    setIsReady,
+    signIn,
+    signUp,
+    signOut,
+    signInWithGoogle,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

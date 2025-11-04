@@ -17,27 +17,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-  } from '@/components/ui/alert-dialog';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { Test, TestSection } from '@/app/lib/types';
 import TestInProgress from '@/components/practice/test-in-progress';
 import { useTests } from '@/hooks/use-tests';
-
-type SavedPracticeState = {
-    testId: string;
-    sectionId: string;
-    answers: any[]; // Can't be more specific without circular dependency
-    currentQuestion: number;
-}
 
 function PracticePageContent() {
   const { tests, isLoading } = useTests();
@@ -47,33 +30,6 @@ function PracticePageContent() {
     null
   );
   const [isTestStarted, setIsTestStarted] = useState(false);
-  const [savedState, setSavedState] = useState<SavedPracticeState | null>(null);
-  const [showResumeDialog, setShowResumeDialog] = useState(false);
-
-
-  useEffect(() => {
-    try {
-        const savedJson = localStorage.getItem('inProgressPracticeTest');
-        if (savedJson) {
-            const state: SavedPracticeState = JSON.parse(savedJson);
-            const testForState = tests?.find(t => t.id === state.testId);
-            const sectionForState = testForState?.sections.find(s => s.id === state.sectionId);
-            
-            if (testForState && sectionForState) {
-                setSavedState(state);
-                setSelectedTest(testForState);
-                setSelectedSection(sectionForState);
-                setShowResumeDialog(true);
-            } else {
-                localStorage.removeItem('inProgressPracticeTest');
-            }
-        }
-    } catch (error) {
-        console.error("Could not parse saved practice state:", error);
-        localStorage.removeItem('inProgressPracticeTest');
-    }
-  }, [tests]);
-
 
   const handleTestSelect = (testId: string) => {
     const test = tests?.find((t) => t.id === testId) || null;
@@ -97,23 +53,7 @@ function PracticePageContent() {
     setIsTestStarted(false);
     setSelectedTest(null);
     setSelectedSection(null);
-    localStorage.removeItem('inProgressPracticeTest');
   };
-
-  const resumeAttempt = () => {
-    if (savedState) {
-        setIsTestStarted(true);
-        setShowResumeDialog(false);
-    }
-  }
-
-  const discardAttempt = () => {
-    localStorage.removeItem('inProgressPracticeTest');
-    setShowResumeDialog(false);
-    setSavedState(null);
-    setSelectedTest(null);
-    setSelectedSection(null);
-  }
 
   if (isTestStarted && selectedTest && selectedSection) {
     return (
@@ -122,7 +62,6 @@ function PracticePageContent() {
         section={selectedSection}
         onFinishTest={handleFinishTest}
         isInstaGrade={true}
-        initialState={savedState}
       />
     );
   }
@@ -151,7 +90,7 @@ function PracticePageContent() {
               <Select
                 onValueChange={handleTestSelect}
                 value={selectedTest?.id || ''}
-                disabled={isLoading || showResumeDialog}
+                disabled={isLoading}
               >
                 <SelectTrigger id="test-select">
                   <SelectValue
@@ -180,7 +119,7 @@ function PracticePageContent() {
                 </label>
                 <Select
                   onValueChange={handleSectionSelect}
-                  disabled={!selectedTest || showResumeDialog}
+                  disabled={!selectedTest}
                   value={selectedSection?.id || ''}
                 >
                   <SelectTrigger id="section-select">
@@ -199,7 +138,7 @@ function PracticePageContent() {
 
             <Button
               onClick={handleStartTest}
-              disabled={!selectedTest || !selectedSection || isLoading || showResumeDialog}
+              disabled={!selectedTest || !selectedSection || isLoading}
               className="w-full"
               size="lg"
             >
@@ -208,25 +147,6 @@ function PracticePageContent() {
           </CardContent>
         </Card>
       </div>
-
-      <AlertDialog open={showResumeDialog} onOpenChange={setShowResumeDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Resume In-Progress Section?</AlertDialogTitle>
-            <AlertDialogDescription>
-              We found an incomplete practice section for{' '}
-              <span className="font-semibold">{selectedTest?.title} - {selectedSection?.name}</span>.
-              Would you like to resume where you left off?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={resumeAttempt}>Resume</AlertDialogAction>
-            <AlertDialogCancel onClick={discardAttempt}>
-              Discard & Start New
-            </AlertDialogCancel>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

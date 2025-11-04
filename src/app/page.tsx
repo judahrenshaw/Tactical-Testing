@@ -31,22 +31,22 @@ function GoogleIcon() {
 }
 
 function LoginForm({ isDemo = false }: { isDemo?: boolean }) {
-  const { login } = useAuth();
+  const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const handleLogin = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    login(email, password);
+    signIn(email, password);
   };
   
   if (isDemo) {
     return (
       <div className="grid w-full grid-cols-2 gap-2">
-        <Button size="sm" variant="secondary" onClick={() => login('student@example.com', 'password')}>View as Student</Button>
-        <Button size="sm" variant="secondary" onClick={() => login('educator@example.com', 'password')}>View as Educator</Button>
-        <Button size="sm" variant="secondary" onClick={() => login('admin@example.com', 'password')}>View as Admin</Button>
-        <Button size="sm" variant="secondary" onClick={() => login('superadmin@example.com', 'password')}>View as Super Admin</Button>
+        <Button size="sm" variant="secondary" onClick={() => signIn('student@example.com', 'password')}>View as Student</Button>
+        <Button size="sm" variant="secondary" onClick={() => signIn('educator@example.com', 'password')}>View as Educator</Button>
+        <Button size="sm" variant="secondary" onClick={() => signIn('admin@example.com', 'password')}>View as Admin</Button>
+        <Button size="sm" variant="secondary" onClick={() => signIn('superadmin@example.com', 'password')}>View as Super Admin</Button>
       </div>
     );
   }
@@ -67,14 +67,14 @@ function LoginForm({ isDemo = false }: { isDemo?: boolean }) {
 }
 
 function SignUpForm() {
-  const { signUpWithEmail } = useAuth();
+  const { signUp } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const handleSignUp = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    signUpWithEmail(email, password, name);
+    signUp(email, password);
   };
   
   return (
@@ -98,32 +98,26 @@ function SignUpForm() {
 
 
 export default function LoginPage() {
-  const { signInWithGoogle, isAuthenticated, isAuthLoading } = useAuth();
+  const { signInWithGoogle, user, loading } = useAuth();
   const router = useRouter();
 
-
-  useEffect(() => {
-    if (!isAuthLoading && isAuthenticated) {
-      router.replace('/dashboard');
-    }
-  }, [isAuthenticated, isAuthLoading, router]);
-
-  const handleGoogleSignIn = async () => {
-    await signInWithGoogle();
+  const handleGoogleSignIn = () => {
+    console.log('LoginPage: signInWithGoogle button clicked');
+    signInWithGoogle();
   };
 
-  if (isAuthLoading && !isAuthenticated) {
+  useEffect(() => {
+    console.log('LoginPage: useEffect triggered', { loading, user });
+    if (!loading && user) {
+      console.log('LoginPage: User is authenticated, redirecting to /dashboard');
+      router.replace('/dashboard');
+    }
+  }, [user, loading, router]);
+
+  if (loading || user) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
             <p>Loading...</p>
-        </div>
-    )
-  }
-
-  if (isAuthenticated) {
-    return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-            <p>Redirecting to your dashboard...</p>
         </div>
     )
   }
@@ -151,35 +145,24 @@ export default function LoginPage() {
                 </TabsList>
                 <TabsContent value="signin" className="pt-4 space-y-4">
                     <LoginForm />
-                    <div className="relative">
-                        <div className="absolute inset-0 flex items-center">
-                            <span className="w-full border-t" />
-                        </div>
-                        <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
-                        </div>
-                    </div>
-                    <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
-                      <GoogleIcon />
-                      Sign in with Google
-                    </Button>
                 </TabsContent>
                 <TabsContent value="signup" className="pt-4 space-y-4">
                     <SignUpForm />
-                     <div className="relative">
-                        <div className="absolute inset-0 flex items-center">
-                            <span className="w-full border-t" />
-                        </div>
-                        <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-background px-2 text-muted-foreground">Or sign up with</span>
-                        </div>
-                    </div>
-                    <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
-                      <GoogleIcon />
-                      Sign up with Google
-                    </Button>
                 </TabsContent>
             </Tabs>
+            <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                    <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
+                </div>
+            </div>
+            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleSignIn}>
+              <GoogleIcon />
+              Sign in with Google
+            </Button>
+            
           </CardContent>
           <CardFooter className="flex flex-col gap-4">
             <p className="text-xs text-muted-foreground">For demonstration purposes, you can preview the UI for different roles:</p>
@@ -190,5 +173,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-    

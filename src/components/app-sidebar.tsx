@@ -62,13 +62,13 @@ const roleIcons: Record<UserRole, React.ReactNode> = {
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user, signOut } = useAuth();
   const router = useRouter();
 
   if (!user) return null;
 
   const handleLogout = () => {
-    logout();
+    signOut();
     router.push('/');
   };
 

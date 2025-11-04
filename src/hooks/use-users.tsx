@@ -2,12 +2,14 @@
 'use client';
 import { createContext, useContext, useMemo, ReactNode, useCallback, useState, useEffect } from 'react';
 import type { User, Invitation, UserRole, Student } from '@/app/lib/types';
-import { useFirestore, useCollection, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection } from '@/firebase/firestore/use-collection';
+import { useDoc } from '@/firebase/firestore/use-doc';
+import { useAuth } from '@/contexts/auth-context';
 import { collection, doc, setDoc, deleteDoc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { useToast } from '@/hooks/use-toast';
-
 
 // This function now calls our internal API route
 const sendInvitationEmail = async (invitation: Invitation) => {
@@ -15,19 +17,14 @@ const sendInvitationEmail = async (invitation: Invitation) => {
   try {
     const response = await fetch('/api/send-invitation', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(invitation),
     });
-
     const responseBody = await response.json();
-
     if (!response.ok) {
         console.error('API responded with an error:', responseBody);
         throw new Error(responseBody.error || `Request failed with status ${response.status}`);
     }
-
     console.log('API response successful:', responseBody);
     return responseBody;
   } catch (error) {
@@ -35,7 +32,6 @@ const sendInvitationEmail = async (invitation: Invitation) => {
     throw error;
   }
 };
-
 
 interface UsersContextType {
     users: User[];
@@ -49,106 +45,87 @@ interface UsersContextType {
 
 const UsersContext = createContext<UsersContextType | null>(null);
 
-
 export function UsersProvider({ children }: { children: ReactNode }) {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const { user: authUser, isAuthLoading } = useAuth();
+    const { user: authUser, loading: isAuthLoading } = useAuth();
+
+    const stableAuthUser = useMemo(() => {
+        if (!authUser) return null;
+        return { uid: authUser.uid, role: authUser.role };
+    }, [authUser?.uid, authUser?.role]);
+
+    const isPrivilegedUser = stableAuthUser?.role === 'Admin' || stableAuthUser?.role === 'Super Admin';
     
-    const isPrivilegedUser = authUser?.role === 'Admin' || authUser?.role === 'Super Admin';
-    
-    // Hooks for fetching all users and invitations (for admins)
-    const usersCollectionRef = useMemoFirebase(() => {
-        if (!firestore || !isPrivilegedUser) return null;
-        return collection(firestore, 'users');
-    }, [firestore, isPrivilegedUser]);
+    const usersCollectionRef = useMemoFirebase(
+        () => (firestore && isPrivilegedUser ? collection(firestore, 'users') : null),
+        [firestore, isPrivilegedUser]
+    );
     const { data: allUsers, isLoading: isUsersLoading, error: allUsersError } = useCollection<User>(usersCollectionRef);
 
-    const invitationsCollectionRef = useMemoFirebase(() => {
-        if (!firestore || !isPrivilegedUser) return null;
-        return collection(firestore, 'invitations');
-    }, [firestore, isPrivilegedUser]);
+    const invitationsCollectionRef = useMemoFirebase(
+        () => (firestore && isPrivilegedUser ? collection(firestore, 'invitations') : null),
+        [firestore, isPrivilegedUser]
+    );
     const { data: allInvitations, isLoading: isInvitesLoading, error: invitesError } = useCollection<Invitation>(invitationsCollectionRef);
 
     useEffect(() => {
-      if (allUsersError) {
-        console.error("Error fetching users collection:", allUsersError);
-      }
-      if (invitesError) {
-        console.error("Error fetching invitations collection:", invitesError);
-      }
+      if (allUsersError) console.error("Error fetching users collection:", allUsersError);
+      if (invitesError) console.error("Error fetching invitations collection:", invitesError);
     }, [allUsersError, invitesError]);
 
-
-    // State and hooks for educator's specific students
     const [educatorStudents, setEducatorStudents] = useState<User[]>([]);
     const [isLoadingEducatorStudents, setIsLoadingEducatorStudents] = useState(false);
 
-    const educatorDocRef = useMemoFirebase(() => {
-        if (!firestore || authUser?.role !== 'Educator' || !authUser.uid) return null;
-        return doc(firestore, 'users', authUser.uid);
-    }, [firestore, authUser]);
+    const educatorDocRef = useMemoFirebase(
+        () => (firestore && stableAuthUser?.role === 'Educator' && stableAuthUser.uid ? doc(firestore, 'users', stableAuthUser.uid) : null),
+        [firestore, stableAuthUser]
+    );
     const { data: educatorData, isLoading: isEducatorLoading } = useDoc<User>(educatorDocRef);
 
+    const assignedStudentIdsJson = useMemo(() => {
+        if (educatorData && 'assignedStudentIds' in educatorData && educatorData.assignedStudentIds) {
+            return JSON.stringify(educatorData.assignedStudentIds.sort());
+        }
+        return '[]';
+    }, [educatorData]);
+
     useEffect(() => {
-        if (firestore && educatorData && 'assignedStudentIds' in educatorData && (educatorData.assignedStudentIds?.length ?? 0) > 0) {
+        const studentIds = JSON.parse(assignedStudentIdsJson);
+        if (firestore && studentIds.length > 0) {
             setIsLoadingEducatorStudents(true);
-            const studentIds = educatorData.assignedStudentIds!;
             const studentsQuery = query(collection(firestore, 'users'), where('__name__', 'in', studentIds));
             getDocs(studentsQuery).then(snapshot => {
-                const students = snapshot.docs.map(doc => ({...doc.data(), id: doc.id} as User));
+                const students = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as User));
                 setEducatorStudents(students);
-                setIsLoadingEducatorStudents(false);
             }).catch(e => {
                 console.error("Failed to fetch assigned students:", e);
+                setEducatorStudents([]);
+            }).finally(() => {
                 setIsLoadingEducatorStudents(false);
             });
         } else {
             setEducatorStudents([]);
         }
-    }, [educatorData, firestore]);
-    
+    }, [assignedStudentIdsJson, firestore]);
     
     const users = useMemo(() => {
         const userMap = new Map<string, User>();
-
         if (isPrivilegedUser) {
-            // Process active users first
-            (allUsers || []).forEach(user => {
-                userMap.set(user.id, user);
-            });
-    
-            // Process invitations, adding them only if the user isn't already active
+            (allUsers || []).forEach(user => userMap.set(user.id, user));
             (allInvitations || []).forEach(invite => {
-                const userExists = Array.from(userMap.values()).some(u => u.email.toLowerCase() === invite.email.toLowerCase());
-                if (!userExists) {
-                    const pendingUser: User = {
-                        id: `pending_${invite.email}`,
-                        email: invite.email,
-                        name: invite.name,
-                        role: invite.role,
-                        status: 'pre-registered',
-                        avatar: '', // Default avatar
-                        ...((invite.role === 'Student' && invite.accommodations) && { accommodations: invite.accommodations }),
-                        ...((invite.role === 'Educator' && invite.assignedStudentIds) && { assignedStudentIds: invite.assignedStudentIds }),
-                    } as User;
-                    userMap.set(pendingUser.id, pendingUser);
+                if (!Array.from(userMap.values()).some(u => u.email.toLowerCase() === invite.email.toLowerCase())) {
+                    userMap.set(`pending_${invite.email}`, { id: `pending_${invite.email}`, ...invite, status: 'pre-registered', avatar: '' } as User);
                 }
             });
-        } else if (authUser?.role === 'Educator') {
-            if (authUser) {
-                userMap.set(authUser.uid, authUser as User);
-            }
-            educatorStudents.forEach(student => {
-                userMap.set(student.id, student);
-            });
         } else if (authUser) {
-            // For students or any other role, just show themselves
-            userMap.set(authUser.uid, authUser as User);
+            userMap.set(authUser.uid, authUser);
+            if (stableAuthUser?.role === 'Educator') {
+                educatorStudents.forEach(student => userMap.set(student.id, student));
+            }
         }
-    
         return Array.from(userMap.values());
-    }, [allUsers, allInvitations, authUser, educatorStudents, isPrivilegedUser]);
+    }, [allUsers, allInvitations, educatorStudents, isPrivilegedUser, stableAuthUser, authUser]);
 
     const isLoading = isAuthLoading || (isPrivilegedUser && (isUsersLoading || isInvitesLoading)) || isEducatorLoading || isLoadingEducatorStudents;
     const error = allUsersError || invitesError;
@@ -156,94 +133,39 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     const addUser = useCallback(async (invitation: Invitation) => {
         try {
             await sendInvitationEmail(invitation);
-            toast({
-                title: 'Invitation Sent',
-                description: `${invitation.email} has been invited to join as a ${invitation.role}.`,
-            });
-        } catch (error) {
-            toast({
-                variant: 'destructive',
-                title: 'Failed to Send Invitation',
-                description: (error as Error).message || 'An unknown error occurred.',
-            });
-        }
+            toast({ title: 'Invitation Sent', description: `${invitation.email} has been invited to join as a ${invitation.role}.` });
+        } catch (e) { toast({ variant: 'destructive', title: 'Failed to Send Invitation', description: (e as Error).message }); }
     }, [toast]);
     
     const resendInvitation = useCallback(async (invitation: Invitation) => {
         try {
             await sendInvitationEmail(invitation);
-            toast({
-                title: 'Invitation Resent',
-                description: `A new invitation email has been sent to ${invitation.email}.`,
-            });
-        } catch (error) {
-             toast({
-                variant: 'destructive',
-                title: 'Failed to Resend Invitation',
-                description: (error as Error).message || 'An unknown error occurred.',
-            });
-        }
+            toast({ title: 'Invitation Resent', description: `A new invitation email has been sent to ${invitation.email}.` });
+        } catch (e) { toast({ variant: 'destructive', title: 'Failed to Resend Invitation', description: (e as Error).message }); }
     }, [toast]);
 
-
     const updateUser = useCallback((updatedUser: User) => {
-        if (!firestore) {
-          console.error("Firestore not available");
-          return;
-        }
+        if (!firestore) return;
         const userRef = doc(firestore, 'users', updatedUser.id);
-        setDoc(userRef, updatedUser, { merge: true }).catch(serverError => {
-            const contextualError = new FirestorePermissionError({
-                path: userRef.path,
-                operation: 'update',
-                requestResourceData: updatedUser
-            });
-            errorEmitter.emit('permission-error', contextualError);
-        });
+        setDoc(userRef, updatedUser, { merge: true }).catch(e => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: userRef.path, operation: 'update', requestResourceData: updatedUser })) );
       }, [firestore]);
     
       const deleteUser = useCallback(async (userToDelete: User) => {
-        if (!firestore) {
-          console.error("Firestore not available");
-          return;
-        }
-        
+        if (!firestore) return;
         const batch = writeBatch(firestore);
-        
-        // If the user has a proper UID (not an email), they are an active user
-        if (userToDelete.status === 'active') {
-            const userRef = doc(firestore, 'users', userToDelete.id);
-            batch.delete(userRef);
-        }
-        
-        // Also delete their invitation doc, which is keyed by email
-        const invitationRef = doc(firestore, 'invitations', userToDelete.email);
-        batch.delete(invitationRef);
-
+        if (userToDelete.status === 'active') batch.delete(doc(firestore, 'users', userToDelete.id));
+        batch.delete(doc(firestore, 'invitations', userToDelete.email));
         try {
             await batch.commit();
-            toast({
-                title: 'User Deleted',
-                description: `${userToDelete.name} has been removed from the system.`,
-            });
+            toast({ title: 'User Deleted', description: `${userToDelete.name} has been removed from the system.` });
         } catch (e) {
-            console.error("Failed to delete user:", e)
-            const contextualError = new FirestorePermissionError({
-                path: `/users/${userToDelete.id} and /invitations/${userToDelete.email}`,
-                operation: 'delete'
-            });
-            errorEmitter.emit('permission-error', contextualError);
+            console.error("Failed to delete user:", e);
+            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: `/users/${userToDelete.id} and /invitations/${userToDelete.email}`, operation: 'delete' }));
         }
       }, [firestore, toast]);
 
     const contextValue = useMemo(() => ({
-        users,
-        isLoading,
-        error,
-        addUser,
-        updateUser,
-        deleteUser,
-        resendInvitation
+        users, isLoading, error, addUser, updateUser, deleteUser, resendInvitation
     }), [users, isLoading, error, addUser, updateUser, deleteUser, resendInvitation]);
 
     return (
@@ -255,8 +177,6 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
 export function useUsers() {
     const context = useContext(UsersContext);
-    if (!context) {
-        throw new Error('useUsers must be used within a UsersProvider');
-    }
+    if (!context) throw new Error('useUsers must be used within a UsersProvider');
     return context;
 }

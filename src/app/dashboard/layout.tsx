@@ -19,7 +19,8 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { isAuthenticated, isAuthLoading } = useAuth();
+  const { user, loading: isAuthLoading } = useAuth();
+  const isAuthenticated = !!user;
   const router = useRouter();
 
   useEffect(() => {

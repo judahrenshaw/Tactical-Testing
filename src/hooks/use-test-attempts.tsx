@@ -6,12 +6,15 @@ import {
   useCallback,
 } from 'react';
 import type { TestSummaryData, TimePerQuestionData } from '@/app/lib/types';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore } from '@/firebase';
+import { useCollection } from '@/firebase/firestore/use-collection';
+import { useAuth } from '@/contexts/auth-context';
 import { addDoc, collection, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import type { CompositeScoreData } from '@/components/charts/composite-score-chart';
 import type { SectionScoresData } from '@/components/charts/score-progress-chart';
+import { useMemoFirebase } from '@/firebase/use-memo-firebase';
 
 const MOCK_IDEAL_TIMES: Record<string, number> = {
     English: 42.0,
@@ -23,7 +26,7 @@ const MOCK_IDEAL_TIMES: Record<string, number> = {
 
 // Custom hook for components to get attempt data for a specific student (or the logged-in user)
 export const useTestAttempts = (studentId?: string, enabled = true) => {
-    const { user: authUser, isUserLoading } = useUser();
+    const { user: authUser, isAuthLoading: isUserLoading } = useAuth();
     const firestore = useFirestore();
     const targetUserId = studentId || authUser?.uid;
 
@@ -55,7 +58,7 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
         });
         
         practiceAttempts.sort((a,b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
-        mockExamAttempts.sort((a,b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
+        mockExamAttempts.sort((a,b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
 
         // --- MOCK EXAM CALCULATIONS ---
         const examSessions: Record<string, TestSummaryData[]> = {};
@@ -190,7 +193,7 @@ export const useTestAttempts = (studentId?: string, enabled = true) => {
 };
 
 export const useAddMultipleAttempts = () => {
-    const { user: authUser } = useUser();
+    const { user: authUser } = useAuth();
     const firestore = useFirestore();
 
     return useCallback((newAttemptsData: (Omit<TestSummaryData, 'id' | 'completedAt'> & { sessionId?: string })[]) => {

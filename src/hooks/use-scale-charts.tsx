@@ -1,7 +1,10 @@
 
 'use client';
 import { useMemo, useCallback } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
+import { firestore } from '@/firebase/config';
+import { useCollection } from '@/firebase/firestore/use-collection';
+import { useMemoFirebase } from '@/firebase/use-memo-firebase';
+import { useAuth } from '@/contexts/auth-context';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
 import type { ScaleChart, Test } from '@/app/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -9,7 +12,6 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 
 export function useScaleCharts() {
-    const firestore = useFirestore();
     const { user: authUser, isAuthLoading } = useAuth();
     
     const chartsCollectionRef = useMemoFirebase(() => {

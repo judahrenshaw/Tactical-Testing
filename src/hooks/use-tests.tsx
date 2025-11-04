@@ -1,6 +1,8 @@
 'use client';
 import { useMemo, useCallback } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
+import { useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection } from '@/firebase/firestore/use-collection';
+import { useAuth } from '@/contexts/auth-context';
 import { collection, doc, writeBatch, deleteDoc } from 'firebase/firestore';
 import type { Test, User, TestSection } from '@/app/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';

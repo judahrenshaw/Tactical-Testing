@@ -1,31 +1,18 @@
 
-import { initializeApp, getApps, cert, App } from 'firebase-admin/app';
+import { initializeApp, getApps, App } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Invitation } from '@/app/lib/types';
-import serviceAccount from '../../service-account.json';
 
 function initializeAdmin(): App {
-  console.log("Attempting to initialize Firebase Admin SDK...");
-  
   const apps = getApps();
   if (apps.length > 0) {
-    console.log("Firebase Admin SDK already initialized.");
     return apps[0]!;
   }
 
-  try {
-    console.log("Initializing with imported service account file...");
-    const app = initializeApp({
-      credential: cert(serviceAccount as any),
-    });
-    
-    console.log("Firebase Admin SDK initialized successfully.");
-    return app;
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
-    console.error('CRITICAL: Firebase admin initialization failed.', errorMessage);
-    throw new Error(`Failed to initialize Firebase Admin SDK: ${errorMessage}`);
-  }
+  // Rely on Application Default Credentials for initialization.
+  // The GOOGLE_CLOUD_PROJECT environment variable will be used automatically.
+  const app = initializeApp();
+  return app;
 }
 
 export async function sendInvitation(invitation: Invitation, requestUrl: string): Promise<string> {
